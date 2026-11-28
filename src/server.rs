@@ -447,7 +447,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(),
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -807,7 +807,21 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             json!({"started": true})
         }
         "/api/match" => {
-            let reqs = if let Some(t) = b.get("text").and_then(Value::as_str) {
+            let reqs = if s(b, "source") == "mixxx" {
+                // a playlist or crate from the Mixxx library (Settings → DJ apps)
+                let nml = match crate::mixxx::playlists() {
+                    Ok(Some(n)) => n,
+                    Ok(None) => return (json!({"error": "No Mixxx library found on this computer. Choose its folder in Settings → DJ apps."}), false),
+                    Err(e) => return (json!({"error": crate::rekordbox::sentence(&e)}), false),
+                };
+                let pl = Some(s(b, "playlist")).filter(|p| !p.is_empty());
+                let r = crate::traktor::playlist_rows(&nml, pl).map_err(|e| if e.starts_with("That Traktor file") { "Mixxx has no playlists or crates with songs in them.".to_string() } else { e });
+                if matches!(&r, Err(e) if e == crate::traktor::CHOOSE) {
+                    let pls = crate::traktor::playlists_with_songs(&nml);
+                    return (json!({"choose": pls.iter().map(|(name, k)| json!({"name": name, "songs": k})).collect::<Vec<_>>(), "app": "Mixxx"}), false);
+                }
+                r
+            } else if let Some(t) = b.get("text").and_then(Value::as_str) {
                 let f = Some(s(b, "filename"))
                     .filter(|f| !f.is_empty())
                     .unwrap_or("pasted.txt");
@@ -853,15 +867,15 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     let view = lib.view();
                     let mut results: Vec<_> = reqs.iter().map(|r| view.match_one(r, prefer)).collect();
                     drop(view);
-                    // which ones Traktor already has (a broken collection only loses this mark)
-                    let traktor = crate::traktor::collection().ok().flatten();
-                    if let Some(col) = &traktor {
-                        for r in &mut results {
-                            if let Some(f) = &r.file {
-                                r.in_traktor = col.has(&f.path, f.size, &f.artist, &f.title);
-                            }
+                    // which ones a DJ app already has (a broken collection only loses this mark)
+                    let (apps, _) = crate::mixxx::dj_collections();
+                    for r in &mut results {
+                        if let Some(f) = &r.file {
+                            r.in_app = apps.iter().find(|(_, c)| c.has(&f.path, f.size, &f.artist, &f.title)).map(|(n, _)| n.to_string());
+                            r.in_traktor = r.in_app.is_some();
                         }
                     }
+                    let traktor = apps.iter().find(|(n, _)| *n == "Traktor");
                     // BPM, key and loudness of the songs found, where they're analysed
                     let facts: serde_json::Map<String, Value> = results
                         .iter()
@@ -1042,12 +1056,37 @@ fn settings_view(ctx: &Ctx) -> Value {
         "extra_folders": discover::setting_list("extra_folders").iter()
             .map(|f| json!({"path": f, "exists": paths::isdir(f)})).collect::<Vec<_>>(),
         "traktor": traktor_view(),
+        "mixxx": mixxx_view(),
+        "dj_prefer": if crate::mixxx::prefer_mixxx() { "mixxx" } else { "traktor" },
         "analysis_auto": crate::analysis::auto_on(),
         "slskd": {
             "url": discover::setting_str("slskd_url").unwrap_or_else(|| slskd::DEFAULT_URL.into()),
             "key_set": discover::setting_str("slskd_key").is_some(), // the key itself never leaves
         },
     })
+}
+
+/// the Mixxx library in use, for the Settings panel
+fn mixxx_view() -> Value {
+    let set = discover::setting_str("mixxx_folder");
+    let off = set.as_deref() == Some("off");
+    let mut v = json!({"off": off, "folder": set.filter(|s| s != "off")});
+    match crate::mixxx::library_file() {
+        Ok(None) => {}
+        Err(e) => v["error"] = Value::from(crate::rekordbox::sentence(&e)),
+        Ok(Some(f)) => {
+            v["file"] = Value::from(f);
+            match (crate::mixxx::collection(), crate::mixxx::playlists()) {
+                (Ok(Some(c)), Ok(Some(n))) => {
+                    v["songs"] = Value::from(c.len());
+                    v["playlists"] = Value::from(crate::traktor::playlists_with_songs(&n).len());
+                }
+                (Err(e), _) | (_, Err(e)) => v["error"] = Value::from(crate::rekordbox::sentence(&e)),
+                _ => {}
+            }
+        }
+    }
+    v
 }
 
 /// the Traktor collection in use, for the Settings panel
@@ -1073,6 +1112,25 @@ fn traktor_view() -> Value {
 /// changes nothing; fields that weren't sent stay as they are.
 fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     // ---- check
+    // Mixxx: "" = find it by itself, "off", or the folder with its library
+    let mixxx: Option<Option<String>> = match b.get("mixxx_folder").and_then(Value::as_str).map(str::trim) {
+        None => None,
+        Some("") => Some(None),
+        Some("off") => Some(Some("off".into())),
+        Some(f) => {
+            let f = paths::abspath(&paths::expanduser(f));
+            let file = if f.to_lowercase().ends_with(".sqlite") { f.clone() } else { join(&f, "mixxxdb.sqlite") };
+            if !paths::isfile(&file) {
+                return Err(format!("There's no mixxxdb.sqlite in {f}: choose the folder Mixxx keeps its library in."));
+            }
+            Some(Some(f))
+        }
+    };
+    let prefer = match b.get("dj_prefer").and_then(Value::as_str) {
+        None => None,
+        Some(p @ ("traktor" | "mixxx")) => Some(p.to_string()),
+        Some(_) => return Err("Unknown DJ app.".into()),
+    };
     let music = match b.get("music").and_then(Value::as_str) {
         None => None,
         Some(m) if m.trim().is_empty() => return Err("Choose your main music folder.".into()),
@@ -1168,6 +1226,14 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
         Some(Some(k)) => discover::save_setting("slskd_key", Value::from(k)),
         Some(None) => discover::remove_setting("slskd_key"),
         None => {}
+    }
+    match mixxx {
+        Some(Some(f)) => discover::save_setting("mixxx_folder", Value::from(f)),
+        Some(None) => discover::remove_setting("mixxx_folder"),
+        None => {}
+    }
+    if let Some(p) = prefer {
+        discover::save_setting("dj_prefer", Value::from(p));
     }
     if let Some(on) = b.get("analysis_auto").and_then(Value::as_bool) {
         discover::save_setting("analysis_auto", Value::from(on));

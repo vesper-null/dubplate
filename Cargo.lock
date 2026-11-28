@@ -450,6 +450,7 @@ dependencies = [
  "rbl-pdb",
  "regex",
  "roxmltree",
+ "rusqlite",
  "self-replace",
  "semver",
  "serde",

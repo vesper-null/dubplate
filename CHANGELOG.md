@@ -25,6 +25,11 @@ no longer trip over each other.
   Traktor's values next to dubplate's, and charts of your library's BPMs and keys. Only the
   results are kept (a few hundred bytes a song); it can be paused, and **Settings → Analysis**
   can analyse new songs by themselves (off unless you turn it on).
+- **Mixxx.** dubplate reads your Mixxx library (never changing it): **From Mixxx…** in Set
+  loads a playlist, crate or history session, and rekordbox sticks get Mixxx's beat grid, key
+  and cue points (hot cues as A–H, with their names) for songs Mixxx knows, as they do
+  Traktor's. **Settings → DJ apps** finds it by itself, and says which app wins when both
+  know a song. Terminal: `--skip-mixxx`.
 - **Songs that fit.** Next to your set: songs from your library at a close BPM, in keys next to
   the set's on the Camelot wheel and about as loud, with **+ Add**. In the Library, "Songs that
   fit after this one" does the same for one song. Found songs in Set show their BPM and key.

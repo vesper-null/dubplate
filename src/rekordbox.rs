@@ -491,6 +491,8 @@ pub struct Report {
     pub warnings: Vec<String>,
     /// songs that got Traktor's beat grid / cue points
     pub traktor: usize,
+    /// songs that got Mixxx's
+    pub mixxx: usize,
 }
 
 /// the playlist's id in the stick's record of where it came from: the same name each time, so
@@ -614,19 +616,17 @@ pub fn export_set(
     let songs: Vec<&Song> = songs.iter().filter(|s| seen.insert(paths::normcase(&s.path))).collect();
     // analyse (or take the saved analysis), a few songs at a time
     let total = songs.len();
-    // the Traktor collection (Settings): its beat grids, keys and cue points go on the stick
-    let mut warnings_before: Vec<String> = Vec::new();
-    let collection = match crate::traktor::collection() {
-        Ok(c) => c,
-        Err(e) => {
-            warnings_before.push(format!("Traktor's beat grids and cue points weren't used: {e}"));
-            None
-        }
-    };
-    let tk: Vec<Option<&crate::traktor::Entry>> = songs
+    // the DJ apps' collections (Settings → DJ apps): their beat grids, keys and cue points go on
+    // the stick, from the preferred app where both know a song
+    let (apps, warnings_before) = crate::mixxx::dj_collections();
+    let found: Vec<Option<(&str, &crate::traktor::Entry)>> = songs
         .iter()
-        .map(|s| collection.as_ref().and_then(|c| c.find(&s.path, std::fs::metadata(&s.path).map(|m| m.len()).unwrap_or(0))))
+        .map(|s| {
+            let size = std::fs::metadata(&s.path).map(|m| m.len()).unwrap_or(0);
+            apps.iter().find_map(|(name, c)| c.find(&s.path, size).map(|e| (*name, e)))
+        })
         .collect();
+    let tk: Vec<Option<&crate::traktor::Entry>> = found.iter().map(|f| f.map(|(_, e)| e)).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     // the results, and how many are in (counted under the same lock so progress never steps back)
     type Results = (Vec<Option<Result<SourceTrack, String>>>, usize);
@@ -652,11 +652,15 @@ pub fn export_set(
     });
     let mut tracks = Vec::new();
     let mut errors = Vec::new();
-    let mut with_traktor = 0;
-    for ((song, r), tk) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).zip(&tk) {
+    let (mut with_traktor, mut with_mixxx) = (0, 0);
+    for ((song, r), app) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).zip(&found) {
         match r {
             Some(Ok(t)) => {
-                with_traktor += usize::from(tk.is_some());
+                match app.map(|(name, _)| name) {
+                    Some("Traktor") => with_traktor += 1,
+                    Some("Mixxx") => with_mixxx += 1,
+                    _ => {}
+                }
                 tracks.push(t);
             }
             Some(Err(e)) => errors.push((song.path.clone(), e)),
@@ -768,6 +772,7 @@ pub fn export_set(
         backup,
         errors: errors.into_iter().chain(left_out).collect(),
         traktor: with_traktor,
+        mixxx: with_mixxx,
         warnings: warnings_before
             .into_iter()
             .chain(too_fine)

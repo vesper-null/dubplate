@@ -1,0 +1,353 @@
+//! Mixxx: its library (mixxxdb.sqlite), read without changing it. Its playlists and crates as
+//! song lists, and its beat grids, keys and cue points for songs that go on a rekordbox stick,
+//! the same way as Traktor's: the library is turned into the shape traktor.rs reads, so the
+//! lookup, the playlists and the cue conversion are shared.
+
+use crate::paths::{self, join};
+use crate::traktor::{Collection, Cue, Entry, Nml, Playlist};
+use std::sync::{Arc, Mutex};
+
+/// Mixxx's key numbers (1-12 C … B major, 13-24 C … B minor) as rekordbox's names
+fn key_name(id: i64) -> Option<String> {
+    const N: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+    match id {
+        1..=12 => Some(N[(id - 1) as usize].to_string()),
+        13..=24 => Some(format!("{}m", N[(id - 13) as usize])),
+        _ => None,
+    }
+}
+
+/// a protobuf varint at `b[*i..]`
+fn varint(b: &[u8], i: &mut usize) -> Option<u64> {
+    let mut v: u64 = 0;
+    for shift in (0..64).step_by(7) {
+        let byte = *b.get(*i)?;
+        *i += 1;
+        v |= u64::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            return Some(v);
+        }
+    }
+    None
+}
+
+/// the fields of a protobuf message: (field number, wire type, value bytes / number)
+fn fields(b: &[u8]) -> Vec<(u64, u64, &[u8], u64)> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let Some(key) = varint(b, &mut i) else { break };
+        let (field, wire) = (key >> 3, key & 7);
+        match wire {
+            0 => {
+                let Some(v) = varint(b, &mut i) else { break };
+                out.push((field, wire, &b[0..0], v));
+            }
+            1 if i + 8 <= b.len() => {
+                out.push((field, wire, &b[i..i + 8], 0));
+                i += 8;
+            }
+            2 => {
+                let Some(len) = varint(b, &mut i) else { break };
+                let end = i.saturating_add(len as usize);
+                if end > b.len() {
+                    break;
+                }
+                out.push((field, wire, &b[i..end], 0));
+                i = end;
+            }
+            5 if i + 4 <= b.len() => {
+                out.push((field, wire, &b[i..i + 4], 0));
+                i += 4;
+            }
+            _ => break,
+        }
+    }
+    out
+}
+
+/// a "BeatGrid-2.0" grid: (BPM, the first beat's frame)
+pub fn beatgrid(blob: &[u8]) -> Option<(f64, i64)> {
+    let top = fields(blob);
+    let bpm = top.iter().find(|f| f.0 == 1 && f.1 == 2).and_then(|f| {
+        fields(f.2).into_iter().find(|g| g.0 == 1 && g.1 == 1).map(|g| f64::from_le_bytes(g.2.try_into().unwrap_or([0; 8])))
+    })?;
+    let first = top
+        .iter()
+        .find(|f| f.0 == 2 && f.1 == 2)
+        .and_then(|f| fields(f.2).into_iter().find(|g| g.0 == 1 && g.1 == 0).map(|g| i64::from(g.3 as u32 as i32)))
+        .unwrap_or(0);
+    (bpm.is_finite() && bpm > 20.0 && bpm < 400.0).then_some((bpm, first))
+}
+
+/// where Mixxx keeps its library on this computer
+pub fn find_library() -> Option<String> {
+    let home = paths::home();
+    let mut c: Vec<String> = Vec::new();
+    if paths::WINDOWS {
+        if let Ok(la) = std::env::var("LOCALAPPDATA") {
+            c.push(join(&join(&la, "Mixxx"), "mixxxdb.sqlite"));
+        }
+    } else if cfg!(target_os = "macos") {
+        c.push(join(&home, "Library/Containers/org.mixxx.mixxx/Data/Library/Application Support/Mixxx/mixxxdb.sqlite"));
+        c.push(join(&home, "Library/Application Support/Mixxx/mixxxdb.sqlite"));
+    } else {
+        c.push(join(&home, ".mixxx/mixxxdb.sqlite"));
+        c.push(join(&home, ".var/app/org.mixxx.Mixxx/.mixxx/mixxxdb.sqlite")); // Flatpak
+        c.push(join(&home, ".local/share/mixxx/mixxxdb.sqlite"));
+    }
+    c.into_iter().find(|f| paths::isfile(f))
+}
+
+/// Settings: "mixxx_folder" is the folder with mixxxdb.sqlite (or the file itself), "off" to not
+/// use Mixxx; not set = Mixxx's usual place on this computer, if it's there
+pub fn library_file() -> Result<Option<String>, String> {
+    match crate::discover::setting_str("mixxx_folder").as_deref() {
+        Some("off") => Ok(None),
+        Some(f) => {
+            let file = if f.to_lowercase().ends_with(".sqlite") { f.to_string() } else { join(f, "mixxxdb.sqlite") };
+            if paths::isfile(&file) {
+                Ok(Some(file))
+            } else {
+                Err(format!("there's no mixxxdb.sqlite in {f} (Settings → DJ apps)"))
+            }
+        }
+        None => Ok(find_library()),
+    }
+}
+
+/// read a Mixxx library (read-only: Mixxx may be open)
+pub fn load(file: &str) -> Result<Nml, String> {
+    use rusqlite::OpenFlags;
+    let err = |e: rusqlite::Error| format!("can't read the Mixxx library {file} ({e})");
+    let db = rusqlite::Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(err)?;
+    let mut nml = Nml::default();
+    let mut by_id: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
+    {
+        let mut st = db
+            .prepare(
+                "SELECT l.id, tl.location, COALESCE(tl.filesize, 0), COALESCE(l.artist, ''), COALESCE(l.title, ''), COALESCE(l.album, ''),
+                        COALESCE(l.bpm, 0), COALESCE(l.key_id, 0), l.beats, COALESCE(l.beats_version, ''), COALESCE(l.samplerate, 0)
+                 FROM library l JOIN track_locations tl ON tl.id = l.location
+                 WHERE COALESCE(l.mixxx_deleted, 0) = 0 AND COALESCE(tl.fs_deleted, 0) = 0",
+            )
+            .map_err(err)?;
+        let rows = st
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, f64>(6)?,
+                    r.get::<_, i64>(7)?,
+                    r.get::<_, Option<Vec<u8>>>(8)?,
+                    r.get::<_, String>(9)?,
+                    r.get::<_, i64>(10)?,
+                ))
+            })
+            .map_err(err)?;
+        for row in rows.flatten() {
+            let (id, location, size, artist, title, album, bpm, key_id, beats, beats_version, rate) = row;
+            let grid = (beats_version == "BeatGrid-2.0" && rate > 0).then(|| beats.as_deref().and_then(beatgrid)).flatten();
+            let entry = Entry {
+                artist: artist.trim().to_string(),
+                title: title.trim().to_string(),
+                album: album.trim().to_string(),
+                path: location.clone(),
+                size_kb: (size.max(0) as u64).div_ceil(1024),
+                // with a grid, its BPM (the one the beats follow); else Mixxx's figure
+                bpm: grid.map(|g| g.0).or(Some(bpm)).filter(|b| *b > 20.0 && *b < 400.0),
+                key: key_name(key_id),
+                grid_ms: grid.map(|(_, frame)| frame as f64 * 1000.0 / rate as f64),
+                cues: Vec::new(),
+            };
+            by_id.insert(id, location.clone());
+            nml.entries.insert(location, entry);
+        }
+    }
+    // cue points: positions are in samples of the stereo signal (2 per frame)
+    let rates: std::collections::HashMap<i64, f64> = {
+        let mut st = db.prepare("SELECT id, COALESCE(samplerate, 0) FROM library").map_err(err)?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? as f64))).map_err(err)?;
+        rows.flatten().collect()
+    };
+    {
+        let mut st = db.prepare("SELECT track_id, type, position, COALESCE(length, 0), COALESCE(hotcue, -1), COALESCE(label, '') FROM cues").map_err(err)?;
+        let rows = st
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, f64>(2)?, r.get::<_, f64>(3)?, r.get::<_, i64>(4)?, r.get::<_, String>(5)?)))
+            .map_err(err)?;
+        for (track, kind, pos, len, hot, label) in rows.flatten() {
+            let (Some(loc), Some(rate)) = (by_id.get(&track), rates.get(&track).filter(|r| **r > 0.0)) else { continue };
+            if pos < 0.0 {
+                continue;
+            }
+            let ms = |samples: f64| samples / 2.0 / rate * 1000.0;
+            // Mixxx: 1 hot cue, 2 main cue, 4 loop; 3 beat, 5 jump, 6 intro, 7 outro, 8 silence are
+            // its own markers. As Traktor's kinds: 0 cue, 3 load, 5 loop.
+            let kind = match kind {
+                1 => 0,
+                2 => 3,
+                4 => 5,
+                _ => continue,
+            };
+            let hotcue = u8::try_from(hot).ok().filter(|h| *h < 16);
+            if let Some(e) = nml.entries.get_mut(loc) {
+                e.cues.push(Cue { name: label.trim().to_string(), kind, start_ms: ms(pos), len_ms: if kind == 5 { ms(len.max(0.0)) } else { 0.0 }, hotcue });
+            }
+        }
+    }
+    // playlists (Auto DJ and set logs too) and crates
+    let mut add_lists = |sql: &str, name_of: &dyn Fn(&str, i64) -> Option<String>| -> Result<(), String> {
+        let mut st = db.prepare(sql).map_err(err)?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?))).map_err(err)?;
+        let mut lists: Vec<(i64, String, Vec<String>)> = Vec::new();
+        for (id, name, kind, track) in rows.flatten() {
+            let Some(name) = name_of(&name, kind) else { continue };
+            if lists.last().is_none_or(|l| l.0 != id) {
+                lists.push((id, name, Vec::new()));
+            }
+            if let (Some(l), Some(loc)) = (lists.last_mut(), by_id.get(&track)) {
+                l.2.push(loc.clone());
+            }
+        }
+        nml.playlists.extend(lists.into_iter().map(|(_, name, keys)| Playlist { name, keys }));
+        Ok(())
+    };
+    add_lists(
+        "SELECT p.id, p.name, COALESCE(p.hidden, 0), t.track_id FROM Playlists p JOIN PlaylistTracks t ON t.playlist_id = p.id ORDER BY p.hidden, p.position, p.id, t.position",
+        &|name, hidden| match hidden {
+            0 => Some(name.to_string()),
+            1 => Some("Auto DJ".to_string()),
+            2 => Some(format!("History / {name}")),
+            _ => None,
+        },
+    )?;
+    add_lists(
+        "SELECT c.id, c.name, 0, t.track_id FROM crates c JOIN crate_tracks t ON t.crate_id = c.id ORDER BY c.name, c.id",
+        &|name, _| Some(format!("Crates / {name}")),
+    )?;
+    Ok(nml)
+}
+
+type Stamp = (String, Option<std::time::SystemTime>, u64, Option<std::time::SystemTime>);
+
+/// the last library read, kept until it changes
+static LOADED: Mutex<Option<(Stamp, Arc<Nml>, Arc<Collection>)>> = Mutex::new(None);
+
+fn stamp(f: &str) -> Result<Stamp, String> {
+    let md = std::fs::metadata(f).map_err(|e| format!("can't read the Mixxx library {f} ({e})"))?;
+    // Mixxx writes to a journal next to it while it runs
+    let wal = std::fs::metadata(format!("{f}-wal")).ok().and_then(|m| m.modified().ok());
+    Ok((f.to_string(), md.modified().ok(), md.len(), wal))
+}
+
+fn loaded() -> Result<Option<(Arc<Nml>, Arc<Collection>)>, String> {
+    let Some(f) = library_file()? else { return Ok(None) };
+    let st = stamp(&f)?;
+    let mut g = LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, n, c)) = g.as_ref().filter(|(s, _, _)| *s == st) {
+        return Ok(Some((n.clone(), c.clone())));
+    }
+    let nml = load(&f)?;
+    let playlists = Nml { entries: nml.entries.clone(), playlists: nml.playlists.clone() };
+    let (n, c) = (Arc::new(playlists), Arc::new(Collection::new(nml)));
+    *g = Some((st, n.clone(), c.clone()));
+    Ok(Some((n, c)))
+}
+
+/// the Mixxx library (Settings → DJ apps), for finding songs by file
+pub fn collection() -> Result<Option<Arc<Collection>>, String> {
+    Ok(loaded()?.map(|(_, c)| c))
+}
+
+/// the Mixxx library with its playlists, as a song-list source
+pub fn playlists() -> Result<Option<Arc<Nml>>, String> {
+    Ok(loaded()?.map(|(n, _)| n))
+}
+
+/// Settings: which DJ app's grids, keys and cues win when both know a song
+pub fn prefer_mixxx() -> bool {
+    crate::discover::setting_str("dj_prefer").as_deref() == Some("mixxx")
+}
+
+/// the DJ apps' collections in use, the preferred one first, and what went wrong reading any
+pub fn dj_collections() -> (Vec<(&'static str, Arc<Collection>)>, Vec<String>) {
+    let mut v = Vec::new();
+    let mut problems = Vec::new();
+    match crate::traktor::collection() {
+        Ok(Some(c)) => v.push(("Traktor", c)),
+        Ok(None) => {}
+        Err(e) => problems.push(format!("Traktor's beat grids and cue points weren't used: {e}")),
+    }
+    match collection() {
+        Ok(Some(c)) => v.push(("Mixxx", c)),
+        Ok(None) => {}
+        Err(e) => problems.push(format!("Mixxx's beat grids and cue points weren't used: {e}")),
+    }
+    if prefer_mixxx() {
+        v.reverse();
+    }
+    (v, problems)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grids_and_keys() {
+        // 150 BPM, first beat at frame 11281 (from a real Mixxx library)
+        let blob = [0x0A, 0x09, 0x09, 0, 0, 0, 0, 0, 0xC0, 0x62, 0x40, 0x12, 0x03, 0x08, 0x91, 0x58];
+        assert_eq!(beatgrid(&blob), Some((150.0, 11281)));
+        assert_eq!(beatgrid(&[0x0A, 0x02, 0x09]), None, "cut short");
+        assert_eq!(beatgrid(&[]), None);
+        assert_eq!(key_name(1).as_deref(), Some("C"));
+        assert_eq!(key_name(22).as_deref(), Some("Am"));
+        assert_eq!(key_name(13).as_deref(), Some("Cm"));
+        assert_eq!(key_name(0), None);
+    }
+
+    #[test]
+    fn reads_a_library() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f = tmp.path().join("mixxxdb.sqlite");
+        let db = rusqlite::Connection::open(&f).unwrap();
+        db.execute_batch(
+            "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT, filename TEXT, directory TEXT, filesize INTEGER, fs_deleted INTEGER, needs_verification INTEGER);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER, bpm REAL, key_id INTEGER, beats BLOB, beats_version TEXT, samplerate INTEGER, mixxx_deleted INTEGER);
+             CREATE TABLE cues (id INTEGER PRIMARY KEY, track_id INTEGER, type INTEGER, position REAL, length REAL, hotcue INTEGER, label TEXT, color INTEGER);
+             CREATE TABLE Playlists (id INTEGER PRIMARY KEY, name TEXT, position INTEGER, hidden INTEGER);
+             CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, position INTEGER);
+             CREATE TABLE crates (id INTEGER PRIMARY KEY, name TEXT);
+             CREATE TABLE crate_tracks (crate_id INTEGER, track_id INTEGER);
+             INSERT INTO track_locations VALUES (1, '/music/a.flac', 'a.flac', '/music', 2048000, 0, 0), (2, '/music/b.mp3', 'b.mp3', '/music', 1000, 0, 0);
+             INSERT INTO library VALUES (1, 'Artist A', 'Song A', 'Album', 1, 150.0, 22, x'0A09090000000000C062401203089158', 'BeatGrid-2.0', 44100, 0),
+                                        (2, 'Artist B', 'Song B', '', 2, 0, 0, NULL, NULL, 48000, 0);
+             INSERT INTO cues VALUES (1, 1, 1, 88200, 0, 0, 'Drop', 0), (2, 1, 4, 176400, 88200, 1, '', 0), (3, 1, 6, 100, 0, -1, '', 0), (4, 1, 2, 4410, 0, -1, '', 0);
+             INSERT INTO Playlists VALUES (1, 'Friday', 1, 0), (2, 'AutoDJ', 0, 1), (3, '2026-06-29', 2, 2);
+             INSERT INTO PlaylistTracks VALUES (1, 1, 2, 1), (2, 1, 1, 2), (3, 3, 1, 1);
+             INSERT INTO crates VALUES (1, 'Peak');
+             INSERT INTO crate_tracks VALUES (1, 1);",
+        )
+        .unwrap();
+        drop(db);
+        let nml = load(&f.to_string_lossy()).unwrap();
+        let a = &nml.entries["/music/a.flac"];
+        assert_eq!((a.bpm, a.key.as_deref(), a.size_kb), (Some(150.0), Some("Am"), 2000));
+        assert!((a.grid_ms.unwrap() - 11281.0 * 1000.0 / 44100.0).abs() < 0.01);
+        // hot cue A at 1 s, a hot loop 2-3 s, the main cue as a memory cue; Mixxx's intro marker left out
+        let rb = crate::traktor::cues(a);
+        let got: Vec<(u8, u32, Option<u32>, &str)> = rb.iter().map(|c| (c.kind, c.time_ms, c.loop_time_ms, c.comment.as_str())).collect();
+        assert_eq!(got, [(1, 1000, None, "Drop"), (2, 2000, Some(3000), ""), (0, 50, None, "")]);
+        let names: Vec<(String, usize)> = crate::traktor::playlists_with_songs(&nml);
+        assert_eq!(names, [("Friday".to_string(), 2), ("History / 2026-06-29".to_string(), 1), ("Crates / Peak".to_string(), 1)]);
+        let rows = crate::traktor::playlist_rows(&nml, Some("Friday")).unwrap();
+        assert_eq!((rows[0].label.as_deref(), rows[1].title.as_str()), (Some("Artist B - Song B"), "Song A"));
+        let c = Collection::new(nml);
+        assert!(c.find("/elsewhere/a.flac", 2048000).is_some());
+        assert!(c.has("/x/other.flac", 1, "artist b", "song b"));
+    }
+}

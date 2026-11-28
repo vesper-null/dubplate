@@ -213,7 +213,7 @@ table.plain{table-layout:auto}
   <div class="vhead">
     <div class="vtitle"><h1 id="setname">Your set</h1><span class="small" id="setsub">Load a list of songs: dubplate finds them in your library.</span></div>
     <span class="sp"></span>
-    <button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button>
+    <button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button><button id="mixxxbtn" class="hidden">From Mixxx…</button>
     <label class="small preferlabel">Prefer <select id="prefer"><option value="flac">FLAC (best quality)</option><option value="mp3">MP3 (smaller, plays anywhere)</option><option value="any">Either one</option></select></label><button type="button" class="tip" data-tip="When your library has the same song in more than one format, which copy to use. FLAC sounds best but is bigger. MP3 plays on everything. (For a USB stick, FLAC is converted for the decks anyway.) The original album version is always preferred over live recordings and compilations.">?</button>
   </div>
   <div id="loaderr" class="err"></div>
@@ -292,7 +292,7 @@ table.plain{table-layout:auto}
         <label><input type="checkbox" id="playlist"> Also make a playlist file</label>
         <span class="indent"><select id="playlist_format" aria-label="Playlist type"><option value="m3u">for any app (.m3u8)</option><option value="traktor">for Traktor (.nml)</option><option value="rekordbox">for rekordbox (.xml)</option></select><button type="button" class="tip" data-tip="Write a playlist of the copied songs, in your list's order, into the folder. .m3u8 works in most DJ and music apps. Traktor (.nml): in Traktor right-click Playlists → Import Playlist; it keeps artist, title and album. rekordbox (.xml): in rekordbox Preferences → Advanced → rekordbox xml, choose the file; the playlist appears under rekordbox xml. The files are listed where they were copied to: if you move them, or open the playlist on another computer, let Traktor or rekordbox relocate them.">?</button></span>
       </div>
-      <div class="opts col hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> Leave out songs Traktor already has<button type="button" class="tip" data-tip="Your Traktor collection (Settings → DJ apps) is checked for each song: the same file, or the same artist and title. Those are unticked and marked “in Traktor”, so only songs new to Traktor are copied. Tick one to copy it anyway.">?</button></label></div>
+      <div class="opts col hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> Leave out songs <span id="skipapps">Traktor</span> already has<button type="button" class="tip" data-tip="Your Traktor collection and Mixxx library (Settings → DJ apps) are checked for each song: the same file, or the same artist and title. Those are unticked and marked “in Traktor” or “in Mixxx”, so only new songs are copied. Tick one to copy it anyway.">?</button></label></div>
       <div id="usbopts" class="hidden">
         <div class="opts col"><label class="stack">Folder for this set on the stick <input type="text" id="usb_name" spellcheck="false"></label><button type="button" class="tip" data-tip="The songs go into this folder on the stick, numbered in your list's order (001, 002…), so the deck's folder view plays them in order. Use a different name for each set.">?</button>
           <label class="stack">Songs the decks can't play become
@@ -415,6 +415,15 @@ table.plain{table-layout:auto}
   <div class="browser" id="br_set_traktor"></div>
   <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="traktor_off"> Don't use Traktor (dubplate analyses every song itself)</label>
   <p class="small" id="traktorinfo" style="margin:4px 0 0"></p>
+      <h3 class="subh" style="margin-top:22px">Mixxx</h3>
+      <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Mixxx's beat grid, key and cue points</b> for songs in your Mixxx library, and its playlists and crates can be loaded in Set. dubplate only reads the library, never changes it.</p>
+      <label class="fieldlabel" for="set_mixxx">Mixxx folder<button type="button" class="tip" data-tip="The folder with Mixxx's library, mixxxdb.sqlite: usually found by itself (on Windows in AppData\Local\Mixxx, on a Mac in Library/Application Support/Mixxx or its Containers folder, on Linux in .mixxx). Leave it empty for that.">?</button></label>
+      <div class="row"><input type="text" id="set_mixxx" spellcheck="false" placeholder="automatic"><button data-browse="set_mixxx">Browse…</button></div>
+      <div class="browser" id="br_set_mixxx"></div>
+      <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="mixxx_off"> Don't use Mixxx</label>
+      <p class="small" id="mixxxinfo" style="margin:4px 0 0"></p>
+      <div id="preferbox" class="hidden" style="margin-top:16px"><label class="fieldlabel" for="set_prefer">When both know a song, use grids, keys and cues from</label>
+        <select id="set_prefer"><option value="traktor">Traktor</option><option value="mixxx">Mixxx</option></select></div>
       </div>
       <div class="setsec hidden" data-sec="soul"><h2 class="panelh">Soulseek (slskd)</h2>
   <p class="small" style="margin-top:-4px">Connect your own <a href="https://github.com/slskd/slskd" target="_blank" rel="noopener">slskd</a> to look for missing songs on Soulseek. dubplate searches and shows you what it found; nothing downloads until you confirm.</p>
@@ -559,9 +568,10 @@ async function info(){const i=await api('/api/info');$('#root').textContent=i.ro
  const gf=$('#getffmpeg');if(gf)gf.onclick=async()=>{const r=await api('/api/install_ffmpeg',{});if(r&&r.error){$('#ffmpeghelp').textContent=r.error;return}info()};
  if(i.ffmpeg_installing)setTimeout(info,2000);
  $('#ver').textContent='dubplate '+i.version;if(!window.VER)window.VER=i.version;
- $('#traktorbtn').classList.toggle('hidden',!i.traktor);
+ $('#traktorbtn').classList.toggle('hidden',!i.traktor);$('#mixxxbtn').classList.toggle('hidden',!i.mixxx);
  $('#chips').innerHTML=(i.soulseek?`<a class="chip" href="#soulseek"><i></i>Soulseek</a>`:'')+
   (i.traktor?`<a class="chip" href="#settings" data-goto="dj"><i></i>Traktor · ${i.traktor.toLocaleString()}</a>`:'')+
+  (i.mixxx?`<a class="chip" href="#settings" data-goto="dj"><i></i>Mixxx · ${i.mixxx.toLocaleString()}</a>`:'')+
   (i.ffmpeg?'':`<a class="chip" href="#settings" data-goto="music" title="Converting songs for older decks needs ffmpeg"><i class="w"></i>no ffmpeg</a>`);
  if(VIEW==='library')libView(true);
  if(i.scanning)setTimeout(info,1000)}
@@ -667,6 +677,7 @@ $('#file').onchange=e=>{if(e.target.files[0])loadFile(e.target.files[0]);e.targe
 $('#loadbtn').onclick=()=>$('#file').click();
 $('#pastebtn').onclick=()=>{PASTEOPEN=!PASTEOPEN||$('#pastebox').classList.contains('hidden');$('#pastebox').classList.toggle('hidden',!PASTEOPEN);setHead();if(PASTEOPEN)$('#paste').focus()};
 $('#traktorbtn').onclick=()=>{LISTNAME='Traktor';match({source:'traktor'})};
+$('#mixxxbtn').onclick=()=>{LISTNAME='Mixxx';match({source:'mixxx'})};
 $('#pastego').onclick=()=>{LISTNAME='pasted list';if(!$('#usb_name').value)$('#usb_name').value='My set';if(!$('#rb_name').value)$('#rb_name').value='My set';match({filename:'pasted.txt',text:$('#paste').value})};
 $('#prefer').onchange=()=>{remember();if(window.LAST)match(window.LAST)};
 function loadFile(f){LISTNAME=f.name.replace(/\.[^.]+$/,'');$('#usb_name').value=LISTNAME;$('#rb_name').value=LISTNAME;const r=new FileReader();r.onload=()=>{const b=new Uint8Array(r.result);let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));match({filename:f.name,data:btoa(s)})};r.readAsArrayBuffer(f)}
@@ -683,7 +694,7 @@ async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';if(l
  drop.innerHTML=`<strong>Drop a file here</strong> or click to choose<br><span class="small">Spreadsheet (.csv, .xlsx), text file (one song per line), playlist (.m3u), or Traktor playlist (.nml)</span>`;
  if(res.choose){ // a Traktor file with several playlists: which one?
   $('#setsub').textContent=RESULTS.length?`${plural(RESULTS.length,'song')} on your list`:'Choose a playlist.';
-  $('#loaderr').innerHTML=`<span style="color:var(--ink)">That Traktor file has ${res.choose.length} playlists. Which one? </span><select id="nmlpick"><option value="">Choose a playlist…</option>`+
+  $('#loaderr').innerHTML=`<span style="color:var(--ink)">${res.app==='Mixxx'?`Mixxx has ${res.choose.length} playlists and crates`:`That Traktor file has ${res.choose.length} playlists`}. Which one? </span><select id="nmlpick"><option value="">Choose a playlist…</option>`+
    res.choose.map((p,k)=>`<option value="${k}">${esc(p.name)} (${p.songs} song${p.songs===1?'':'s'})</option>`).join('')+'</select>';
   $('#nmlpick').onchange=e=>{const p=res.choose[+e.target.value];if(!p)return;LISTNAME=p.name.split(' / ').pop();$('#usb_name').value=$('#rb_name').value=LISTNAME;match({...req,playlist:p.name},keep)};return}
  if(res.error){$('#loaderr').textContent=res.error;setHead();if(!RESULTS.length)$('#setsub').textContent='Load a list of songs: dubplate finds them in your library.';return}
@@ -696,7 +707,7 @@ function fileCell(r,i){
  if(!r.file){let h=`<span class="tag missing">NOT FOUND</span>`;
   if(r.suggestions.length){h+=`<div class="sugg"><span class="small">Did you mean:</span>`+r.suggestions.map((s,k)=>`<a data-i="${i}" data-s="${k}">${esc(s.rel)}</a>`).join('')+`</div>`}
   h+=`<div class="sugg"><a data-search="${i}">Search the library myself…</a></div>`;return h+soulBlock(i)}
- const f=r.file;let h=(r.copied?`<span class="tag there">already ${PLACE()}</span> `:inTraktor(r)?`<span class="tag intk">in Traktor</span> `:'')+`<span class="tag ${r.status}">${{found:'FOUND',guess:'BEST GUESS',version:'OTHER VERSION ONLY'}[r.status]}</span> <b>${esc(f.title)}</b> <span class="small">by ${esc(f.artist)}</span><span class="fmt">${esc(f.ext.toUpperCase())}</span>${factChip(f.path)}`
+ const f=r.file;let h=(r.copied?`<span class="tag there">already ${PLACE()}</span> `:inTraktor(r)?`<span class="tag intk">in ${esc(r.in_app||'Traktor')}</span> `:'')+`<span class="tag ${r.status}">${{found:'FOUND',guess:'BEST GUESS',version:'OTHER VERSION ONLY'}[r.status]}</span> <b>${esc(f.title)}</b> <span class="small">by ${esc(f.artist)}</span><span class="fmt">${esc(f.ext.toUpperCase())}</span>${factChip(f.path)}`
  +` <button class="play" data-play="${esc(f.path)}" title="Listen">▶</button><div class="path">${esc(f.rel)}</div>`;
  if(r.note)h+=`<div class="note">${esc(r.note)}</div>`;
  if(r.alternatives.length){h+=`<div class="sugg"><select data-alt="${i}"><option value="">${r.alternatives.length} other version${r.alternatives.length>1?'s':''} in your library…</option>`+r.alternatives.map((a,k)=>`<option value="${k}">${esc(a.rel)}</option>`).join('')+`</select></div>`}
@@ -722,6 +733,7 @@ const shown=r=>FILTER==='copied'?r.copied:FILTER==='traktor'?inTraktor(r):FILTER
 function skipTraktor(){const on=$('#skip_traktor').checked&&!rbMode();RESULTS.forEach(r=>{if(r.in_traktor&&!r.copied&&r.file)r.checked=!on&&(r.status==='found'||r.status==='guess')});if(FILTER==='traktor'&&!on)FILTER=null}
 function render(){
  $('#traktoropt').classList.toggle('hidden',rbMode()||!RESULTS.some(r=>r.in_traktor));
+ const apps=[...new Set(RESULTS.filter(r=>r.in_traktor).map(r=>r.in_app||'Traktor'))].sort().reverse();const appsTxt=apps.join(' or ')||'Traktor';$('#skipapps').textContent=appsTxt;
  const c={found:0,guess:0,version:0,missing:0,copied:0,traktor:0};RESULTS.forEach(r=>{c[r.status]++;if(r.copied)c.copied++;else if(inTraktor(r))c.traktor++});
  if(FILTER==='copied'&&!c.copied||FILTER==='traktor'&&!c.traktor)FILTER=null;
  const tile=(f,cls,n,word,title)=>`<button type="button" class="tile ${cls} ${FILTER===f?'active':''} ${n?'':'zero'}" data-f="${f}" ${title?`title="${esc(title)}"`:''}><b>${n}</b><span>${word}</span></button>`;
@@ -731,14 +743,14 @@ function render(){
  $('#fchips').innerHTML=`<button type="button" class="fc ${!FILTER?'on':''}" data-f="">All ${RESULTS.length}</button>`+
   (look&&c.found?`<button type="button" class="fc ${FILTER==='look'?'on':''}" data-f="look">Needs a look ${look}</button>`:'')+
   (c.copied?`<button type="button" class="fc ${FILTER==='copied'?'on':''}" data-f="copied" title="Already copied ${PLACE()} on an earlier run: marked and left unticked. Tick one to copy it again.">Already ${PLACE()} ${c.copied}</button>`:'')+
-  (c.traktor?`<button type="button" class="fc ${FILTER==='traktor'?'on':''}" data-f="traktor" title="Your Traktor collection already has these: marked and left unticked. Tick one to copy it anyway.">In Traktor ${c.traktor}</button>`:'')+
+  (c.traktor?`<button type="button" class="fc ${FILTER==='traktor'?'on':''}" data-f="traktor" title="${esc(appsTxt)} already has these: marked and left unticked. Tick one to copy it anyway.">In ${esc(appsTxt)} ${c.traktor}</button>`:'')+
   (c.copied||c.traktor?`<button type="button" class="fc toggle" data-hide="1">${HIDE?'Show songs already there':'Hide songs already there'}</button>`:'');
  $('#dlmissing').classList.toggle('hidden',!(c.missing||c.version));soulButtons();$('#dltip').classList.toggle('hidden',!(c.missing||c.version));
  const hiddenNow=HIDE&&!FILTER?c.copied+c.traktor:0;
- $('#filterinfo').textContent=FILTER==='copied'?`These are already ${PLACE()}. Tick one to copy it again.`:FILTER==='traktor'?'Traktor already has these. Tick one to copy it anyway.':FILTER?'Showing only one group. Click it again to show all.':
+ $('#filterinfo').textContent=FILTER==='copied'?`These are already ${PLACE()}. Tick one to copy it again.`:FILTER==='traktor'?`${appsTxt} already has these. Tick one to copy it anyway.`:FILTER?'Showing only one group. Click it again to show all.':
   (c.missing?'Songs that weren\'t found are shown in red. Click a suggestion to use it instead.':'')+(hiddenNow?` ${plural(hiddenNow,'song')} already there ${hiddenNow===1?'is':'are'} hidden.`:'');
  const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>shown(r));
- if(!rows.length&&!FILTER&&hiddenNow)$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already ${PLACE()} or in Traktor. 🎉`:'Traktor already has everything found. 🎉'):`Everything found is already ${PLACE()}. 🎉`;
+ if(!rows.length&&!FILTER&&hiddenNow)$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already ${PLACE()} or in ${appsTxt}. 🎉`:`${appsTxt} already has everything found. 🎉`):`Everything found is already ${PLACE()}. 🎉`;
  $('#tbody').innerHTML=rows.map(([r,i])=>`<tr class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small">${r.row??''}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`).join('');
  const sel=RESULTS.filter(r=>r.checked&&r.file);const bytes=sel.reduce((a,r)=>a+(r.file.size||0),0);
  $('#go').textContent=`${rbMode()?'Make the rekordbox playlist with':usbMode()?'Put on the stick:':'Copy'} ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length;$('#gohint').textContent=sel.length?kb(bytes):'';
@@ -825,6 +837,7 @@ function followRb(job,stick,P,onEnd){P.wrap.classList.remove('hidden');P.bar.sty
   let h=`<div class="banner ${r.errors.length?'bad':'ok'}"><b>Done.</b> The playlist <b>${esc(r.playlist)}</b> on <b>${esc(stick)}</b> has ${r.tracks} song${r.tracks===1?'':'s'}`+
    ` (${r.copied} copied${r.converted?`, ${r.converted} of them converted for older decks`:''}${r.reused?`, ${r.reused} already on the stick`:''}).`+
    (r.traktor?`<br><span class="small">${r.traktor} with Traktor's beat grid, key and cue points.</span>`:'')+
+   (r.mixxx?`<br><span class="small">${r.mixxx} with Mixxx's beat grid, key and cue points.</span>`:'')+
    (r.verified?'':'<br><span class="small">The stick couldn\'t be checked after writing - try it on a deck before the gig.</span>')+
    (r.backup?`<br><span class="small">The stick's library from before is backed up (${esc(r.backup)}); you can restore it.</span>`:'')+
    `<br><span class="small">On the deck: plug the stick in, choose it as the source, and find the set under <b>PLAYLIST</b>. Eject it properly before unplugging.</span></div>`;
@@ -868,6 +881,7 @@ function drawStick(){const s=STICK,m=$('#stickmain');
      <label class="small stackl">Songs older decks can't play become ${conv}</label>
      <div class="row" style="margin-top:8px"><button class="primary" type="button" id="st_go">${kind==='rb'?'Make the playlist':'Copy the folder'}</button><span class="small" id="st_hint"></span></div></div>
     <div class="dest"><b>From the set in Set</b><span>${RESULTS.length?`${esc(LISTNAME)} · ${plural(ticked,'ticked song')}`:'No set loaded yet.'}</span><div class="row" style="margin-top:6px"><button type="button" id="st_set">${RESULTS.length?'Send it from Set…':'Go to Set…'}</button></div></div>
+    ${window.INFO&&INFO.mixxx?`<div class="dest"><b>From a Mixxx playlist or crate</b><span>Pick one from your Mixxx library, check it in Set, then send it here.</span><div class="row" style="margin-top:6px"><button type="button" id="st_mixxx">Choose a Mixxx playlist…</button></div></div>`:''}
     ${window.INFO&&INFO.traktor?`<div class="dest"><b>From a Traktor playlist</b><span>Pick one from your Traktor collection, check it in Set, then send it here.</span><div class="row" style="margin-top:6px"><button type="button" id="st_traktor">Choose a Traktor playlist…</button></div></div>`:''}
    </div>
    <div id="st_progress" class="hidden"><div class="bar"><i id="st_bar"></i></div><div class="small" id="st_text"></div></div>
@@ -882,6 +896,7 @@ function drawStick(){const s=STICK,m=$('#stickmain');
  $('#st_folder').addEventListener('change',()=>{const f=$('#st_folder').value.trim();if(f&&!$('#st_name').value)$('#st_name').value=f.replace(/[\\/]+$/,'').split(/[\\/]/).pop()});
  $('#st_set').onclick=()=>{MODE=kind==='rb'?'rb':'usb';DEST[MODE]=s.path;remember();showMode();location.hash='#set'};
  const tb=$('#st_traktor');if(tb)tb.onclick=()=>{MODE=kind==='rb'?'rb':'usb';DEST[MODE]=s.path;remember();showMode();LISTNAME='Traktor';match({source:'traktor'})};
+ const mb2=$('#st_mixxx');if(mb2)mb2.onclick=()=>{MODE=kind==='rb'?'rb':'usb';DEST[MODE]=s.path;remember();showMode();LISTNAME='Mixxx';match({source:'mixxx'})};
  $('#st_go').onclick=async()=>{const folder=$('#st_folder').value.trim(),name=$('#st_name').value.trim()||folder.replace(/[\\/]+$/,'').split(/[\\/]/).pop();
   if(!folder){$('#st_hint').textContent='Choose a folder first.';$('#st_folder').focus();return}
   $('#st_hint').textContent='';STICKMSG[s.path]='';$('#st_done').innerHTML='';$('#st_go').disabled=true;STICKBUSY=true;
@@ -1011,13 +1026,18 @@ function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<d
  $('#addslskdfolder').classList.toggle('hidden',!dl||has);if(dl)$('#addslskdfolder').textContent='+ Add slskd’s download folder';
  $('#slskdfolderinfo').textContent=SLSKD&&SLSKD.downloads&&!SLSKD.downloads_here?`slskd saves downloads to “${SLSKD.downloads}”, which isn't a folder on this computer (slskd probably runs in Docker, where folders have other names). Use “+ Add a folder…” to pick the same folder as this computer sees it.`:(dl&&!has?`slskd saves downloads to ${dl}. Add it so songs you download are found.`:'')}
 async function openSettings(msg){SET=await api('/api/settings');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
- $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;traktorView();$('#set_key').value='';keyState();
+ $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;traktorView();mixxxView();$('#set_key').value='';keyState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
  $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true)}
 function traktorView(){const T=SET.traktor||{};$('#traktor_off').checked=!!T.off;$('#set_traktor').value=T.off?'':(T.folder||'');$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=!!T.off;
  $('#traktorinfo').innerHTML=T.off?'Not used.':T.error?`<span style="color:var(--bad)">${esc(T.error)}</span>`:T.file?`<span style="color:var(--ok)">✓ ${T.songs.toLocaleString()} songs</span> in ${esc(T.file)}${T.folder?'':' (found automatically)'}`:'No Traktor collection found on this computer. Choose its folder if you use Traktor.'}
 $('#traktor_off').onchange=e=>{$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=e.target.checked};
+function mixxxView(){const M=SET.mixxx||{};$('#mixxx_off').checked=!!M.off;$('#set_mixxx').value=M.off?'':(M.folder||'');$('#set_mixxx').disabled=$('[data-browse=set_mixxx]').disabled=!!M.off;
+ $('#mixxxinfo').innerHTML=M.off?'Not used.':M.error?`<span style="color:var(--bad)">${esc(M.error)}</span>`:M.file?`<span style="color:var(--ok)">✓ ${M.songs.toLocaleString()} songs, ${plural(M.playlists||0,'playlist')} and crates with songs</span> in ${esc(M.file)}${M.folder?'':' (found automatically)'}`:'No Mixxx library found on this computer. Choose its folder if you use Mixxx.';
+ $('#preferbox').classList.toggle('hidden',!((SET.traktor||{}).file&&M.file));$('#set_prefer').value=SET.dj_prefer||'traktor'}
+$('#mixxx_off').onchange=e=>{$('#set_mixxx').disabled=$('[data-browse=set_mixxx]').disabled=e.target.checked};
+document.querySelector('[data-browse=set_mixxx]').onclick=()=>pick($('#br_set_mixxx'),$('#set_mixxx').value||'~','Use this folder',f=>$('#set_mixxx').value=f);
 document.querySelector('[data-browse=set_traktor]').onclick=()=>pick($('#br_set_traktor'),$('#set_traktor').value||'~','Use this folder',f=>$('#set_traktor').value=f);
 document.querySelector('[data-browse=set_music]').onclick=()=>pick($('#br_set_music'),$('#set_music').value||'~','Use this folder',f=>$('#set_music').value=f);
 $('#addextra').onclick=()=>pick($('#br_extra'),'~','Add this folder',f=>{if(!EXTRAS.some(x=>x.path===f))EXTRAS.push({path:f,exists:true});drawExtras()});
@@ -1043,9 +1063,11 @@ $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body=
  const tf=$('#traktor_off').checked?'off':$('#set_traktor').value.trim(),T=SET.traktor||{};if(tf!==(T.off?'off':(T.folder||'')))body.traktor_folder=tf;
  const k=$('#set_key').value.trim();if(k)body.slskd_key=k;
  if($('#set_auto').checked!==!!SET.analysis_auto)body.analysis_auto=$('#set_auto').checked;
+ const mf=$('#mixxx_off').checked?'off':$('#set_mixxx').value.trim(),M=SET.mixxx||{};if(mf!==(M.off?'off':(M.folder||'')))body.mixxx_folder=mf;
+ if(!$('#preferbox').classList.contains('hidden')&&$('#set_prefer').value!==(SET.dj_prefer||'traktor'))body.dj_prefer=$('#set_prefer').value;
  if(!Object.keys(body).length){$('#setmsg').textContent='Nothing changed.';return}
  const r=await api('/api/settings',body);if(r.error){$('#setmsg').innerHTML=`<span style="color:var(--bad)">${esc(r.error)}</span>`;return}
- SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();$('#set_key').value='';keyState();
+ SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();mixxxView();$('#set_key').value='';keyState();
  $('#setmsg').innerHTML='<span style="color:var(--ok)">✓ Saved.</span> Reading the library again…';await info();if(RESULTS.length)render();
  const done=async()=>{const i=await api('/api/info');if(i.scanning)return setTimeout(done,1000);info();
   $('#setmsg').innerHTML=`<span style="color:var(--ok)">✓ Saved.</span> ${i.count.toLocaleString()} songs in your library folders.`+(window.LAST?' <a href="#set" id="rematch">Look for your list again</a>':'');

@@ -16,6 +16,7 @@ mod copy;
 mod discover;
 mod library;
 mod lists;
+mod mixxx;
 mod paths;
 mod playlists;
 mod rekordbox;
@@ -138,6 +139,9 @@ struct CopyArgs {
     /// and title); the collection is the one in Settings → DJ apps, or Traktor's usual place
     #[arg(long)]
     skip_traktor: bool,
+    /// leave out songs your Mixxx library already has (the same file, or the same artist and title)
+    #[arg(long)]
+    skip_mixxx: bool,
     /// show what would happen, copy nothing
     #[arg(long, short = 'n')]
     dry_run: bool,
@@ -151,7 +155,7 @@ struct CopyArgs {
     /// make a rekordbox USB: DEST is the stick; the list becomes a playlist in the decks'
     /// library browser, with beat grids, BPM, key and waveforms (no rekordbox needed).
     /// The stick's library is backed up first.
-    #[arg(long, conflicts_with_all = ["usb", "folders", "number", "playlist", "skip_traktor"])]
+    #[arg(long, conflicts_with_all = ["usb", "folders", "number", "playlist", "skip_traktor", "skip_mixxx"])]
     rekordbox: bool,
     /// what --rekordbox converts songs older decks can't play (FLAC, ALAC, AAC, Ogg, hi-res;
     /// Opus and WMA need ffmpeg) to;
@@ -713,6 +717,9 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 if r.traktor > 0 {
                     println!("{}{} with Traktor's beat grid, key and cue points.{}", c.d, r.traktor, c.x);
                 }
+                if r.mixxx > 0 {
+                    println!("{}{} with Mixxx's beat grid, key and cue points.{}", c.d, r.mixxx, c.x);
+                }
                 if let Some(b) = &r.backup {
                     println!("{}The stick's library from before is backed up ({b}); `dubplate restore-stick` puts it back.{}", c.d, c.x);
                 }
@@ -740,8 +747,13 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
     let usb_format = a.usb.then(|| a.usb_format.clone());
     // a USB stick remembers per playlist folder; a folder remembers itself
     let usb_target = usb_format.as_ref().map(|_| copy::usb_folder(&dest, &list_name));
-    if a.skip_traktor {
-        match traktor::collection() {
+    // leave out songs a DJ app already has (--skip-traktor, --skip-mixxx)
+    for (on, app, flag, setting) in [(a.skip_traktor, "Traktor", "--skip-traktor", "traktor_folder"), (a.skip_mixxx, "Mixxx", "--skip-mixxx", "mixxx_folder")] {
+        if !on {
+            continue;
+        }
+        let col = if app == "Traktor" { traktor::collection() } else { mixxx::collection() };
+        match col {
             Ok(Some(col)) => {
                 let before = items.len();
                 let size = |p: &str| std::fs::metadata(paths::longp(p)).map_or(0, |m| m.len());
@@ -750,23 +762,23 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 let has = |it: &Item| files.get(it.src.as_str()).is_some_and(|f| col.has(&f.path, size(&f.path), &f.artist, &f.title));
                 items.retain(|it| !has(it));
                 if items.len() < before {
-                    println!("{}{} already in Traktor - left out{}", c.g, before - items.len(), c.x);
+                    println!("{}{} already in {app} - left out{}", c.g, before - items.len(), c.x);
                 }
                 if items.is_empty() {
-                    println!("{}{}Traktor already has every song.{}", c.g, c.b, c.x);
+                    println!("{}{}{app} already has every song.{}", c.g, c.b, c.x);
                     return incomplete;
                 }
             }
-            Ok(None) if discover::setting_str("traktor_folder").as_deref() == Some("off") => {
-                eprintln!("{}--skip-traktor: Traktor is switched off in Settings → DJ apps.{}", c.r, c.x);
+            Ok(None) if discover::setting_str(setting).as_deref() == Some("off") => {
+                eprintln!("{}{flag}: {app} is switched off in Settings → DJ apps.{}", c.r, c.x);
                 return 1;
             }
             Ok(None) => {
-                eprintln!("{}--skip-traktor: no Traktor collection found on this computer. Choose its folder in Settings → DJ apps.{}", c.r, c.x);
+                eprintln!("{}{flag}: no {app} library found on this computer. Choose its folder in Settings → DJ apps.{}", c.r, c.x);
                 return 1;
             }
             Err(e) => {
-                eprintln!("{}--skip-traktor: {e}{}", c.r, c.x);
+                eprintln!("{}{flag}: {e}{}", c.r, c.x);
                 return 1;
             }
         }
