@@ -460,13 +460,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             Ok(t) => json!({"transfers": t}),
             Err(e) => json!({"error": e}),
         },
-        p if p.starts_with("/api/slskd/search/") => {
-            let id = &p["/api/slskd/search/".len()..];
-            match SEARCHES.lock().unwrap().get(id) {
-                Some((j, _)) => serde_json::to_value(j).unwrap(),
-                None => json!({"error": "not found"}),
-            }
-        }
+        p if p.starts_with("/api/slskd/search/") => search_status(&p["/api/slskd/search/".len()..]),
         "/api/update/status" => {
             // only this computer can make dubplate ask GitHub right away
             serde_json::to_value(update::status(here && q.contains_key("check"))).unwrap_or(json!({}))
@@ -1107,6 +1101,12 @@ struct SearchItem {
     query: String,
     error: Option<String>,
     candidates: Vec<slskd::Candidate>,
+    /// waiting: how many searches go before it (0 = it's next)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ahead: Option<usize>,
+    /// searching: why it's taking longer ("slskd is busy: trying again in 4 s")
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -1117,26 +1117,109 @@ struct SearchJob {
 
 static SEARCHES: LazyLock<Mutex<HashMap<String, (SearchJob, std::time::Instant)>>> =
     LazyLock::new(Default::default);
-/// Soulseek searches running right now, across every click: at most 3 (the network dislikes floods)
-static RUNNING: (Mutex<usize>, std::sync::Condvar) = (Mutex::new(0), std::sync::Condvar::new());
 
-fn search_slot() -> impl Drop {
-    struct Slot;
-    impl Drop for Slot {
-        fn drop(&mut self) {
-            *RUNNING.0.lock().unwrap() -= 1;
-            RUNNING.1.notify_one();
-        }
-    }
-    let mut n = RUNNING.0.lock().unwrap();
-    while *n >= 3 {
-        n = RUNNING.1.wait(n).unwrap();
-    }
-    *n += 1;
-    Slot
+/// one song to look for on Soulseek
+struct SearchTask {
+    job: String,
+    key: String,
+    artist: String,
+    title: String,
+    album: String,
+    prefer: String,
+    conn: Arc<slskd::Conn>,
 }
 
-/// search Soulseek for several songs, three at a time (the network doesn't like floods)
+/// every song waiting to be searched, from every click, in order. slskd takes one search at a
+/// time (it answers the rest "Only one concurrent operation is permitted"), so one worker takes
+/// them one after another, the next only once slskd has answered the last.
+static SEARCH_QUEUE: (Mutex<std::collections::VecDeque<SearchTask>>, std::sync::Condvar) =
+    (Mutex::new(std::collections::VecDeque::new()), std::sync::Condvar::new());
+/// a search is running right now
+static SEARCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn update_item(job: &str, key: &str, f: impl FnOnce(&mut SearchItem)) {
+    if let Some(it) = SEARCHES.lock().unwrap().get_mut(job).and_then(|j| j.0.items.get_mut(key)) {
+        f(it);
+    }
+}
+
+/// a job is done once none of its songs are waiting or being searched
+fn finish_if_idle(job: &str) {
+    let pending = SEARCH_QUEUE.0.lock().unwrap().iter().any(|t| t.job == job);
+    if !pending {
+        if let Some((j, _)) = SEARCHES.lock().unwrap().get_mut(job) {
+            j.done = true;
+        }
+    }
+}
+
+/// the one search worker (started with the first search)
+fn search_worker() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        std::thread::spawn(|| loop {
+            let task = {
+                let mut q = SEARCH_QUEUE.0.lock().unwrap();
+                loop {
+                    if let Some(t) = q.pop_front() {
+                        SEARCHING.store(true, std::sync::atomic::Ordering::SeqCst);
+                        break t;
+                    }
+                    q = SEARCH_QUEUE.1.wait(q).unwrap();
+                }
+            };
+            // a bug in one search mustn't stop every later one
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_search(&task)));
+            if r.is_err() {
+                update_item(&task.job, &task.key, |it| {
+                    it.error = Some("dubplate hit a bug searching for this song.".into());
+                    it.state = "error".into();
+                });
+            }
+            SEARCHING.store(false, std::sync::atomic::Ordering::SeqCst);
+            finish_if_idle(&task.job);
+        });
+    });
+}
+
+fn run_search(t: &SearchTask) {
+    update_item(&t.job, &t.key, |it| {
+        it.state = "searching".into();
+        it.ahead = None;
+    });
+    // slskd busy: say so on the row while dubplate waits
+    let (job, key) = (t.job.clone(), t.key.clone());
+    let _busy = slskd::on_busy(move |secs| {
+        update_item(&job, &key, |it| it.note = Some(format!("slskd is busy: trying again in {secs} s")));
+    });
+    let q = slskd::query(&t.artist, &t.title);
+    let mut r = t.conn.search(&q).map(|resp| slskd::rank(&t.artist, &t.title, &t.album, &t.prefer, &resp, 8));
+    // nothing? try without the artist (it's often spelled differently on Soulseek)
+    if matches!(&r, Ok(c) if c.is_empty()) {
+        let base = crate::text::split_version(&t.title).0;
+        let q2 = slskd::query("", &t.title);
+        if q2 != q && crate::text::tokens(&base).len() >= 2 {
+            if let Ok(resp) = t.conn.search(&q2) {
+                r = Ok(slskd::rank(&t.artist, &t.title, &t.album, &t.prefer, &resp, 8));
+            }
+        }
+    }
+    update_item(&t.job, &t.key, |it| {
+        it.note = None;
+        match r {
+            Ok(c) => {
+                it.candidates = c;
+                it.state = "done".into();
+            }
+            Err(e) => {
+                it.error = Some(e);
+                it.state = "error".into();
+            }
+        }
+    });
+}
+
+/// look for several songs on Soulseek: they join the queue, in list order
 fn start_search(b: &Value) -> Value {
     let conn = match slskd::Conn::from_settings() {
         Ok(c) => Arc::new(c),
@@ -1187,66 +1270,48 @@ fn start_search(b: &Value) -> Value {
         all.retain(|_, (j, t)| !j.done || t.elapsed() < std::time::Duration::from_secs(1800)); // forget old ones
         all.insert(id.clone(), (job, std::time::Instant::now()));
     }
-    let queue = Arc::new(Mutex::new(songs));
-    let workers = Arc::new(std::sync::atomic::AtomicUsize::new(3));
-    for _ in 0..3 {
-        let (queue, conn, id, prefer, workers) = (
-            queue.clone(),
-            conn.clone(),
-            id.clone(),
-            prefer.clone(),
-            workers.clone(),
-        );
-        std::thread::spawn(move || {
-            loop {
-                let Some((key, artist, title, album)) = queue.lock().unwrap().pop() else {
-                    break;
-                };
-                let set = |f: &dyn Fn(&mut SearchItem)| {
-                    if let Some(it) = SEARCHES
-                        .lock()
-                        .unwrap()
-                        .get_mut(&id)
-                        .and_then(|j| j.0.items.get_mut(&key))
-                    {
-                        f(it);
-                    }
-                };
-                let _slot = search_slot();
-                set(&|it| it.state = "searching".into());
-                let q = slskd::query(&artist, &title);
-                let mut r = conn
-                    .search(&q)
-                    .map(|resp| slskd::rank(&artist, &title, &album, &prefer, &resp, 8));
-                // nothing? try without the artist (it's often spelled differently on Soulseek)
-                if matches!(&r, Ok(c) if c.is_empty()) {
-                    let base = crate::text::split_version(&title).0;
-                    let q2 = slskd::query("", &title);
-                    if q2 != q && crate::text::tokens(&base).len() >= 2 {
-                        if let Ok(resp) = conn.search(&q2) {
-                            r = Ok(slskd::rank(&artist, &title, &album, &prefer, &resp, 8));
-                        }
-                    }
-                }
-                match r {
-                    Ok(c) => set(&|it| {
-                        it.candidates = c.clone();
-                        it.state = "done".into();
-                    }),
-                    Err(e) => set(&|it| {
-                        it.error = Some(e.clone());
-                        it.state = "error".into();
-                    }),
-                }
+    // a song searched again while it's still waiting: the new search replaces the old one
+    let queries: std::collections::HashSet<String> = songs.iter().map(|(_, a, t, _)| slskd::query(a, t)).collect();
+    let replaced: Vec<(String, String)> = {
+        let mut q = SEARCH_QUEUE.0.lock().unwrap();
+        let mut gone = Vec::new();
+        q.retain(|t| {
+            let same = queries.contains(&slskd::query(&t.artist, &t.title));
+            if same {
+                gone.push((t.job.clone(), t.key.clone()));
             }
-            if workers.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) == 1 {
-                if let Some((j, _)) = SEARCHES.lock().unwrap().get_mut(&id) {
-                    j.done = true;
-                }
-            }
+            !same
         });
+        for (key, artist, title, album) in songs {
+            q.push_back(SearchTask { job: id.clone(), key, artist, title, album, prefer: prefer.clone(), conn: conn.clone() });
+        }
+        gone
+    };
+    SEARCH_QUEUE.1.notify_all();
+    for (job, key) in &replaced {
+        update_item(job, key, |it| {
+            it.error = Some("searched again in a newer search".into());
+            it.state = "error".into();
+        });
+        finish_if_idle(job);
     }
+    search_worker();
     json!({"job": id})
+}
+
+/// a search job for the page, with each waiting song's place in the line
+fn search_status(id: &str) -> Value {
+    let ahead: HashMap<String, usize> = {
+        let q = SEARCH_QUEUE.0.lock().unwrap();
+        let running = usize::from(SEARCHING.load(std::sync::atomic::Ordering::SeqCst));
+        q.iter().enumerate().filter(|(_, t)| t.job == id).map(|(i, t)| (t.key.clone(), i + running)).collect()
+    };
+    let mut all = SEARCHES.lock().unwrap();
+    let Some((j, _)) = all.get_mut(id) else { return json!({"error": "not found"}) };
+    for (k, it) in j.items.iter_mut() {
+        it.ahead = if it.state == "waiting" { ahead.get(k).copied() } else { None };
+    }
+    serde_json::to_value(&*j).unwrap_or(json!({"error": "not found"}))
 }
 
 fn start_copy(ctx: &Ctx, b: &Value) -> Value {
@@ -1478,6 +1543,61 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn soulseek_searches_go_one_at_a_time_in_list_order() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var("LOCALAPPDATA", tmp.path());
+        // as strict as the real slskd: a second search while one runs gets 429
+        let (url, log) = crate::slskd::tests::fake_slskd_busy("a-proper-api-key-123", 1);
+        crate::discover::save_setting("slskd_url", Value::from(url.as_str()));
+        crate::discover::save_setting("slskd_key", Value::from("a-proper-api-key-123"));
+        let songs = ["Robyn - Honey", "Robyn - Dancing On My Own", "Chromatics - Kill for Love", "Anoraak - Nightdrive"];
+        let body = json!({"songs": songs.iter().enumerate().map(|(k, s)| {
+            let (a, t) = s.split_once(" - ").unwrap();
+            json!({"key": k.to_string(), "artist": a, "title": t})
+        }).collect::<Vec<_>>()});
+        let job = start_search(&body)["job"].as_str().unwrap().to_string();
+        // at first every song waits, and each knows its place in the line
+        let first = search_status(&job);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let done = loop {
+            let st = search_status(&job);
+            if st["done"].as_bool() == Some(true) {
+                break st;
+            }
+            assert!(std::time::Instant::now() < deadline, "searches didn't finish: {st}");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
+        for k in 0..songs.len() {
+            let it = &done["items"][k.to_string()];
+            assert_eq!(it["state"], "done", "song {k}: {it}");
+            assert!(it.get("ahead").is_none());
+        }
+        assert!(first["items"]["3"]["ahead"].as_u64().is_some_and(|a| a >= 2), "{first}");
+        // searches never overlapped: each one was tidied away before the next began, and the
+        // only 429 was the one slskd was told to give
+        let log = log.lock().unwrap();
+        let mut open = false;
+        let mut order = Vec::new();
+        for l in log.iter() {
+            if l.starts_with("POST /api/v0/searches ") {
+                assert!(!open, "a search started while another was running:\n{}", log.join("\n"));
+                open = true;
+                order.push(serde_json::from_str::<Value>(l.splitn(3, ' ').nth(2).unwrap()).unwrap()["searchText"].as_str().unwrap().to_string());
+            } else if l.starts_with("DELETE /api/v0/searches/") || l == "429" {
+                open = false; // tidied away, or turned down
+            }
+        }
+        assert_eq!(log.iter().filter(|l| *l == "429").count(), 1);
+        // in list order (the busy retry repeats the first one; songs not found are also tried
+        // without the artist, right after)
+        let want: Vec<String> = songs.iter().map(|s| { let (a, t) = s.split_once(" - ").unwrap(); slskd::query(a, t) }).collect();
+        order.dedup();
+        order.retain(|q| want.contains(q));
+        assert_eq!(order, want);
+    }
 
     #[test]
     fn ranges_follow_the_standard() {

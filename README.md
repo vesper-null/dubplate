@@ -330,7 +330,9 @@ dubplate can look for your missing songs there and download the ones you pick.
 5. **Save settings.**
 
 **Use it:** after loading a list, click **🔎 Find N on Soulseek** (or **Find on Soulseek**
-under one song). For each song, dubplate:
+under one song). Songs are searched one at a time, in list order, because slskd takes one
+search at a time; each waiting song shows its place in line. If slskd says it's busy,
+dubplate waits and tries again by itself. For each song, dubplate:
 
 - searches with the song's words (artist, title, and the version, e.g. "extended"; without
   noise like "(Original Mix)" or "feat. X"),
@@ -487,6 +489,8 @@ share. The saved list lives in `~/.cache/dubplate/` (or `%LOCALAPPDATA%\dubplate
 - **Soulseek: "the API key is read-only".** Give the key `role: readwrite` in slskd.
 - **Soulseek: downloaded, but still red.** The song is in slskd's download folder, which
   isn't in your library folders: add it under ⚙ Settings → Also look in.
+- **Soulseek: "slskd stayed busy".** slskd was busy for over a minute (it does one thing at
+  a time, and other apps may be using it too). Click **Try again**.
 - **Soulseek: "Nothing on Soulseek right now".** Nobody online shares it at the moment, or
   it's named differently; try again later or edit the song's name on your list.
 

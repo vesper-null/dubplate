@@ -9,9 +9,33 @@ use crate::paths::{self, SEP};
 use crate::text::{first_artist, norm, round3, same_version, split_version, tokens};
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
 pub const DEFAULT_URL: &str = "http://localhost:5030";
+
+/// how long a request keeps being sent again while slskd says it's busy
+const BUSY_PATIENCE: Duration = Duration::from_secs(60);
+
+type BusyHook = Box<dyn Fn(u64)>;
+
+thread_local! {
+    /// told how many seconds this thread waits when slskd is busy (see `on_busy`)
+    static ON_BUSY: RefCell<Option<BusyHook>> = const { RefCell::new(None) };
+}
+
+/// while the returned guard lives, `f` hears each wait (in seconds) this thread makes because
+/// slskd said it's busy
+pub fn on_busy(f: impl Fn(u64) + 'static) -> impl Drop {
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            ON_BUSY.with(|b| *b.borrow_mut() = None);
+        }
+    }
+    ON_BUSY.with(|b| *b.borrow_mut() = Some(Box::new(f)));
+    Guard
+}
 
 /// connection details, from Settings
 pub struct Conn {
@@ -61,25 +85,50 @@ impl Conn {
             .set("X-API-Key", &self.key)
     }
 
+    /// send a request. slskd takes one operation at a time and answers 429 ("Only one concurrent
+    /// operation is permitted") to the rest: then wait as long as it asks (or 2, 4, 8, 15 s) and
+    /// send it again, for up to a minute.
+    fn send(&self, method: &str, path: &str, timeout: u64, body: Option<&Value>) -> Result<ureq::Response, String> {
+        let start = Instant::now();
+        let mut wait = 2;
+        loop {
+            let req = self.req(method, path, timeout);
+            let r = match body {
+                Some(b) => req.send_json(b.clone()),
+                None => req.call(),
+            };
+            match r {
+                Err(ureq::Error::Status(429, resp)) => {
+                    let asked = resp.header("Retry-After").and_then(|v| v.trim().parse::<u64>().ok());
+                    let secs = asked.unwrap_or(wait).clamp(1, 30);
+                    if start.elapsed() + Duration::from_secs(secs) > BUSY_PATIENCE {
+                        return Err("slskd stayed busy for over a minute (it does one thing at a time). Try again in a moment.".into());
+                    }
+                    ON_BUSY.with(|b| {
+                        if let Some(f) = b.borrow().as_ref() {
+                            f(secs);
+                        }
+                    });
+                    std::thread::sleep(Duration::from_secs(secs));
+                    wait = (wait * 2).min(15);
+                }
+                r => return r.map_err(|e| self.explain(e)),
+            }
+        }
+    }
+
     fn get(&self, path: &str) -> Result<Value, String> {
-        let r = self
-            .req("GET", path, 20)
-            .call()
-            .map_err(|e| self.explain(e))?;
-        r.into_json()
+        self.send("GET", path, 20, None)?
+            .into_json()
             .map_err(|e| format!("slskd sent something unexpected ({e})"))
     }
 
     fn post(&self, path: &str, body: Value) -> Result<Value, String> {
-        let r = self
-            .req("POST", path, 20)
-            .send_json(body)
-            .map_err(|e| self.explain(e))?;
-        Ok(r.into_json().unwrap_or(Value::Null))
+        Ok(self.send("POST", path, 20, Some(&body))?.into_json().unwrap_or(Value::Null))
     }
 
     fn delete(&self, path: &str) {
-        let _ = self.req("DELETE", path, 10).call();
+        let _ = self.send("DELETE", path, 10, None);
     }
 
     /// for "Test connection": slskd's version, whether it's logged in to Soulseek, and where it
@@ -651,6 +700,18 @@ pub mod tests {
     pub fn fake_slskd(
         key: &'static str,
     ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        fake_slskd_busy(key, 0)
+    }
+
+    /// the fake slskd, as strict as the real one: a search started while another is still
+    /// running gets 429 "Only one concurrent operation is permitted". The first `busy` searches
+    /// also get 429 (with Retry-After: 1), as when slskd is busy with something else.
+    pub fn fake_slskd_busy(
+        key: &'static str,
+        busy: usize,
+    ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        let mut busy = busy;
+        let mut running: Option<String> = None;
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let url = format!("http://{}", server.server_addr().to_ip().unwrap());
         let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -666,8 +727,24 @@ pub mod tests {
                     h.field.as_str().as_str().eq_ignore_ascii_case("X-API-Key")
                         && h.value.as_str() == key
                 });
+                let mut retry_after = false;
                 let (code, out) = if !authed {
                     (401, json!({}))
+                } else if path == "/api/v0/searches" && method == "POST" {
+                    if running.is_some() || busy > 0 {
+                        busy = busy.saturating_sub(1);
+                        retry_after = true;
+                        l2.lock().unwrap().push("429".into());
+                        (429, json!("Only one concurrent operation is permitted. Wait until the previous request completes"))
+                    } else {
+                        running = serde_json::from_str::<Value>(&body).ok().and_then(|b| b["id"].as_str().map(str::to_string));
+                        (200, json!({}))
+                    }
+                } else if path.starts_with("/api/v0/searches/") && method == "DELETE" {
+                    if running.as_deref().is_some_and(|id| path.ends_with(id)) {
+                        running = None;
+                    }
+                    (204, json!({}))
                 } else if path == "/api/v0/application" {
                     (
                         200,
@@ -695,12 +772,28 @@ pub mod tests {
                 } else {
                     (200, json!({}))
                 };
-                let _ = req.respond(
-                    tiny_http::Response::from_string(out.to_string()).with_status_code(code),
-                );
+                let mut resp = tiny_http::Response::from_string(out.to_string()).with_status_code(code);
+                if retry_after {
+                    resp = resp.with_header(tiny_http::Header::from_bytes("Retry-After", "1").unwrap());
+                }
+                let _ = req.respond(resp);
             }
         });
         (url, log)
+    }
+
+    #[test]
+    fn waits_while_slskd_is_busy() {
+        let (url, log) = fake_slskd_busy("a-proper-api-key-123", 2);
+        let c = Conn::new(&url, "a-proper-api-key-123");
+        let waits = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let w2 = waits.clone();
+        let guard = on_busy(move |s| w2.borrow_mut().push(s));
+        let r = c.search("robyn honey").unwrap();
+        drop(guard);
+        assert_eq!(r.len(), 1, "the search went through after slskd stopped being busy");
+        assert_eq!(*waits.borrow(), [1, 1], "it waited as slskd asked (Retry-After: 1), twice");
+        assert_eq!(log.lock().unwrap().iter().filter(|l| *l == "429").count(), 2);
     }
 
     #[test]

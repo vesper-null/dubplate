@@ -193,7 +193,7 @@ It only copies, so nothing in your library is moved or deleted. <span id="libinf
   <div class="step"><b>2</b><h2>Check what was found</h2>
   <button type="button" class="tip" data-tip="Green: the exact song. Orange: a close match, check it. Purple: you don't have that version (e.g. the Extended Mix), only another one - not copied unless you tick it. Red: not in your library. Click a coloured count to show only those songs.">?</button></div>
   <div class="summary" id="summary"></div>
-  <div class="row" style="margin-bottom:10px"><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Nothing downloads until you click Download.">?</button>
+  <div class="row" style="margin-bottom:10px"><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes. Nothing downloads until you click Download.">?</button>
     <button id="dlmissing" class="hidden">⬇ Download the missing songs as a CSV</button>
     <button type="button" class="tip" id="dltip" data-tip="A spreadsheet of the red (not found) and purple (other version only) songs, with the closest thing your library has. A shopping list for what to get next.">?</button>
     <span class="small" id="filterinfo"></span></div>
@@ -478,7 +478,7 @@ function soulBlock(i){const r=RESULTS[i],D=downFor(r);
  if(D)return `<div class="soul">${downLine(D,i)}</div>`;
  const S=SOUL[i];
  if(!S)return INFO&&INFO.soulseek?`<div class="sugg"><a data-soul="${i}">🔎 Find on Soulseek</a></div>`:'';
- if(S.state==='waiting'||S.state==='searching')return `<div class="soul">🔎 ${S.state==='searching'?'Searching Soulseek…':'Waiting to search…'} <span class="small">(${esc(S.query||'')})</span></div>`;
+ if(S.state==='waiting'||S.state==='searching')return `<div class="soul">🔎 ${S.state==='searching'?(S.note?`Searching Soulseek… <span style="color:var(--warn)">${esc(S.note)}</span>`:'Searching Soulseek…'):S.ahead==null?'Waiting to search…':S.ahead===0?'Next to search':`Waiting to search (${S.ahead} ahead, one at a time)`} <span class="small">(${esc(S.query||'')})</span></div>`;
  if(S.state==='error')return `<div class="soul" style="color:var(--bad)">Soulseek: ${esc(S.error)} <a data-soul="${i}">Try again</a></div>`;
  if(!S.cands.length)return `<div class="soul">Nothing on Soulseek right now <span class="small">(searched “${esc(S.query)}”)</span>. <a data-soul="${i}">Search again</a></div>`;
  const c=S.cands[S.pick];
@@ -507,7 +507,7 @@ async function findOnSoulseek(rows){rows=rows.filter(i=>RESULTS[i]&&!downFor(RES
  const poll=async()=>{let j;try{j=await api('/api/slskd/search/'+res.job)}catch(e){j={error:'lost'}}
   if(j.error){for(const i of rows)if(SOUL[i]&&SOUL[i].job===res.job&&SOUL[i].state!=='done')SOUL[i]={state:'error',error:'the search was lost (dubplate restarted?).',cands:[]};render();return}
   for(const [k,it] of Object.entries(j.items)){const S=SOUL[k];if(!S||S.job!==res.job)continue; // an older search: not for this row any more
-   S.state=it.state;S.query=it.query;S.error=it.error;
+   S.state=it.state;S.query=it.query;S.error=it.error;S.ahead=it.ahead;S.note=it.note;
    if(it.state==='done'&&!S.got){S.got=true;S.cands=it.candidates;S.pick=0;S.want=!!(it.candidates[0]&&it.candidates[0].good)}}
   render();if(!j.done)setTimeout(poll,1500)};poll()}
 // what to search for: the artist/title dubplate read from the list row

@@ -79,7 +79,7 @@ The key needs <code>role: readwrite</code>: a read-only key can't search or down
 
 <h3>Find and download</h3>
 <ol class="steps">
-<li><b>Click 🔎 Find on Soulseek</b>Above the list (for all missing songs) or under one song.</li>
+<li><b>Click 🔎 Find on Soulseek</b>Above the list (for all missing songs) or under one song. Songs are searched one at a time, in list order, because slskd takes one search at a time: each waiting song shows its place in line, so a long list takes a few minutes. If slskd is busy, dubplate waits and tries again by itself.</li>
 <li><b>Check the picks</b>For each song dubplate shows its best find, ticked if it's an exact match. It uses the same rules as for your library, so it won't pick a radio edit when you asked for the extended mix. It prefers lossless files, then MP3 320, skips anything under 192 kbps, and prefers people who can send it now. Other results are in the menu under the pick.</li>
 <li><b>Click ⬇ Download from Soulseek</b>Nothing downloads until you do.</li>
 <li><b>Wait for the songs to turn green</b>Progress shows under each song ("waiting in queue", "downloading 45%"). When downloads finish, dubplate reads your library again and the songs are ready to copy.</li>

@@ -2,6 +2,18 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
+## 1.0.0-alpha.4
+
+**Test build.** Soulseek searches no longer trip over each other.
+
+- **Songs are searched on Soulseek one at a time, in list order.** slskd takes one search at
+  a time and turned the rest down ("slskd answered 429: Only one concurrent operation is
+  permitted"). Now the next search starts only once slskd has answered the last, even across
+  several clicks, and each waiting song shows its place in line.
+- **When slskd is busy, dubplate waits and tries again** (for up to a minute), for searches
+  and downloads, instead of giving up. The song says so while it waits.
+- Searching a song again while it's still waiting replaces the waiting search.
+
 ## 1.0.0-alpha.3
 
 **Test build.** Traktor comes to dubplate, and dubplate comes to the Mac.
