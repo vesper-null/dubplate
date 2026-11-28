@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Settings · dubplate guides</title>
-<meta name="description" content="dubplate's settings: music folders, extra library folders, Soulseek, using the page from another device, and what dubplate remembers.">
+<meta name="description" content="dubplate's settings: music folders, DJ apps (Traktor, Mixxx), Soulseek, analysis, using the page from another device, and what dubplate remembers.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,600..800&family=JetBrains+Mono:wght@400;600&display=swap">
@@ -30,9 +30,10 @@
 <li><details><summary><a href="usb-sticks.html">USB for decks</a></summary><ul class="secs"><li><a href="usb-sticks.html#get-the-stick-ready">Get the stick ready</a></li><li><a href="usb-sticks.html#make-the-stick">Make the stick</a></li><li><a href="usb-sticks.html#what-gets-converted">What gets converted</a></li><li><a href="usb-sticks.html#at-the-deck">At the deck</a></li><li><a href="usb-sticks.html#good-to-know">Good to know</a></li></ul></details></li>
 <li><details><summary><a href="rekordbox-usb.html">Rekordbox USB</a></summary><ul class="secs"><li><a href="rekordbox-usb.html#what-you-get-on-the-decks">What you get on the decks</a></li><li><a href="rekordbox-usb.html#make-the-stick">Make the stick</a></li><li><a href="rekordbox-usb.html#at-the-deck">At the deck</a></li><li><a href="rekordbox-usb.html#formats">Which format?</a></li><li><a href="rekordbox-usb.html#more-than-one-set">More than one set</a></li><li><a href="rekordbox-usb.html#backups-and-restore">Backups and Restore</a></li><li><a href="rekordbox-usb.html#safe-to-interrupt">Safe to interrupt</a></li><li><a href="rekordbox-usb.html#what-s-on-the-stick">What's on the stick</a></li><li><a href="rekordbox-usb.html#things-to-know">Things to know</a></li></ul></details></li>
 <li><details><summary><a href="missing-songs.html">Missing songs</a></summary><ul class="secs"><li><a href="missing-songs.html#first-check-it-really-is-missing">First, check it really is missing</a></li><li><a href="missing-songs.html#keep-a-shopping-list">Keep a shopping list</a></li><li><a href="missing-songs.html#fetch-them-through-soulseek">Fetch them through Soulseek</a></li></ul></details></li>
+<li><details><summary><a href="library.html">Library &amp; duplicates</a></summary><ul class="secs"><li><a href="library.html#bpm-key-and-loudness">BPM, key and loudness</a></li><li><a href="library.html#songs-that-fit">Songs that fit</a></li><li><a href="library.html#duplicates">Duplicates</a></li></ul></details></li>
 </ul>
 <h4>Reference</h4><ul class="toc">
-<li><details open><summary><a href="settings.html" aria-current="page">Settings</a></summary><ul class="secs"><li><a href="#settings">⚙ Settings</a></li><li><a href="#using-the-page-from-your-phone-or-another-computer">Using the page from your phone or another computer</a></li><li><a href="#what-dubplate-keeps">What dubplate keeps</a></li></ul></details></li>
+<li><details open><summary><a href="settings.html" aria-current="page">Settings</a></summary><ul class="secs"><li><a href="#settings">Settings</a></li><li><a href="#using-the-page-from-your-phone-or-another-computer">Using the page from your phone or another computer</a></li><li><a href="#what-dubplate-keeps">What dubplate keeps</a></li></ul></details></li>
 <li><details><summary><a href="terminal.html">Terminal</a></summary><ul class="secs"><li><a href="terminal.html#commands">Commands</a></li><li><a href="terminal.html#options-for-copy">Options for copy</a></li><li><a href="terminal.html#options-for-the-page">Options for the page</a></li><li><a href="terminal.html#updates">Updates</a></li></ul></details></li>
 <li><details><summary><a href="help.html">Help & glossary</a></summary><ul class="secs"><li><a href="help.html#something-s-not-working">Something's not working</a></li><li><a href="help.html#questions">Questions</a></li><li><a href="help.html#dj-and-audio-words">DJ and audio words</a></li></ul></details></li>
 </ul>
@@ -44,14 +45,26 @@
 <p class="kicker">Reference</p>
 <h1>Settings, folders and other devices</h1>
 <p class="lede">Where dubplate looks for music, how to use its page from your phone, and what it keeps on your computer.</p>
-<h2 id="settings">⚙ Settings</h2>
-<p>Open <strong>⚙ Settings</strong> at the top of the page.</p>
+<h2 id="settings">Settings</h2>
+<p>Open <strong>Settings</strong> in the bar at the top of the page. It has a section for each kind of setting.</p>
+<h3>Music folders</h3>
 <dl class="terms">
 <dt>Main music folder</dt><dd>The folder with your music. dubplate reads every song in it and its subfolders, and never changes anything there. Click <span class="btn">Browse…</span> to pick it.</dd>
 <dt>Also look in</dt><dd>More folders that count as your library: a second drive, or the folder your downloader saves to. Add one with <span class="btn">+ Add a folder…</span>; songs from it show that folder's name in front of their path.</dd>
-<dt>Traktor</dt><dd>The folder with Traktor's <code>collection.nml</code>, for beat grids, keys and cue points on <a href="rekordbox-usb.html#what-you-get-on-the-decks">rekordbox sticks</a>. Leave it empty to use Traktor's usual folder on this computer; if Traktor is on another computer, pick a copy of its collection. Tick <strong>Don't use Traktor</strong> to have dubplate analyse every song itself.</dd>
-<dt>Soulseek (slskd)</dt><dd>The address and API key for slskd. See <a href="missing-songs.html#fetch-them-through-soulseek">Fetch them through Soulseek</a>.</dd>
 </dl>
+<h3 id="dj-apps">DJ apps</h3>
+<p>dubplate reads your DJ apps' libraries and never changes them. It uses them for song lists (<strong>From Traktor…</strong> and <strong>From Mixxx…</strong> in Set), for beat grids, keys and cue points on <a href="rekordbox-usb.html#what-you-get-on-the-decks">rekordbox sticks</a>, and to leave out songs the app already has.</p>
+<dl class="terms">
+<dt>Traktor</dt><dd>The folder with Traktor's <code>collection.nml</code>. Leave it empty to use Traktor's usual folder on this computer; if Traktor is on another computer, pick a copy of its collection. Tick <strong>Don't use Traktor</strong> to leave it out.</dd>
+<dt>Mixxx</dt><dd>The folder with Mixxx's library, <code>mixxxdb.sqlite</code>. Leave it empty to use Mixxx's usual place (<code>AppData\Local\Mixxx</code> on Windows, <code>Library/Application Support/Mixxx</code> on a Mac, <code>.mixxx</code> in your home folder on Linux). Mixxx can be open. Tick <strong>Don't use Mixxx</strong> to leave it out.</dd>
+<dt>When both know a song</dt><dd>Shown when you have both: whose grids, keys and cues a rekordbox stick gets.</dd>
+</dl>
+<h3>Soulseek</h3>
+<p>The address and API key for slskd. See <a href="missing-songs.html#fetch-them-through-soulseek">Fetch them through Soulseek</a>.</p>
+<h3>Analysis</h3>
+<p><strong>Analyse new songs automatically</strong>: when dubplate finds new or changed songs, it works out their BPM, key and loudness in the background. Off unless you turn it on; you can always click <strong>Analyse</strong> in the Library view. See <a href="library.html">Library &amp; duplicates</a>.</p>
+<h3>Updates</h3>
+<p>Which version you have, <strong>Check for updates</strong>, whether to check by itself, and going back to the version you had before.</p>
 <p>Click <span class="btn primary">Save settings</span> when you're done. Settings can only be changed on the computer dubplate runs on, not from another device.</p>
 
 <h2 id="using-the-page-from-your-phone-or-another-computer">Using the page from your phone or another computer</h2>
@@ -68,13 +81,14 @@
 <ul>
 <li><strong>What it copied where</strong>, so the same list isn't copied twice to the same place.</li>
 <li><strong>Your settings</strong>, and a saved list of your library's songs so the page opens instantly.</li>
-<li><strong>Song analysis</strong> for rekordbox sticks, so each song is analysed once.</li>
+<li><strong>Song analysis</strong> for rekordbox sticks, so each song is analysed once, and songs converted for a stick (the newest 2 GB).</li>
+<li><strong>The library analysis</strong>: each song's BPM, key, loudness and audio fingerprint, a few hundred bytes a song, in <code>library-facts.json</code>.</li>
 <li><strong>Decoded copies</strong> of Opus, WMA and other songs dubplate can't read by itself you've put on rekordbox sticks (as FLAC, so they can be analysed and converted). These take space, several times the size of the Opus file. When a song changes, its new copy replaces the old one; copies of songs you've since deleted or renamed stay until you delete the <code>decoded</code> folder inside dubplate's folder, which is always safe: copies are made again when needed.</li>
 </ul>
 <p>These live in <code>%LOCALAPPDATA%\dubplate</code> on Windows and <code>~/.cache/dubplate</code> on Linux. Deleting that folder resets dubplate.</p>
 <p>Rekordbox stick backups are kept in <code>~/.local/share/dubplate/stick-backups</code> on Linux, apart from the cache so cleaning tools leave them alone. On Windows they're in <code>%LOCALAPPDATA%\dubplate\stick-backups</code>, inside the folder above: <strong>resetting dubplate on Windows deletes your stick backups too</strong>, so move that folder somewhere safe first if you want to keep them.</p>
 <p>Nothing extra is written into the places you copy to, apart from a rekordbox stick's own library and dubplate's small <code>.dubplate</code> folder on it.</p>
-<nav class="next" aria-label="More guides"><a href="missing-songs.html"><small>Previous</small><b>Missing songs</b></a><a href="terminal.html"><small>Next</small><b>Terminal</b></a></nav>
+<nav class="next" aria-label="More guides"><a href="library.html"><small>Previous</small><b>Library &amp; duplicates</b></a><a href="terminal.html"><small>Next</small><b>Terminal</b></a></nav>
 </main>
 </div>
 <script>

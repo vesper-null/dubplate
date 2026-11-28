@@ -615,7 +615,7 @@ async function libLoad(append){const my=++LIBN;let r;try{r=await api('/api/analy
 // numbers, the analysis card and the charts (also while the analysis runs)
 function drawLibHead(){const r=LIB,i=window.INFO||{},j=r.job||{};
  $('#libtiles').innerHTML=`<div class="tile ok"><b>${r.total.toLocaleString()}</b><span>songs</span></div>`+
-  `<div class="tile acc"><b>${r.analysed.toLocaleString()}</b><span>analysed${r.total>r.analysed?` · ${(r.total-r.analysed).toLocaleString()} to go`:''}</span></div>`+
+  `<div class="tile acc"><b>${r.analysed.toLocaleString()}</b><span>analysed${r.pending?` · ${r.pending.toLocaleString()} to go`:''}</span></div>`+
   `<button type="button" class="tile warn ${r.differs?'':'zero'}" data-show="differs" title="Songs where Traktor's BPM or key isn't what dubplate heard. Rekordbox sticks get Traktor's."><b>${r.differs.toLocaleString()}</b><span>${r.traktor?'differ from Traktor':'no Traktor collection'}</span></button>`+
   `<button type="button" class="tile bad ${r.errors?'':'zero'}" data-show="errors"><b>${r.errors.toLocaleString()}</b><span>couldn't be read</span></button>`;
  const running=!!j.running;$('#anago').classList.toggle('hidden',running);$('#anascope').classList.toggle('hidden',running);

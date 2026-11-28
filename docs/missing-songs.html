@@ -30,9 +30,10 @@
 <li><details><summary><a href="usb-sticks.html">USB for decks</a></summary><ul class="secs"><li><a href="usb-sticks.html#get-the-stick-ready">Get the stick ready</a></li><li><a href="usb-sticks.html#make-the-stick">Make the stick</a></li><li><a href="usb-sticks.html#what-gets-converted">What gets converted</a></li><li><a href="usb-sticks.html#at-the-deck">At the deck</a></li><li><a href="usb-sticks.html#good-to-know">Good to know</a></li></ul></details></li>
 <li><details><summary><a href="rekordbox-usb.html">Rekordbox USB</a></summary><ul class="secs"><li><a href="rekordbox-usb.html#what-you-get-on-the-decks">What you get on the decks</a></li><li><a href="rekordbox-usb.html#make-the-stick">Make the stick</a></li><li><a href="rekordbox-usb.html#at-the-deck">At the deck</a></li><li><a href="rekordbox-usb.html#formats">Which format?</a></li><li><a href="rekordbox-usb.html#more-than-one-set">More than one set</a></li><li><a href="rekordbox-usb.html#backups-and-restore">Backups and Restore</a></li><li><a href="rekordbox-usb.html#safe-to-interrupt">Safe to interrupt</a></li><li><a href="rekordbox-usb.html#what-s-on-the-stick">What's on the stick</a></li><li><a href="rekordbox-usb.html#things-to-know">Things to know</a></li></ul></details></li>
 <li><details open><summary><a href="missing-songs.html" aria-current="page">Missing songs</a></summary><ul class="secs"><li><a href="#first-check-it-really-is-missing">First, check it really is missing</a></li><li><a href="#keep-a-shopping-list">Keep a shopping list</a></li><li><a href="#fetch-them-through-soulseek">Fetch them through Soulseek</a></li></ul></details></li>
+<li><details><summary><a href="library.html">Library &amp; duplicates</a></summary><ul class="secs"><li><a href="library.html#bpm-key-and-loudness">BPM, key and loudness</a></li><li><a href="library.html#songs-that-fit">Songs that fit</a></li><li><a href="library.html#duplicates">Duplicates</a></li></ul></details></li>
 </ul>
 <h4>Reference</h4><ul class="toc">
-<li><details><summary><a href="settings.html">Settings</a></summary><ul class="secs"><li><a href="settings.html#settings">⚙ Settings</a></li><li><a href="settings.html#using-the-page-from-your-phone-or-another-computer">Using the page from your phone or another computer</a></li><li><a href="settings.html#what-dubplate-keeps">What dubplate keeps</a></li></ul></details></li>
+<li><details><summary><a href="settings.html">Settings</a></summary><ul class="secs"><li><a href="settings.html#settings">Settings</a></li><li><a href="settings.html#dj-apps">DJ apps</a></li><li><a href="settings.html#using-the-page-from-your-phone-or-another-computer">Using the page from your phone or another computer</a></li><li><a href="settings.html#what-dubplate-keeps">What dubplate keeps</a></li></ul></details></li>
 <li><details><summary><a href="terminal.html">Terminal</a></summary><ul class="secs"><li><a href="terminal.html#commands">Commands</a></li><li><a href="terminal.html#options-for-copy">Options for copy</a></li><li><a href="terminal.html#options-for-the-page">Options for the page</a></li><li><a href="terminal.html#updates">Updates</a></li></ul></details></li>
 <li><details><summary><a href="help.html">Help & glossary</a></summary><ul class="secs"><li><a href="help.html#something-s-not-working">Something's not working</a></li><li><a href="help.html#questions">Questions</a></li><li><a href="help.html#dj-and-audio-words">DJ and audio words</a></li></ul></details></li>
 </ul>
@@ -48,20 +49,20 @@
 <ul>
 <li><span class="chip bad">Not found</span> songs show <strong>Did you mean</strong> suggestions. If one is right, click it and the song turns green.</li>
 <li><strong>Search the library myself…</strong> under a song opens a search box: type a few words of the artist or title.</li>
-<li>Added the song to your library just now? Click <strong>Rescan library</strong> at the top of the page.</li>
+<li>Added the song to your library just now? In the <strong>Library</strong> view, click <strong>Look for new songs</strong>.</li>
 <li><span class="chip alt">Other version only</span> means you own a different version (say the radio edit instead of the extended mix). Tick it to copy what you have, or pick another version from its menu.</li>
 </ul>
 
 <h2 id="keep-a-shopping-list">Keep a shopping list</h2>
 <p>Click <span class="btn">⬇ Download the missing songs as a CSV</span>. You get a spreadsheet of every missing and other-version song, with the closest thing your library has next to each. Take it to your record store, Bandcamp or Beatport.</p>
-<p>When you've got the songs into your library, load the same list again. Everything you already copied is hidden, so only the new songs are copied.</p>
+<p>When you've got the songs into your library, load the same list again. Everything you already copied is marked <strong>already there</strong> and left unticked, so only the new songs are copied.</p>
 
 <h2 id="fetch-them-through-soulseek">Fetch them through Soulseek</h2>
 <p><a href="https://github.com/slskd/slskd">slskd</a> is a Soulseek client that runs as a web app. If you use it, dubplate can search Soulseek for your missing songs and queue the files you approve. Download only music you have the right to.</p>
 
 <h3>Connect slskd once</h3>
 <ol class="steps">
-<li><b>Open ⚙ Settings in dubplate</b>At the top of the page. Find <strong>Soulseek (slskd)</strong>.</li>
+<li><b>Open Settings → Soulseek in dubplate</b>In the bar at the top of the page.</li>
 <li><b>Enter slskd's address</b>The address you open slskd with in your browser, for example <code>http://localhost:5030</code>.</li>
 <li><b>Make an API key</b>Click <span class="btn">Make a key for me</span>. dubplate shows a few lines with your new key. Click <span class="btn">Copy these lines</span>.</li>
 <li><b>Add the lines to slskd</b>In slskd's web page, go to <strong>System → Options → Edit</strong> (or edit its <code>slskd.yml</code> file) and paste them. If there's already an <code>api_keys:</code> line, add only the <code>dubplate:</code> part under it. Save, and restart slskd if it asks.
@@ -85,7 +86,7 @@ The key needs <code>role: readwrite</code>: a read-only key can't search or down
 <li><b>Wait for the songs to turn green</b>Progress shows under each song ("waiting in queue", "downloading 45%"). When downloads finish, dubplate reads your library again and the songs are ready to copy.</li>
 </ol>
 <p>slskd does the downloading, with its own settings and limits. Your API key stays on your computer and isn't shown again after you save it.</p>
-<nav class="next" aria-label="More guides"><a href="rekordbox-usb.html"><small>Previous</small><b>Rekordbox USB</b></a><a href="settings.html"><small>Next</small><b>Settings</b></a></nav>
+<nav class="next" aria-label="More guides"><a href="rekordbox-usb.html"><small>Previous</small><b>Rekordbox USB</b></a><a href="library.html"><small>Next</small><b>Library &amp; duplicates</b></a></nav>
 </main>
 </div>
 <script>

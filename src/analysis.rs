@@ -415,13 +415,16 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let show = s("show");
     let traktor = crate::traktor::collection().ok().flatten();
     let mut rows: Vec<Row> = Vec::new();
-    let (mut total, mut analysed, mut errors, mut differ) = (0usize, 0usize, 0usize, 0usize);
+    let (mut total, mut analysed, mut errors, mut differ, mut pending) = (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut bins = [0usize; 23]; // 70-185 BPM in 5s
     let mut key_counts: HashMap<String, usize> = HashMap::new();
     with_store(|st| {
         lib.each(|t| {
             total += 1;
             let e = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime);
+            // what "Analyse" would do: songs never analysed, or analysed by an older version
+            let todo_here = e.is_none_or(|e| e.v < VERSION && e.error.is_none());
+            pending += usize::from(todo_here);
             let facts = e.and_then(|e| e.facts.clone());
             let error = e.and_then(|e| e.error.clone());
             let tk = traktor.as_ref().and_then(|c| c.find(&t.path, t.size));
@@ -438,7 +441,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             errors += usize::from(error.is_some());
             differ += usize::from(dif);
             let keep = match show.as_str() {
-                "todo" => e.is_none(),
+                "todo" => todo_here,
                 "differs" => dif,
                 "errors" => error.is_some(),
                 _ => true,
@@ -485,7 +488,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let mut keys_sorted: Vec<(String, usize)> = key_counts.into_iter().collect();
     keys_sorted.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     json!({
-        "total": total, "analysed": analysed, "errors": errors, "differs": differ, "traktor": traktor.is_some(),
+        "total": total, "analysed": analysed, "pending": pending, "errors": errors, "differs": differ, "traktor": traktor.is_some(),
         "bpm_bins": bins, "keys": keys_sorted, "matched": matched, "rows": page, "job": job(), "auto": auto_on(),
     })
 }
