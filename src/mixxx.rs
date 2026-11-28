@@ -234,8 +234,11 @@ pub fn load(file: &str) -> Result<Nml, String> {
 
 type Stamp = (String, Option<std::time::SystemTime>, u64, Option<std::time::SystemTime>);
 
+/// a library read: its playlists, and its songs to look up
+type Loaded = (Arc<Nml>, Arc<Collection>);
+
 /// the last library read, kept until it changes
-static LOADED: Mutex<Option<(Stamp, Arc<Nml>, Arc<Collection>)>> = Mutex::new(None);
+static LOADED: Mutex<Option<(Stamp, Loaded)>> = Mutex::new(None);
 
 fn stamp(f: &str) -> Result<Stamp, String> {
     let md = std::fs::metadata(f).map_err(|e| format!("can't read the Mixxx library {f} ({e})"))?;
@@ -244,17 +247,17 @@ fn stamp(f: &str) -> Result<Stamp, String> {
     Ok((f.to_string(), md.modified().ok(), md.len(), wal))
 }
 
-fn loaded() -> Result<Option<(Arc<Nml>, Arc<Collection>)>, String> {
+fn loaded() -> Result<Option<Loaded>, String> {
     let Some(f) = library_file()? else { return Ok(None) };
     let st = stamp(&f)?;
     let mut g = LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((_, n, c)) = g.as_ref().filter(|(s, _, _)| *s == st) {
+    if let Some((_, (n, c))) = g.as_ref().filter(|(s, _)| *s == st) {
         return Ok(Some((n.clone(), c.clone())));
     }
     let nml = load(&f)?;
     let playlists = Nml { entries: nml.entries.clone(), playlists: nml.playlists.clone() };
     let (n, c) = (Arc::new(playlists), Arc::new(Collection::new(nml)));
-    *g = Some((st, n.clone(), c.clone()));
+    *g = Some((st, (n.clone(), c.clone())));
     Ok(Some((n, c)))
 }
 
