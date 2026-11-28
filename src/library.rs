@@ -185,6 +185,9 @@ pub struct MatchResult {
     pub note: String,
     /// the artist / title / album it looked for (after reading the list row), e.g. for Soulseek
     pub ask: Ask,
+    /// the Traktor collection already has the song (the page can leave those out)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_traktor: bool,
     #[serde(skip)]
     pub n: usize,
 }
@@ -813,6 +816,7 @@ impl View<'_> {
             suggestions: vec![],
             note: String::new(),
             ask: Ask::default(),
+            in_traktor: false,
             n: 0,
         };
 

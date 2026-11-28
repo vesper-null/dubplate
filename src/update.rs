@@ -38,6 +38,8 @@ pub fn asset_name() -> Option<&'static str> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => Some("dubplate-windows-x86_64.exe"),
         ("linux", "x86_64") => Some("dubplate-linux-x86_64"),
+        // one program for Intel and Apple-silicon Macs
+        ("macos", "x86_64" | "aarch64") => Some("dubplate-macos"),
         _ => None,
     }
 }

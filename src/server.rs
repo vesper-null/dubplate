@@ -393,6 +393,8 @@ fn machine_name() -> Option<String> {
         std::fs::read_to_string("/proc/sys/kernel/hostname")
             .or_else(|_| std::fs::read_to_string("/etc/hostname"))
             .ok()
+            // macOS has neither file
+            .or_else(|| std::process::Command::new("hostname").arg("-s").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()))
     }?;
     let n = n.trim().to_ascii_lowercase();
     (!n.is_empty()).then_some(n)
@@ -443,7 +445,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             json!({
                 "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(),
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
-                "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS,
+                "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
                 "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
@@ -823,8 +825,18 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                         .unwrap_or("flac");
                     lib.wait_ready(); // first-ever run: wait until the library has been read
                     let view = lib.view();
-                    let results: Vec<_> = reqs.iter().map(|r| view.match_one(r, prefer)).collect();
-                    json!({"results": results})
+                    let mut results: Vec<_> = reqs.iter().map(|r| view.match_one(r, prefer)).collect();
+                    drop(view);
+                    // which ones Traktor already has (a broken collection only loses this mark)
+                    let traktor = crate::traktor::collection().ok().flatten();
+                    if let Some(col) = &traktor {
+                        for r in &mut results {
+                            if let Some(f) = &r.file {
+                                r.in_traktor = col.has(&f.path, f.size, &f.artist, &f.title);
+                            }
+                        }
+                    }
+                    json!({"results": results, "traktor": traktor.is_some()})
                 }
             }
         }
@@ -1268,6 +1280,17 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
     if items.is_empty() {
         return json!({"error": "Nothing selected to copy."});
     }
+    // artist / title / album of each song, for a playlist file
+    let meta: HashMap<String, [String; 3]> = b
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|it| {
+            let f = |k: &str| it.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+            Some((it.get("src")?.as_str()?.to_string(), [f("artist"), f("title"), f("album")]))
+        })
+        .collect();
     let usb_format = (s(b, "mode") == "usb").then(|| s(b, "usb_format").to_string());
     if let Some(f) = &usb_format {
         if f != "aiff" && f != "mp3" {
@@ -1310,8 +1333,15 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             ..Default::default()
         },
     );
-    let playlist =
-        usb_format.is_none() && b.get("playlist").and_then(Value::as_bool).unwrap_or(false);
+    let playlist = if usb_format.is_none() && b.get("playlist").and_then(Value::as_bool).unwrap_or(false) {
+        match crate::playlists::Format::parse(s(b, "playlist_format")) {
+            Some(f) => Some(f),
+            None => return json!({"error": "Unknown playlist type."}),
+        }
+    } else {
+        None
+    };
+    let list_name = s(b, "list_name").to_string();
     let jid = id.clone();
     let count = plan.len();
     std::thread::spawn(move || {
@@ -1327,10 +1357,9 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
                 j.current = paths::basename(src).to_string();
             }
         });
-        let pl = if playlist && !r.done.is_empty() {
-            copy::write_playlist(&target, &r.done).map_err(|e| e.to_string())
-        } else {
-            Err(String::new())
+        let pl = match playlist.filter(|_| !r.pairs.is_empty()) {
+            Some(f) => crate::playlists::write(&target, &list_name, &crate::playlists::songs(&r.pairs, &meta), f).map_err(|e| e.to_string()),
+            None => Err(String::new()),
         };
         if let Some(j) = JOBS.lock().unwrap().get_mut(&jid) {
             j.copied = r.copied;
@@ -1342,7 +1371,7 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             match pl {
                 Ok(p) => j.playlist = Some(p),
                 Err(e) if !e.is_empty() => j.errors.push(copy::CopyError {
-                    src: "playlist.m3u8".into(),
+                    src: "the playlist file".into(),
                     msg: e,
                 }),
                 _ => {}

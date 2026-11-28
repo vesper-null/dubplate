@@ -16,6 +16,7 @@ mod discover;
 mod library;
 mod lists;
 mod paths;
+mod playlists;
 mod rekordbox;
 mod server;
 mod slskd;
@@ -29,6 +30,7 @@ use clap::{Args, Parser, Subcommand};
 use copy::{Item, Ledger};
 use library::{Library, MatchResult};
 use paths::{human, WINDOWS};
+use std::collections::HashMap;
 use std::io::{IsTerminal, Write};
 
 #[derive(Parser)]
@@ -126,9 +128,14 @@ struct CopyArgs {
     /// prefix list order: "001 - "
     #[arg(long)]
     number: bool,
-    /// also write playlist.m3u8
+    /// also write a playlist file in list order: --playlist (playlist.m3u8, for any app),
+    /// --playlist=traktor (NAME.nml: Traktor's Import Playlist) or --playlist=rekordbox (NAME.xml)
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "m3u", value_parser = ["m3u", "traktor", "rekordbox"])]
+    playlist: Option<String>,
+    /// leave out songs your Traktor collection already has (the same file, or the same artist
+    /// and title); the collection is the one in Settings → Traktor, or Traktor's usual place
     #[arg(long)]
-    playlist: bool,
+    skip_traktor: bool,
     /// show what would happen, copy nothing
     #[arg(long, short = 'n')]
     dry_run: bool,
@@ -142,7 +149,7 @@ struct CopyArgs {
     /// make a rekordbox USB: DEST is the stick; the list becomes a playlist in the decks'
     /// library browser, with beat grids, BPM, key and waveforms (no rekordbox needed).
     /// The stick's library is backed up first.
-    #[arg(long, conflicts_with_all = ["usb", "folders", "number", "playlist"])]
+    #[arg(long, conflicts_with_all = ["usb", "folders", "number", "playlist", "skip_traktor"])]
     rekordbox: bool,
     /// what --rekordbox converts songs older decks can't play (FLAC, ALAC, AAC, Ogg, hi-res;
     /// Opus and WMA need ffmpeg) to;
@@ -657,10 +664,13 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
         .collect();
 
     let dest = if a.rekordbox { rekordbox::stick_path(&a.dest) } else { paths::abspath(&paths::expanduser(&a.dest)) };
+    // the playlist's name: --name, else the Traktor playlist's own name (without its folders),
+    // else the list's file name
+    let list_name = a.name.clone().unwrap_or_else(|| {
+        from_playlist.map_or_else(|| paths::splitext(paths::basename(list)).0.to_string(), |p| p.rsplit(" / ").next().unwrap_or(p).to_string())
+    });
     if a.rekordbox {
-        // the Traktor playlist's own name (without its folders), else the list's file name
-        let stem = from_playlist.map_or_else(|| paths::splitext(paths::basename(list)).0.to_string(), |p| p.rsplit(" / ").next().unwrap_or(p).to_string());
-        let name = a.name.clone().unwrap_or(stem);
+        let name = list_name.clone();
         let songs: Vec<rekordbox::Song> = to_copy
             .iter()
             .filter_map(|r| {
@@ -727,10 +737,35 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
     }
     let usb_format = a.usb.then(|| a.usb_format.clone());
     // a USB stick remembers per playlist folder; a folder remembers itself
-    let usb_target = usb_format.as_ref().map(|_| {
-        let stem = from_playlist.map_or_else(|| paths::splitext(paths::basename(list)).0.to_string(), |p| p.rsplit(" / ").next().unwrap_or(p).to_string());
-        copy::usb_folder(&dest, a.name.as_deref().unwrap_or(&stem))
-    });
+    let usb_target = usb_format.as_ref().map(|_| copy::usb_folder(&dest, &list_name));
+    if a.skip_traktor {
+        match traktor::collection() {
+            Ok(Some(col)) => {
+                let before = items.len();
+                let size = |p: &str| std::fs::metadata(paths::longp(p)).map_or(0, |m| m.len());
+                let has = |it: &Item| {
+                    let f = to_copy.iter().filter_map(|r| r.file.as_ref()).find(|f| f.path == it.src);
+                    f.is_some_and(|f| col.has(&f.path, size(&f.path), &f.artist, &f.title))
+                };
+                items.retain(|it| !has(it));
+                if items.len() < before {
+                    println!("{}{} already in Traktor - left out{}", c.g, before - items.len(), c.x);
+                }
+                if items.is_empty() {
+                    println!("{}{}Traktor already has every song.{}", c.g, c.b, c.x);
+                    return incomplete;
+                }
+            }
+            Ok(None) => {
+                eprintln!("{}--skip-traktor: no Traktor collection found on this computer. Choose its folder in Settings → Traktor.{}", c.r, c.x);
+                return 1;
+            }
+            Err(e) => {
+                eprintln!("{}--skip-traktor: {e}{}", c.r, c.x);
+                return 1;
+            }
+        }
+    }
     if !a.recopy {
         let srcs: Vec<String> = items.iter().map(|i| i.src.clone()).collect();
         let before = match &usb_target {
@@ -820,9 +855,12 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
     if c.on {
         print!("\r{}\r", " ".repeat(80));
     }
-    if a.playlist && !r.done.is_empty() {
-        if let Ok(p) = copy::write_playlist(&target, &r.done) {
-            println!("Playlist: {p}");
+    if let Some(fmt) = a.playlist.as_deref().and_then(playlists::Format::parse).filter(|_| !r.pairs.is_empty()) {
+        let meta: HashMap<String, [String; 3]> =
+            to_copy.iter().filter_map(|r| r.file.as_ref()).map(|f| (f.path.clone(), [f.artist.clone(), f.title.clone(), f.album.clone()])).collect();
+        match playlists::write(&target, &list_name, &playlists::songs(&r.pairs, &meta), fmt) {
+            Ok(p) => println!("Playlist: {p}"),
+            Err(e) => eprintln!("{}The playlist file couldn't be written: {e}{}", c.r, c.x),
         }
     }
     println!(

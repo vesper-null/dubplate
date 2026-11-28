@@ -1,4 +1,4 @@
-# Builds dubplate for Windows and Linux on real machines, tests each build, and (for version
+# Builds dubplate for Windows, Linux and macOS on real machines, tests each build, and (for version
 # tags) publishes a release with both builds and a SHA256SUMS file the updater checks against.
 # Make a release: update CHANGELOG.md and the version in Cargo.toml, then
 #   git tag v1.0.0-alpha.1 && git push origin v1.0.0-alpha.1   (alpha/beta tags publish as
@@ -29,6 +29,11 @@ jobs:
             target: x86_64-unknown-linux-musl     # static: runs on any Linux
             asset: dubplate-linux-x86_64
             bin: target/x86_64-unknown-linux-musl/release/dubplate
+          - os: macos-latest                       # Apple silicon; tested there
+            target: aarch64-apple-darwin
+            also: x86_64-apple-darwin              # Intel, joined into one program with lipo
+            asset: dubplate-macos
+            bin: target/universal/dubplate
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -37,8 +42,9 @@ jobs:
         shell: bash
         run: |
           rustup update stable --no-self-update && rustup default stable
-          rustup target add ${{ matrix.target }}
+          rustup target add ${{ matrix.target }} ${{ matrix.also }}
           if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools ffmpeg; fi
+          if [ "$RUNNER_OS" = macOS ]; then brew install ffmpeg; fi
 
       - name: ffmpeg (so the USB conversion is tested too)
         if: runner.os == 'Windows'
@@ -49,6 +55,17 @@ jobs:
 
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: One Mac program for Intel and Apple silicon
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --release --locked --target ${{ matrix.also }}
+          mkdir -p target/universal
+          lipo -create -output target/universal/dubplate \
+            target/${{ matrix.target }}/release/dubplate target/${{ matrix.also }}/release/dubplate
+          # ad-hoc signature: Apple-silicon Macs only run signed programs
+          codesign --force --sign - target/universal/dubplate
+          lipo -info target/universal/dubplate
 
       - uses: actions/setup-python@v5
         with:

@@ -6,7 +6,8 @@
 use crate::library::Request;
 use crate::paths::{basename, normcase};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
 /// a cue point as Traktor stores it (CUE_V2)
 #[derive(Clone, Debug, PartialEq)]
@@ -228,15 +229,21 @@ pub const CHOOSE: &str = "choose a playlist";
 #[derive(Default)]
 pub struct Collection {
     by_name: HashMap<String, Vec<Entry>>,
+    /// (artist, title), normalised: to tell whether Traktor has a song at all, in any file
+    by_song: HashSet<(String, String)>,
 }
 
 impl Collection {
     pub fn new(nml: Nml) -> Collection {
         let mut by_name: HashMap<String, Vec<Entry>> = HashMap::new();
+        let mut by_song = HashSet::new();
         for e in nml.entries.into_values() {
+            if let Some(k) = song_key(&e.artist, &e.title) {
+                by_song.insert(k);
+            }
             by_name.entry(normcase(basename(&e.path.replace('\\', "/")))).or_default().push(e);
         }
-        Collection { by_name }
+        Collection { by_name, by_song }
     }
 
     pub fn load(path: &str) -> Result<Collection, String> {
@@ -262,6 +269,19 @@ impl Collection {
             _ => None, // not there, or ambiguous: better no Traktor data than another song's
         }
     }
+}
+
+impl Collection {
+    /// whether Traktor already has this song: the same file, or a song with the same artist and
+    /// title (another copy or format of it)
+    pub fn has(&self, path: &str, size: u64, artist: &str, title: &str) -> bool {
+        self.find(path, size).is_some() || song_key(artist, title).is_some_and(|k| self.by_song.contains(&k))
+    }
+}
+
+fn song_key(artist: &str, title: &str) -> Option<(String, String)> {
+    let (a, t) = (crate::text::norm(artist), crate::text::norm(title));
+    (!a.is_empty() && !t.is_empty()).then_some((a, t))
 }
 
 /// where Traktor keeps its collection on this computer, newest version first
@@ -298,9 +318,126 @@ pub fn collection_file() -> Result<Option<String>, String> {
     }
 }
 
-/// the Traktor collection to take beat grids and cue points from, if there is one
-pub fn collection() -> Result<Option<Collection>, String> {
-    collection_file()?.map(|f| Collection::load(&f)).transpose()
+type Stamp = (String, Option<std::time::SystemTime>, u64);
+
+/// the last collection read, kept until the file changes (a big one takes a moment to read)
+static LOADED: Mutex<Option<(Stamp, Arc<Collection>)>> = Mutex::new(None);
+
+/// the Traktor collection (Settings → Traktor), if there is one
+pub fn collection() -> Result<Option<Arc<Collection>>, String> {
+    let Some(f) = collection_file()? else { return Ok(None) };
+    let md = std::fs::metadata(&f).map_err(|e| format!("can't read the Traktor collection {f} ({e})"))?;
+    let stamp: Stamp = (f.clone(), md.modified().ok(), md.len());
+    let mut g = LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, c)) = g.as_ref().filter(|(s, _)| *s == stamp) {
+        return Ok(Some(c.clone()));
+    }
+    let c = Arc::new(Collection::load(&f)?);
+    *g = Some((stamp, c.clone()));
+    Ok(Some(c))
+}
+
+// ---------------------------------------------------------------------------- writing
+
+/// a song for a playlist file
+pub struct Song {
+    pub path: String,
+    pub artist: String,
+    pub title: String,
+    pub album: String,
+    pub size: u64,
+}
+
+/// text for an XML attribute: escaped, and without the control characters XML can't hold
+pub fn xml_attr(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => o.push_str("&amp;"),
+            '<' => o.push_str("&lt;"),
+            '>' => o.push_str("&gt;"),
+            '"' => o.push_str("&quot;"),
+            '\'' => o.push_str("&apos;"),
+            '\t' => o.push_str("&#9;"),
+            '\n' => o.push_str("&#10;"),
+            '\r' => o.push_str("&#13;"),
+            c if (c as u32) < 0x20 || c == '\u{FFFE}' || c == '\u{FFFF}' => {}
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+/// a full path with / between folders, without Windows' \\?\ prefix
+pub fn plain_path(path: &str) -> String {
+    let p = path.strip_prefix(r"\\?\UNC\").map(|r| format!(r"\\{r}"));
+    let p = p.as_deref().unwrap_or_else(|| path.strip_prefix(r"\\?\").unwrap_or(path));
+    p.replace('\\', "/")
+}
+
+/// where Traktor would say a file is: (VOLUME, DIR, FILE). `mac_disk` is the name of the Mac's
+/// startup disk, on a Mac (files under /Volumes/NAME are on the disk NAME).
+pub fn location(path: &str, mac_disk: Option<&str>) -> (String, String, String) {
+    let p = plain_path(path);
+    let b = p.as_bytes();
+    let (vol, rest) = if b.len() > 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
+        (p[..2].to_string(), p[2..].to_string())
+    } else if let Some(disk) = mac_disk {
+        match p.strip_prefix("/Volumes/").and_then(|r| r.split_once('/')) {
+            Some((name, r)) => (name.to_string(), format!("/{r}")),
+            None => (disk.to_string(), p.clone()),
+        }
+    } else {
+        (String::new(), p.clone())
+    };
+    let (dir, file) = rest.rsplit_once('/').unwrap_or(("", &rest));
+    let dir: String = dir.split('/').filter(|d| !d.is_empty()).map(|d| format!("/:{d}")).collect();
+    (vol, format!("{dir}/:"), file.to_string())
+}
+
+/// the name of this Mac's startup disk ("Macintosh HD"): the entry in /Volumes that is "/"
+pub fn mac_startup_disk() -> Option<String> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let root = std::fs::canonicalize("/").ok()?;
+    let found = std::fs::read_dir("/Volumes").ok()?.flatten().find(|e| std::fs::canonicalize(e.path()).is_ok_and(|p| p == root));
+    Some(found.map_or_else(|| "Macintosh HD".to_string(), |e| e.file_name().to_string_lossy().into_owned()))
+}
+
+/// a Traktor playlist file (as Traktor's own Export Playlist makes): import it in Traktor with
+/// right-click on Playlists → Import Playlist
+pub fn playlist_nml(name: &str, songs: &[Song], mac_disk: Option<&str>) -> String {
+    use std::fmt::Write;
+    let mut o = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\" ?>\n<NML VERSION=\"19\"><HEAD COMPANY=\"www.native-instruments.com\" PROGRAM=\"Traktor\"></HEAD>\n<MUSICFOLDERS></MUSICFOLDERS>\n");
+    let mut keys = Vec::new();
+    let mut seen = HashSet::new();
+    let mut entries = String::new();
+    for s in songs {
+        let (vol, dir, file) = location(&s.path, mac_disk);
+        let key = format!("{vol}{dir}{file}");
+        keys.push(key.clone());
+        if !seen.insert(key) {
+            continue;
+        }
+        let _ = write!(
+            entries,
+            "<ENTRY TITLE=\"{}\" ARTIST=\"{}\"><LOCATION DIR=\"{}\" FILE=\"{}\" VOLUME=\"{}\" VOLUMEID=\"\"></LOCATION><ALBUM TITLE=\"{}\"></ALBUM><INFO FILESIZE=\"{}\"></INFO></ENTRY>\n",
+            xml_attr(&s.title), xml_attr(&s.artist), xml_attr(&dir), xml_attr(&file), xml_attr(&vol), xml_attr(&s.album), s.size.div_ceil(1024)
+        );
+    }
+    let _ = write!(o, "<COLLECTION ENTRIES=\"{}\">\n{entries}</COLLECTION>\n<SETS ENTRIES=\"0\"></SETS>\n", seen.len());
+    let uuid = sha1_smol::Sha1::from(format!("{name}{}", chrono::Local::now())).digest().to_string();
+    let _ = write!(
+        o,
+        "<PLAYLISTS><NODE TYPE=\"FOLDER\" NAME=\"$ROOT\"><SUBNODES COUNT=\"1\">\n<NODE TYPE=\"PLAYLIST\" NAME=\"{}\"><PLAYLIST ENTRIES=\"{}\" TYPE=\"LIST\" UUID=\"{}\">\n",
+        xml_attr(name), keys.len(), &uuid[..32]
+    );
+    for k in &keys {
+        let _ = writeln!(o, "<ENTRY><PRIMARYKEY TYPE=\"TRACK\" KEY=\"{}\"></PRIMARYKEY></ENTRY>", xml_attr(k));
+    }
+    o.push_str("</PLAYLIST></NODE>\n</SUBNODES></NODE></PLAYLISTS></NML>\n");
+    o
 }
 
 // ---------------------------------------------------------------------------- to rekordbox

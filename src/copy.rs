@@ -310,12 +310,14 @@ fn find_tool(name: &str) -> Option<String> {
     } else {
         name.to_string()
     };
-    if let Some(path) = std::env::var_os("PATH") {
-        for d in std::env::split_paths(&path) {
-            let p = d.join(&exe);
-            if p.is_file() {
-                return Some(p.to_string_lossy().into_owned());
-            }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    // on a Mac, Homebrew's and MacPorts' folders too: a program opened from Finder may not have them
+    let mac = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"].map(std::path::PathBuf::from);
+    let extra: &[std::path::PathBuf] = if cfg!(target_os = "macos") { &mac } else { &[] };
+    for d in std::env::split_paths(&path).chain(extra.iter().cloned()) {
+        let p = d.join(&exe);
+        if p.is_file() {
+            return Some(p.to_string_lossy().into_owned());
         }
     }
     if WINDOWS {
@@ -745,24 +747,6 @@ pub fn transfer(
     }
     Ledger::record(dest_key, &r.pairs[saved..]);
     r
-}
-
-pub fn write_playlist(dest: &str, done: &[String]) -> std::io::Result<String> {
-    let mut path = join(dest, "playlist.m3u8");
-    let mut k = 2;
-    while paths::exists(&path) {
-        path = join(dest, &format!("playlist ({k}).m3u8"));
-        k += 1;
-    }
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)?;
-    writeln!(f, "#EXTM3U")?;
-    for d in done {
-        writeln!(f, "{}", paths::relpath(d, dest))?;
-    }
-    Ok(path)
 }
 
 pub fn write_missing_csv(path: &str, results: &[MatchResult]) -> std::io::Result<()> {

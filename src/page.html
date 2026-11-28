@@ -220,8 +220,10 @@ It only copies, so nothing in your library is moved or deleted. <span id="libinf
   <div class="opts" id="filesopts">
     <label><input type="checkbox" id="folders"> Keep Artist / Album folders</label><button type="button" class="tip" data-tip="Recreate your library's Artist/Album folders inside the destination. Off: all songs go into one folder.">?</button>
     <label><input type="checkbox" id="number"> Number files in list order (001, 002…)</label><button type="button" class="tip" data-tip="Put each song's position in your list in front of its name (“007 - …”), so the folder sorts in your list's order. Songs you add to the list later slot into their own place.">?</button>
-    <label><input type="checkbox" id="playlist"> Also make a playlist file</label><button type="button" class="tip" data-tip="Write playlist.m3u8 into the folder, in your list's order. Most DJ and music apps (Traktor, rekordbox, VLC…) can import it.">?</button>
+    <label><input type="checkbox" id="playlist"> Also make a playlist file</label>
+      <select id="playlist_format" aria-label="Playlist type"><option value="m3u">for any app (.m3u8)</option><option value="traktor">for Traktor (.nml)</option><option value="rekordbox">for rekordbox (.xml)</option></select><button type="button" class="tip" data-tip="Write a playlist of the copied songs, in your list's order, into the folder. .m3u8 works in most DJ and music apps. Traktor (.nml): in Traktor right-click Playlists → Import Playlist; it keeps artist, title and album. rekordbox (.xml): in rekordbox Preferences → Advanced → rekordbox xml, choose the file; the playlist appears under rekordbox xml. The files are listed where they were copied to: if you move them, or open the playlist on another computer, let Traktor or rekordbox relocate them.">?</button>
   </div>
+  <div class="opts hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> Leave out songs Traktor already has</label><button type="button" class="tip" data-tip="Your Traktor collection (⚙ Settings → Traktor) is checked for each song: the same file, or the same artist and title. Those are unticked and hidden, so only songs new to Traktor are copied. Click “already in Traktor” above the list to see them.">?</button></div>
   <div id="usbopts" class="hidden">
     <div class="opts"><label>Playlist folder on the stick <input type="text" id="usb_name" style="min-width:12em" spellcheck="false"></label><button type="button" class="tip" data-tip="The songs go into this folder on the stick, numbered in your list's order (001, 002…), so the deck's folder view plays them in order. Use a different name for each set.">?</button>
       <label>Songs the decks can't play become
@@ -253,7 +255,7 @@ let RESULTS=[], FILTER=null, LISTNAME='list';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const kb=n=>n>1e9?(n/1073741824).toFixed(1)+' GB':(n/1048576).toFixed(1)+' MB';
 async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});return r.json()}
-const KEEP=['prefer','folders','number','playlist','usb_format','rb_convert'];
+const KEEP=['prefer','folders','number','playlist','playlist_format','skip_traktor','usb_format','rb_convert'];
 const store={get:k=>{try{return localStorage.getItem('sc_'+k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem('sc_'+k,v)}catch(e){}}};
 for(const k of KEEP){const v=store.get(k);if(v==null)continue;const el=$('#'+k);el.type==='checkbox'?el.checked=v==='1':el.value=v}
 // each kind of destination remembers its own folder (older versions kept one shared "dest")
@@ -268,13 +270,15 @@ const usbMode=()=>MODE==='usb',rbMode=()=>MODE==='rb',stickMode=()=>MODE!=='file
 const PLACE=()=>usbMode()?'this stick':'this folder';
 const TIP_DEST={files:'The folder the songs are copied into, e.g. the music folder Traktor (or your DJ software) watches. Click Browse… to pick it. dubplate remembers it.',
  usb:'Your USB stick, or a folder on it. dubplate makes the playlist folder (below) inside it. Pick the stick itself to keep every set side by side.',
- rb:'Your USB stick itself (its top folder, e.g. E:\\ on Windows or /media/you/USB on Linux), not a folder on it: the decks look for the library at the top of the stick.'};
+ rb:'Your USB stick itself (its top folder, e.g. E:\\ on Windows, /Volumes/USB on a Mac or /media/you/USB on Linux), not a folder on it: the decks look for the library at the top of the stick.'};
+// what a stick's top folder looks like here
+const STICKEG=()=>window.INFO&&INFO.windows?'E:\\':window.INFO&&INFO.mac?'/Volumes/USB':'/media/you/USB';
 function showMode(){
  for(const m of ['files','usb','rb']){$('#tab_'+m).classList.toggle('active',MODE===m);$('#tab_'+m).setAttribute('aria-selected',MODE===m)}
  $('#filesopts').classList.toggle('hidden',MODE!=='files');$('#usbopts').classList.toggle('hidden',!usbMode());$('#rbopts').classList.toggle('hidden',!rbMode());
  $('#destlabel').textContent=rbMode()?'USB stick':usbMode()?'USB stick (or a folder on it)':'Folder to copy into';
  $('#desttip').dataset.tip=TIP_DEST[MODE];
- $('#dest').value=DEST[MODE];$('#dest').placeholder=stickMode()?(window.INFO&&INFO.windows?'E:\\':'/media/you/USB'):(window.INFO?INFO.example:'');
+ $('#dest').value=DEST[MODE];$('#dest').placeholder=stickMode()?STICKEG():(window.INFO?INFO.example:'');
  $('#memnote').textContent=rbMode()
   ?'Every ticked song goes into the playlist. Songs already on the stick (from earlier sets) aren\'t copied again.'
   :usbMode()
@@ -306,13 +310,13 @@ async function rbBackups(){const stick=$('#dest').value.trim(),el=$('#rbbackups'
   rbBackups()}}
 // songs already copied to the chosen folder (earlier runs) are hidden
 let CHECKT=null,CHECKN=0;
-async function checkCopied(){if(rbMode()){CHECKN++;RESULTS.forEach(r=>{if(r.copied){r.copied=false;r.checked=r.status==='found'||r.status==='guess'}});render();return} // a rekordbox playlist holds every ticked song
+async function checkCopied(){if(rbMode()){CHECKN++;RESULTS.forEach(r=>{if(r.copied){r.copied=false;r.checked=r.status==='found'||r.status==='guess'}});skipTraktor();render();return} // a rekordbox playlist holds every ticked song
  const dest=$('#dest').value.trim();const srcs=RESULTS.filter(r=>r.file).map(r=>r.file.path);
  if(!srcs.length)return;const my=++CHECKN;
  const res=dest?await api('/api/copied',{dest,srcs,mode:MODE,usb_name:$('#usb_name').value}):{copied:[]};
  if(my!==CHECKN)return; // the tab or folder changed meanwhile: a newer check is on its way
  const got=new Set(res.copied);
- RESULTS.forEach(r=>{const was=r.copied;r.copied=!!(r.file&&got.has(r.file.path));if(r.copied)r.checked=false;else if(was)r.checked=r.status==='found'||r.status==='guess'});render()}
+ RESULTS.forEach(r=>{const was=r.copied;r.copied=!!(r.file&&got.has(r.file.path));if(r.copied)r.checked=false;else if(was)r.checked=r.status==='found'||r.status==='guess'});skipTraktor();render()}
 $('#dest').addEventListener('input',()=>{clearTimeout(CHECKT);CHECKT=setTimeout(checkCopied,500);clearTimeout(RBT);if(rbMode())RBT=setTimeout(rbBackups,500)});
 $('#usb_name').addEventListener('input',()=>{clearTimeout(CHECKT);CHECKT=setTimeout(checkCopied,500)}); // a stick remembers per playlist folder
 async function info(){const i=await api('/api/info');$('#root').textContent=i.root;
@@ -320,7 +324,7 @@ async function info(){const i=await api('/api/info');$('#root').textContent=i.ro
  else{$('#libinfo').textContent=`(${i.count.toLocaleString()} songs, checked ${i.scanned}${i.scanning?' · looking for new songs…':''})`;$('#rescan').classList.toggle('hidden',i.scanning)}
  window.INFO=i;remoteLimits();if(!DEST.files&&i.dest){DEST.files=i.dest;if(MODE==='files')$('#dest').value=i.dest}if(MODE==='files')$('#dest').placeholder=i.example;
  if(i.appdir)$('#appdir').textContent=i.appdir;
- if(stickMode()&&!$('#dest').value)$('#dest').placeholder=i.windows?'E:\\':'/media/you/USB';
+ if(stickMode()&&!$('#dest').value)$('#dest').placeholder=STICKEG();
  $('#noffmpeg').classList.toggle('hidden',!!i.ffmpeg);
  if(!i.ffmpeg&&i.windows)$('#ffmpeghelp').innerHTML=i.ffmpeg_installing?'Installing ffmpeg… (about a minute)':i.here===false?'Install ffmpeg on the computer dubplate runs on, then restart dubplate.':
    `<button id="getffmpeg">Install ffmpeg now</button> <span class="small">free, about a minute</span>`+(i.ffmpeg_log?`<br><span class="small">Last try: ${esc(i.ffmpeg_log)}</span>`:'');
@@ -346,7 +350,7 @@ async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';drop
   $('#nmlpick').onchange=e=>{const p=res.choose[+e.target.value];if(!p)return;LISTNAME=p.name.split(' / ').pop();$('#usb_name').value=$('#rb_name').value=LISTNAME;match({...req,playlist:p.name},keep)};return}
  if(res.error){$('#loaderr').textContent=res.error;return}
  if(!keep&&req!==window.PREV)for(const k in SOUL)delete SOUL[k];window.PREV=req;
- RESULTS=res.results.map(r=>({...r,checked:r.status==='found'||r.status==='guess'}));FILTER=RESULTS.some(r=>r.status==='missing')?null:null;render();
+ RESULTS=res.results.map(r=>({...r,checked:r.status==='found'||r.status==='guess'}));FILTER=null;skipTraktor();render();
  $('#results').classList.remove('hidden');$('#copycard').classList.remove('hidden');$('#done').innerHTML='';$('#progress').classList.add('hidden');showMode();checkCopied()}
 function fileCell(r,i){
  if(!r.file){let h=`<span class="tag missing">NOT FOUND</span>`;
@@ -357,25 +361,32 @@ function fileCell(r,i){
  if(r.note)h+=`<div class="note">${esc(r.note)}</div>`;
  if(r.alternatives.length){h+=`<div class="sugg"><select data-alt="${i}"><option value="">${r.alternatives.length} other version${r.alternatives.length>1?'s':''} in your library…</option>`+r.alternatives.map((a,k)=>`<option value="${k}">${esc(a.rel)}</option>`).join('')+`</select></div>`}
  return h+(r.status==='version'||r.status==='guess'?soulBlock(i):'')}
+// songs Traktor already has, hidden when that's asked for (not on a rekordbox stick: a playlist holds every song)
+const inTraktor=r=>!rbMode()&&$('#skip_traktor').checked&&r.in_traktor&&!r.copied;
+const shown=r=>FILTER==='copied'?r.copied:FILTER==='traktor'?inTraktor(r):(!r.copied&&!inTraktor(r)&&(!FILTER||r.status===FILTER));
+function skipTraktor(){const on=$('#skip_traktor').checked&&!rbMode();RESULTS.forEach(r=>{if(r.in_traktor&&!r.copied&&r.file)r.checked=!on&&(r.status==='found'||r.status==='guess')});if(FILTER==='traktor'&&!on)FILTER=null}
 function render(){
- const c={found:0,guess:0,version:0,missing:0,copied:0};RESULTS.forEach(r=>r.copied?c.copied++:c[r.status]++);
+ $('#traktoropt').classList.toggle('hidden',rbMode()||!RESULTS.some(r=>r.in_traktor));
+ const c={found:0,guess:0,version:0,missing:0,copied:0,traktor:0};RESULTS.forEach(r=>r.copied?c.copied++:inTraktor(r)?c.traktor++:c[r.status]++);
  $('#summary').innerHTML=(c.found||!c.copied?`<span class="pill ok ${FILTER==='found'?'active':''}" data-f="found">✓ ${c.found} ${c.copied?'new ':''}found</span>`:'')+
   (c.guess?`<span class="pill warn ${FILTER==='guess'?'active':''}" data-f="guess">? ${c.guess} best guess</span>`:'')+
   (c.version?`<span class="pill alt ${FILTER==='version'?'active':''}" data-f="version" title="You don't have the exact version asked for (e.g. Extended Mix). Not copied unless you tick it.">≠ ${c.version} other version only</span>`:'')+
   (c.missing?`<span class="pill bad ${FILTER==='missing'?'active':''}" data-f="missing">✕ ${c.missing} not found</span>`:'')+
   (c.copied?`<span class="pill ok ${FILTER==='copied'?'active':''}" data-f="copied" style="opacity:.75" title="Already copied to ${PLACE()} on an earlier run. Click to see them (tick one to copy it again).">✓ ${c.copied} already ${usbMode()?'on the stick':'copied'}</span>`:'')+
+  (c.traktor?`<span class="pill ok ${FILTER==='traktor'?'active':''}" data-f="traktor" style="opacity:.75" title="Your Traktor collection already has these. Click to see them (tick one to copy it anyway).">♪ ${c.traktor} already in Traktor</span>`:'')+
   `<span class="small" style="align-self:center">of ${RESULTS.length} songs on your list</span>`;
  $('#dlmissing').classList.toggle('hidden',!(c.missing||c.version));soulButtons();$('#dltip').classList.toggle('hidden',!(c.missing||c.version));
- $('#filterinfo').textContent=FILTER==='copied'?`These were already copied to ${PLACE()}. Tick one to copy it again.`:FILTER?'Showing only one group. Click it again to show all.':(c.missing?'Songs that weren\'t found are shown in red. Click a suggestion to use it instead.':'')+(c.copied?' Already-copied songs are hidden.':'');
+ $('#filterinfo').textContent=FILTER==='copied'?`These were already copied to ${PLACE()}. Tick one to copy it again.`:FILTER==='traktor'?'Traktor already has these. Tick one to copy it anyway.':FILTER?'Showing only one group. Click it again to show all.':(c.missing?'Songs that weren\'t found are shown in red. Click a suggestion to use it instead.':'')+(c.copied?' Already-copied songs are hidden.':'');
  const order={missing:0,guess:1,found:2};
- const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>FILTER==='copied'?r.copied:(!r.copied&&(!FILTER||r.status===FILTER)));
+ const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>shown(r));
  if(!rows.length&&!FILTER&&c.copied)$('#filterinfo').textContent=`Everything found has already been copied to ${PLACE()}. 🎉`;
  $('#tbody').innerHTML=rows.map(([r,i])=>`<tr class="${r.status}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'}></td><td class="small">${r.row??''}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`).join('');
  const sel=RESULTS.filter(r=>r.checked&&r.file);const bytes=sel.reduce((a,r)=>a+(r.file.size||0),0);
  $('#go').textContent=`${rbMode()?'Make the rekordbox playlist with':usbMode()?'Make USB with':'Copy'} ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length;$('#gohint').textContent=sel.length?kb(bytes):'';
 }
 $('#summary').onclick=e=>{const f=e.target.closest('[data-f]');if(!f)return;FILTER=FILTER===f.dataset.f?null:f.dataset.f;render()};
-$('#all').onchange=e=>{RESULTS.forEach(r=>{if(r.file&&(FILTER==='copied'?r.copied:(!r.copied&&(!FILTER||r.status===FILTER))))r.checked=e.target.checked});render()};
+$('#all').onchange=e=>{RESULTS.forEach(r=>{if(r.file&&shown(r))r.checked=e.target.checked});render()};
+$('#skip_traktor').onchange=()=>{remember();skipTraktor();render()};
 $('#tbody').onchange=e=>{const t=e.target;
  if(t.dataset.soulpick!=null){const S=SOUL[t.dataset.soulpick];S.pick=+t.value;S.want=true;render();return}
  if(t.dataset.soulwant!=null){SOUL[t.dataset.soulwant].want=t.checked;soulButtons();return}
@@ -403,7 +414,7 @@ async function ls(p){const r=await api('/api/ls?path='+encodeURIComponent(p));co
  b.innerHTML=(r.parent!=null?`<div data-p="${esc(r.parent)}">⬆ Up one level</div>`:'')+(r.path?`<div class="small" style="cursor:default">In <b>${esc(r.path)}</b> (${r.free} free) · click a folder to open it</div><div data-use="${esc(r.path)}" style="color:var(--acc)">✓ ${rbMode()?'Use this stick':'Copy into this folder'}</div>`:`<div class="small" style="cursor:default">This PC: pick a drive</div>`)+(r.error?`<div class="small" style="color:var(--bad)">${esc(r.error)}</div>`:'')+r.dirs.map(d=>`<div data-p="${esc(d.path)}">📁 ${esc(d.name)}</div>`).join('')}
 $('#browse').onclick=()=>{const b=$('#browser');if(b.style.display==='block'){b.style.display='none';return}ls($('#dest').value||'~')};
 $('#browser').onclick=e=>{const d=e.target.closest('div');if(!d)return;if(d.dataset.use){$('#dest').value=DEST[MODE]=d.dataset.use;$('#browser').style.display='none';remember();checkCopied();if(rbMode())rbBackups()}else if(d.dataset.p!=null){if(d.dataset.p)$('#dest').value=DEST[MODE]=d.dataset.p;ls(d.dataset.p);if(rbMode())rbBackups()}};
-['dest','folders','number','playlist'].forEach(k=>$('#'+k).addEventListener('change',remember));
+['dest','folders','number','playlist','playlist_format'].forEach(k=>$('#'+k).addEventListener('change',remember));
 // the box belongs to the tab that's open: only typing / browsing changes that tab's folder
 $('#dest').addEventListener('input',()=>{DEST[MODE]=$('#dest').value});
 $('#dest').addEventListener('change',()=>{DEST[MODE]=$('#dest').value;remember();if(rbMode())rbBackups()});
@@ -411,9 +422,9 @@ $('#go').onclick=async()=>{const dest=$('#dest').value.trim();if(!dest){$('#dest
  $('#gohint').textContent='';
  if(rbMode())return makeRekordbox(dest);
  const jobMode=MODE;
- const items=RESULTS.map((r,i)=>[r,i+1]).filter(([r])=>r.checked&&r.file).sort((a,b)=>a[1]-b[1]).map(([r,n])=>({src:r.file.path,rel:r.file.rel,n}));
+ const items=RESULTS.map((r,i)=>[r,i+1]).filter(([r])=>r.checked&&r.file).sort((a,b)=>a[1]-b[1]).map(([r,n])=>({src:r.file.path,rel:r.file.rel,n,artist:r.file.artist,title:r.file.title,album:r.file.album}));
  remember();$('#go').disabled=true;$('#done').innerHTML='';
- const res=await api('/api/copy',{dest,items,folders:$('#folders').checked,number:$('#number').checked,playlist:!usbMode()&&$('#playlist').checked,
+ const res=await api('/api/copy',{dest,items,folders:$('#folders').checked,number:$('#number').checked,playlist:!usbMode()&&$('#playlist').checked,playlist_format:$('#playlist_format').value,list_name:LISTNAME,
   mode:usbMode()?'usb':'files',usb_format:$('#usb_format').value,usb_name:$('#usb_name').value});
  if(res.error){$('#done').innerHTML=`<div class="banner bad">${esc(res.error)}</div>`;$('#go').disabled=false;return}
  $('#progress').classList.remove('hidden');
