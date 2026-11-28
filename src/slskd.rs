@@ -876,9 +876,11 @@ pub mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let root = |p: &str| tmp.path().join(p).to_string_lossy().into_owned();
         let (dl, music) = (root("slskd"), root("Music"));
-        std::fs::create_dir_all(format!("{dl}/Kill for Love - [2012]")).unwrap();
+        // paths as dubplate writes them (\\ on Windows)
+        let j = |parts: &[&str]| parts.iter().fold(String::new(), |a, p| paths::join(&a, p));
+        std::fs::create_dir_all(j(&[&dl, "Kill for Love - [2012]"])).unwrap();
         std::fs::create_dir_all(&music).unwrap();
-        let src = format!("{dl}/Kill for Love - [2012]/02. Kill for Love.flac");
+        let src = j(&[&dl, "Kill for Love - [2012]", "02. Kill for Love.flac"]);
         std::fs::write(&src, b"not really audio").unwrap();
         let remote = "@@x\\Music\\Chromatics\\Kill for Love - [2012]\\02. Kill for Love.flac";
         let found = find_download(remote, 16, std::slice::from_ref(&dl), &[]).unwrap();
@@ -886,8 +888,8 @@ pub mod tests {
         assert!(find_download("x\\02. Kill for Love.flac", 99, std::slice::from_ref(&dl), &[]).is_none(), "another size");
         // in an "also look in" folder (slskd in Docker): only in the folder slskd names after the remote one
         assert_eq!(find_download(remote, 16, &[], std::slice::from_ref(&dl)).as_deref(), Some(src.as_str()));
-        let mine = format!("{music}/Chromatics/02. Kill for Love.flac");
-        std::fs::create_dir_all(format!("{music}/Chromatics")).unwrap();
+        let mine = j(&[&music, "Chromatics", "02. Kill for Love.flac"]);
+        std::fs::create_dir_all(j(&[&music, "Chromatics"])).unwrap();
         std::fs::write(&mine, b"my own copy!").unwrap(); // the same name and size, filed by hand
         assert!(find_download("@@y\\Kill for Love\\02. Kill for Love.flac", 12, &[], std::slice::from_ref(&music)).is_none(), "the user's own copy is never taken");
         let old = std::time::SystemTime::now() - Duration::from_secs(30 * 86400);
@@ -896,14 +898,14 @@ pub mod tests {
         std::fs::remove_file(&mine).unwrap();
         // no tags in this file: named from the song it was downloaded for
         let to = collect(&found, "Singles", &music, "Chromatics", "Kill for Love", std::slice::from_ref(&dl)).unwrap();
-        assert_eq!(to, format!("{music}/Singles/Chromatics - Kill for Love.flac"));
+        assert_eq!(to, j(&[&music, "Singles", "Chromatics - Kill for Love.flac"]));
         assert!(!paths::exists(&src));
-        assert!(!paths::exists(&format!("{dl}/Kill for Love - [2012]")), "its empty folder is tidied away");
+        assert!(!paths::exists(&j(&[&dl, "Kill for Love - [2012]"])), "its empty folder is tidied away");
         assert!(paths::exists(&dl), "slskd's own folder stays");
         // a second copy of the same song never replaces the first
-        std::fs::write(format!("{dl}/again.flac"), b"another").unwrap();
-        let to2 = collect(&format!("{dl}/again.flac"), "Singles", &music, "Chromatics", "Kill for Love", std::slice::from_ref(&dl)).unwrap();
-        assert_eq!(to2, format!("{music}/Singles/Chromatics - Kill for Love (2).flac"));
+        std::fs::write(j(&[&dl, "again.flac"]), b"another").unwrap();
+        let to2 = collect(&j(&[&dl, "again.flac"]), "Singles", &music, "Chromatics", "Kill for Love", std::slice::from_ref(&dl)).unwrap();
+        assert_eq!(to2, j(&[&music, "Singles", "Chromatics - Kill for Love (2).flac"]));
         assert_eq!(std::fs::read(&to).unwrap(), b"not really audio");
     }
 
