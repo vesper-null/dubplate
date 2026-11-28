@@ -46,6 +46,27 @@ no longer trip over each other.
 - **When slskd is busy, dubplate waits and tries again** (for up to a minute), for searches
   and downloads, instead of giving up. The song says so while it waits.
 - Searching a song again while it's still waiting replaces the waiting search.
+- **Several files for one song.** Under a song found on Soulseek, **All N files ▾** shows every
+  file found: tick as many as you like for **⬇ Download N files**, or press **⬇** on one file to
+  download it straight away. **None of these is right** greys them out so nothing is
+  downloaded, and **Search with other words…** searches again with your own words.
+- **Downloads can go into your music folder** (Settings → Soulseek, off unless you turn it
+  on): a finished download dubplate asked for is moved from slskd's folder into a folder inside
+  your main music folder (**Singles** unless you name another), named "Artist - Title" from
+  its tags. Nothing is overwritten, and files dubplate didn't ask for are left alone.
+- **Browse the Library** by artist, album, genre, folder, key or colour, with counts, in a
+  column on the left; search, BPM, key and hype still apply. The analysis also reads each
+  song's genre and year from its tags.
+- **Colours, hype, stars and genre from Traktor and Mixxx.** If you run your songs through
+  puppi3's track analyzer (or set them yourself), Traktor's track colour, "Hype NN" in the
+  comment, rating and genre show in Set and the Library; hype is a column and a filter and
+  counts in Songs that fit; and rekordbox sticks get the colour, stars, genre and comment.
+- **Keys in Camelot, Open Key or musical names.** Hover any key to see all three
+  (8A · 1m · A minor); **Settings → Analysis → Show keys as** chooses the one shown.
+- Fixed: **▶** plays on the first press, shows … while the song loads, and stops on the next
+  press. Menus, ticks and typing in Set are no longer lost while Soulseek searches (the list
+  was drawn again every 1.5 s). All four Library tiles are filters now, the one in use
+  outlined. "Differs from Traktor" says Mixxx when Mixxx is the app that knows the song.
 
 ## 1.0.0-alpha.3
 

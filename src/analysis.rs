@@ -23,10 +23,19 @@ pub struct Facts {
     /// loudness range, LU
     pub lra: Option<f32>,
     pub secs: f32,
+    /// from the file's tags, for browsing
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub genre: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub year: u16,
+}
+
+fn is_zero(v: &u16) -> bool {
+    *v == 0
 }
 
 /// what an analysis is made of now: entries from before (no fingerprint) are done again
-const VERSION: u8 = 3;
+const VERSION: u8 = 4;
 
 /// one file's analysis, valid while the file has this size and date
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -240,7 +249,10 @@ pub fn analyse(path: &str) -> Result<Analysed, String> {
     let finite = |v: f64| (v.is_finite() && v > -70.0).then_some(v as f32);
     let (lufs, lra) = meter.map_or((None, None), |m| (m.loudness_global().ok().and_then(finite), m.loudness_range().ok().filter(|v| v.is_finite()).map(|v| v as f32)));
     let key = analysis.key.as_ref();
+    let tags = crate::rekordbox::read_tags(path);
     let facts = Facts {
+        genre: tags.genre,
+        year: tags.year,
         bpm: analysis.tempo.bpm as f32,
         key: key.map(|k| k.name.clone()).unwrap_or_default(),
         camelot: key.map(rbl_analysis::MusicalKey::camelot).unwrap_or_default(),
@@ -329,8 +341,20 @@ pub fn start(paths: Vec<String>, scope: &str) -> Result<usize, String> {
                     };
                     let name = paths::basename(p).to_string();
                     JOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).current.push(name.clone());
-                    // a file that trips up the decoder is recorded as unreadable, the rest go on
-                    let r = std::panic::catch_unwind(|| analyse(p)).unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into()));
+                    // analysed before genres were kept: only its tags are read now
+                    let earlier = with_store(|st| {
+                        st.map.get(p).filter(|e| e.size == size && e.mtime == mtime && e.v == 3 && !e.fp.is_empty()).and_then(|e| Some((e.facts.clone()?, e.fp.clone())))
+                    });
+                    let r = match earlier {
+                        Some((mut facts, fp)) => {
+                            let tags = crate::rekordbox::read_tags(p);
+                            facts.genre = tags.genre;
+                            facts.year = tags.year;
+                            Ok(Analysed { facts, fp: unb64(&fp) })
+                        }
+                        // a file that trips up the decoder is recorded as unreadable, the rest go on
+                        None => std::panic::catch_unwind(|| analyse(p)).unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into())),
+                    };
                     let failed = r.is_err();
                     record(p, size, mtime, r);
                     let mut j = JOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -396,28 +420,55 @@ pub struct Row {
     #[serde(flatten)]
     pub facts: Option<Facts>,
     pub error: Option<String>,
-    /// Traktor's BPM and key for the song, when the collection has it
+    /// the genre: the DJ app's (puppi3's track analyzer fills Traktor's), else the file's tag
+    pub genre_shown: String,
+    /// the DJ app that knows the song (Traktor or Mixxx, the preferred one first), and its values
+    pub app: Option<&'static str>,
     pub tk_bpm: Option<f64>,
     pub tk_key: Option<String>,
     pub tk_cues: usize,
+    /// Traktor's colour 1-7 (0 none), "Hype NN" from its comment, stars
+    pub tk_color: u8,
+    pub tk_hype: Option<u8>,
+    pub tk_rating: u8,
     pub differs: bool,
 }
 
-/// the Library view's numbers and charts, and a page of songs: `q` words to look for, `bpm`
-/// a range, `keys` Camelot codes, `show` all | todo | differs | errors, `sort` title | bpm | key
-/// | lufs | secs
+const COLOR_NAMES: [&str; 8] = ["", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Magenta"];
+
+/// what a song is filed under when browsing by `group`
+fn group_of(group: &str, t: &crate::library::Track, facts: Option<&Facts>, genre: &str, color: u8) -> String {
+    let or = |v: &str, none: &str| if v.trim().is_empty() { none.to_string() } else { v.trim().to_string() };
+    match group {
+        "artist" => or(&t.artist, "(no artist)"),
+        "album" => if t.album.trim().is_empty() { "(no album)".into() } else { format!("{} – {}", or(&t.artist, "?"), t.album.trim()) },
+        "genre" => or(genre, "(no genre)"),
+        "folder" => or(t.rel.split(['/', '\\']).next().unwrap_or(""), "(top folder)"),
+        "key" => facts.map_or("(not analysed)".into(), |f| or(&f.camelot, "(no key heard)")),
+        "color" => or(COLOR_NAMES.get(color as usize).copied().unwrap_or(""), "(no colour)"),
+        _ => String::new(),
+    }
+}
+
+/// the Library view's numbers and charts, and a page of songs: `q` words to look for, `bpm_min` /
+/// `bpm_max`, `keys` Camelot codes, `hype_min`, `show` all | analysed | todo | differs | errors,
+/// `group` artist | album | genre | folder | key | color to browse by (its values come back as
+/// `groups`, counted under the other filters) and `in` the value chosen, `sort` title | bpm | key
+/// | lufs | secs | hype
 pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let s = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let n = |k: &str| b.get(k).and_then(Value::as_f64);
     let q: Vec<String> = crate::text::tokens(&s("q"));
     let keys: Vec<String> = b.get("keys").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
-    let (lo, hi) = (n("bpm_min"), n("bpm_max"));
+    let (lo, hi, hype_min) = (n("bpm_min"), n("bpm_max"), n("hype_min"));
     let show = s("show");
-    let traktor = crate::traktor::collection().ok().flatten();
+    let (group, chosen) = (s("group"), b.get("in").and_then(Value::as_str).map(str::to_string));
+    let (apps, _) = crate::mixxx::dj_collections();
     let mut rows: Vec<Row> = Vec::new();
-    let (mut total, mut analysed, mut errors, mut differ, mut pending) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut total, mut analysed, mut errors, mut differ, mut pending, mut hyped) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
     let mut bins = [0usize; 23]; // 70-185 BPM in 5s
     let mut key_counts: HashMap<String, usize> = HashMap::new();
+    let mut groups: HashMap<String, usize> = HashMap::new();
     with_store(|st| {
         lib.each(|t| {
             total += 1;
@@ -425,11 +476,15 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             // what "Analyse" would do: songs never analysed, or analysed by an older version
             let todo_here = e.is_none_or(|e| e.v < VERSION && e.error.is_none());
             pending += usize::from(todo_here);
-            let facts = e.and_then(|e| e.facts.clone());
-            let error = e.and_then(|e| e.error.clone());
-            let tk = traktor.as_ref().and_then(|c| c.find(&t.path, t.size));
-            let dif = matches!((&facts, tk), (Some(f), Some(tk)) if differs(f, tk));
-            if let Some(f) = &facts {
+            let facts = e.and_then(|e| e.facts.as_ref());
+            let error = e.and_then(|e| e.error.as_ref());
+            let found = apps.iter().find_map(|(name, c)| c.find(&t.path, t.size).map(|en| (*name, en)));
+            let tk = found.map(|(_, en)| en);
+            let dif = matches!((facts, tk), (Some(f), Some(tk)) if differs(f, tk));
+            let hype = tk.and_then(crate::traktor::Entry::hype);
+            let color = tk.map_or(0, |e| e.color);
+            let genre = tk.map(|e| e.genre.as_str()).filter(|g| !g.is_empty()).or(facts.map(|f| f.genre.as_str())).unwrap_or("");
+            if let Some(f) = facts {
                 analysed += 1;
                 if f.bpm >= 70.0 {
                     bins[(((f.bpm - 70.0) / 5.0) as usize).min(22)] += 1;
@@ -440,35 +495,59 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             }
             errors += usize::from(error.is_some());
             differ += usize::from(dif);
+            hyped += usize::from(hype.is_some());
             let keep = match show.as_str() {
+                "analysed" => facts.is_some(),
                 "todo" => todo_here,
                 "differs" => dif,
                 "errors" => error.is_some(),
                 _ => true,
             } && (q.is_empty() || {
-                let hay = crate::text::norm(&format!("{} {} {} {}", t.artist, t.title, t.album, t.rel));
+                let hay = crate::text::norm(&format!("{} {} {} {} {}", t.artist, t.title, t.album, t.rel, genre));
                 q.iter().all(|w| hay.contains(w.as_str()))
-            }) && (lo.is_none() && hi.is_none() || facts.as_ref().is_some_and(|f| lo.is_none_or(|l| f64::from(f.bpm) >= l) && hi.is_none_or(|h| f64::from(f.bpm) <= h)))
-                && (keys.is_empty() || facts.as_ref().is_some_and(|f| keys.contains(&f.camelot)));
-            if keep {
-                rows.push(Row {
-                    path: t.path.clone(),
-                    rel: t.rel.clone(),
-                    artist: t.artist.clone(),
-                    title: t.title.clone(),
-                    album: t.album.clone(),
-                    ext: t.ext.clone(),
-                    size: t.size,
-                    facts,
-                    error,
-                    tk_bpm: tk.and_then(|e| e.bpm),
-                    tk_key: tk.and_then(|e| e.key.clone()),
-                    tk_cues: tk.map_or(0, |e| crate::traktor::cues(e).len()),
-                    differs: dif,
-                });
+            }) && (lo.is_none() && hi.is_none() || facts.is_some_and(|f| lo.is_none_or(|l| f64::from(f.bpm) >= l) && hi.is_none_or(|h| f64::from(f.bpm) <= h)))
+                && (keys.is_empty() || facts.is_some_and(|f| keys.contains(&f.camelot)))
+                && hype_min.is_none_or(|m| hype.is_some_and(|h| f64::from(h) >= m));
+            if !keep {
+                return;
             }
+            // browsing: count what this song is filed under, then keep it if it's in the one chosen
+            if !group.is_empty() {
+                let g = group_of(&group, t, facts, genre, color);
+                *groups.entry(g.clone()).or_default() += 1;
+                if chosen.as_ref().is_some_and(|c| *c != g) {
+                    return;
+                }
+            }
+            rows.push(Row {
+                path: t.path.clone(),
+                rel: t.rel.clone(),
+                artist: t.artist.clone(),
+                title: t.title.clone(),
+                album: t.album.clone(),
+                ext: t.ext.clone(),
+                size: t.size,
+                facts: facts.cloned(),
+                error: error.cloned(),
+                genre_shown: genre.to_string(),
+                app: found.map(|(name, _)| name),
+                tk_bpm: tk.and_then(|e| e.bpm),
+                tk_key: tk.and_then(|e| e.key.clone()),
+                tk_cues: tk.map_or(0, |e| crate::traktor::cues(e).len()),
+                tk_color: color,
+                tk_hype: hype,
+                tk_rating: tk.map_or(0, |e| e.rating),
+                differs: dif,
+            });
         });
     });
+    // the groups to browse, in the order a person looks for them
+    let mut groups: Vec<(String, usize)> = groups.into_iter().collect();
+    match group.as_str() {
+        "key" => groups.sort_by_key(|(k, _)| (k.trim_end_matches(['A', 'B']).parse::<u8>().unwrap_or(99), k.ends_with('B'), k.clone())),
+        "color" => groups.sort_by_key(|(k, _)| COLOR_NAMES.iter().position(|c| c == k).unwrap_or(99)),
+        _ => groups.sort_by_cached_key(|(k, _)| (k.starts_with('('), k.to_lowercase())),
+    }
     let desc = b.get("desc").and_then(Value::as_bool).unwrap_or(false);
     let num = |r: &Row, f: fn(&Facts) -> f32| r.facts.as_ref().map_or(f32::MAX, f);
     match s("sort").as_str() {
@@ -476,6 +555,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
         "key" => rows.sort_by_key(|r| r.facts.as_ref().map_or((99, 'Z'), |f| (f.camelot.trim_end_matches(['A', 'B']).parse::<u8>().unwrap_or(99), f.camelot.chars().last().unwrap_or('Z')))),
         "lufs" => rows.sort_by(|a, b| num(b, |f| f.lufs.unwrap_or(-99.0)).total_cmp(&num(a, |f| f.lufs.unwrap_or(-99.0)))),
         "secs" => rows.sort_by(|a, b| num(a, |f| f.secs).total_cmp(&num(b, |f| f.secs))),
+        "hype" => rows.sort_by_key(|r| std::cmp::Reverse(r.tk_hype.unwrap_or(0))),
         _ => rows.sort_by_cached_key(|r| (r.artist.to_lowercase(), r.title.to_lowercase())),
     }
     if desc {
@@ -488,7 +568,8 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let mut keys_sorted: Vec<(String, usize)> = key_counts.into_iter().collect();
     keys_sorted.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     json!({
-        "total": total, "analysed": analysed, "pending": pending, "errors": errors, "differs": differ, "traktor": traktor.is_some(),
+        "total": total, "analysed": analysed, "pending": pending, "errors": errors, "differs": differ, "hyped": hyped,
+        "traktor": !apps.is_empty(), "apps": apps.iter().map(|(n, _)| *n).collect::<Vec<_>>(), "groups": groups,
         "bpm_bins": bins, "keys": keys_sorted, "matched": matched, "rows": page, "job": job(), "auto": auto_on(),
     })
 }
@@ -509,6 +590,13 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
             wheel.entry(c).and_modify(|r| *r = (*r).min(rank)).or_insert(rank);
         }
     }
+    // how hype the set is, where the DJ app has hype (puppi3's track analyzer): a gentle pull
+    // toward songs as hype
+    let (apps, _) = crate::mixxx::dj_collections();
+    let hype_of = |path: &str, size: u64| apps.iter().find_map(|(_, c)| c.find(path, size)).and_then(crate::traktor::Entry::hype);
+    let mut set_hype: Vec<u8> = set.iter().filter_map(|p| hype_of(p, std::fs::metadata(crate::paths::longp(p)).map_or(0, |m| m.len()))).collect();
+    set_hype.sort_unstable();
+    let mid_hype = set_hype.get(set_hype.len() / 2).copied();
     let mut loud: Vec<f32> = mine.iter().filter_map(|f| f.lufs).collect();
     loud.sort_by(f32::total_cmp);
     let mid = loud.get(loud.len() / 2).copied();
@@ -532,10 +620,15 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
             if loud_gap > 6.0 {
                 return;
             }
-            let score = f32::from(*rank) + near_bpm * 20.0 + loud_gap / 3.0;
+            let hype = mid_hype.and_then(|_| hype_of(&t.path, t.size));
+            let hype_gap = match (mid_hype, hype) {
+                (Some(m), Some(h)) => f32::from(m.abs_diff(h)) / 3.0,
+                _ => 0.0,
+            };
+            let score = f32::from(*rank) + near_bpm * 20.0 + loud_gap / 3.0 + hype_gap;
             found.push((score, json!({
                 "path": t.path, "rel": t.rel, "name": t.name, "ext": t.ext, "artist": t.artist, "album": t.album, "title": t.title, "size": t.size, "score": 1.0,
-                "bpm": f.bpm, "key": f.key, "camelot": f.camelot, "lufs": f.lufs, "secs": f.secs,
+                "bpm": f.bpm, "key": f.key, "camelot": f.camelot, "lufs": f.lufs, "secs": f.secs, "hype": hype,
             })));
         });
     });

@@ -26,15 +26,15 @@ pub struct Song {
 }
 
 #[derive(Default)]
-struct Tags {
-    title: String,
-    artist: String,
-    album: String,
-    genre: String,
-    label: String,
+pub(crate) struct Tags {
+    pub(crate) title: String,
+    pub(crate) artist: String,
+    pub(crate) album: String,
+    pub(crate) genre: String,
+    pub(crate) label: String,
     key: String,
     comment: String,
-    year: u16,
+    pub(crate) year: u16,
     track: u32,
     bitrate: u32,
     sample_rate: u32,
@@ -120,7 +120,7 @@ fn deck_plays(path: &Path) -> bool {
     matches!(ext.as_str(), "mp3" | "m4a" | "mp4" | "aac" | "wav" | "aif" | "aiff" | "flac")
 }
 
-fn read_tags(path: &str) -> Tags {
+pub(crate) fn read_tags(path: &str) -> Tags {
     use lofty::prelude::*;
     let Ok(f) = lofty::read_from_path(path) else { return Tags::default() };
     let p = f.properties();
@@ -352,6 +352,20 @@ fn with_traktor(mut t: SourceTrack, tk: Option<&crate::traktor::Entry>) -> Sourc
         }
         if let Some(k) = &e.key {
             t.key = k.clone();
+        }
+        // what the DJ app knows beyond the tags: its colour, rating, genre and comment (where
+        // puppi3's track analyzer puts "Hype NN")
+        if e.color > 0 {
+            t.color_id = crate::traktor::rekordbox_color(e.color);
+        }
+        if e.rating > 0 {
+            t.rating = e.rating;
+        }
+        if !e.genre.is_empty() {
+            t.genre = e.genre.clone();
+        }
+        if !e.comment.is_empty() {
+            t.comment = e.comment.clone();
         }
         // a cue past the end (a different edit of the song, a damaged collection) is left out,
         // and a loop that runs past the end stops there

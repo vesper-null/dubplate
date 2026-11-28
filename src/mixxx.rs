@@ -127,7 +127,8 @@ pub fn load(file: &str) -> Result<Nml, String> {
         let mut st = db
             .prepare(
                 "SELECT l.id, tl.location, COALESCE(tl.filesize, 0), COALESCE(l.artist, ''), COALESCE(l.title, ''), COALESCE(l.album, ''),
-                        COALESCE(l.bpm, 0), COALESCE(l.key_id, 0), l.beats, COALESCE(l.beats_version, ''), COALESCE(l.samplerate, 0)
+                        COALESCE(l.bpm, 0), COALESCE(l.key_id, 0), l.beats, COALESCE(l.beats_version, ''), COALESCE(l.samplerate, 0),
+                COALESCE(l.genre, ''), COALESCE(l.comment, ''), COALESCE(l.rating, 0)
                  FROM library l JOIN track_locations tl ON tl.id = l.location
                  WHERE COALESCE(l.mixxx_deleted, 0) = 0 AND COALESCE(tl.fs_deleted, 0) = 0",
             )
@@ -146,11 +147,14 @@ pub fn load(file: &str) -> Result<Nml, String> {
                     r.get::<_, Option<Vec<u8>>>(8)?,
                     r.get::<_, String>(9)?,
                     r.get::<_, i64>(10)?,
+                    r.get::<_, String>(11)?,
+                    r.get::<_, String>(12)?,
+                    r.get::<_, i64>(13)?,
                 ))
             })
             .map_err(err)?;
         for row in rows.flatten() {
-            let (id, location, size, artist, title, album, bpm, key_id, beats, beats_version, rate) = row;
+            let (id, location, size, artist, title, album, bpm, key_id, beats, beats_version, rate, genre, comment, rating) = row;
             let grid = (beats_version == "BeatGrid-2.0" && rate > 0).then(|| beats.as_deref().and_then(beatgrid)).flatten();
             let entry = Entry {
                 artist: artist.trim().to_string(),
@@ -163,6 +167,10 @@ pub fn load(file: &str) -> Result<Nml, String> {
                 key: key_name(key_id),
                 grid_ms: grid.map(|(_, frame)| frame as f64 * 1000.0 / rate as f64),
                 cues: Vec::new(),
+                genre: genre.trim().to_string(),
+                comment: comment.trim().to_string(),
+                rating: rating.clamp(0, 5) as u8,
+                color: 0, // Mixxx's colours are free RGB values: not mapped
             };
             by_id.insert(id, location.clone());
             nml.entries.insert(location, entry);
@@ -320,15 +328,15 @@ mod tests {
         let db = rusqlite::Connection::open(&f).unwrap();
         db.execute_batch(
             "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT, filename TEXT, directory TEXT, filesize INTEGER, fs_deleted INTEGER, needs_verification INTEGER);
-             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER, bpm REAL, key_id INTEGER, beats BLOB, beats_version TEXT, samplerate INTEGER, mixxx_deleted INTEGER);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER, bpm REAL, key_id INTEGER, beats BLOB, beats_version TEXT, samplerate INTEGER, mixxx_deleted INTEGER, genre TEXT, comment TEXT, rating INTEGER);
              CREATE TABLE cues (id INTEGER PRIMARY KEY, track_id INTEGER, type INTEGER, position REAL, length REAL, hotcue INTEGER, label TEXT, color INTEGER);
              CREATE TABLE Playlists (id INTEGER PRIMARY KEY, name TEXT, position INTEGER, hidden INTEGER);
              CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, position INTEGER);
              CREATE TABLE crates (id INTEGER PRIMARY KEY, name TEXT);
              CREATE TABLE crate_tracks (crate_id INTEGER, track_id INTEGER);
              INSERT INTO track_locations VALUES (1, '/music/a.flac', 'a.flac', '/music', 2048000, 0, 0), (2, '/music/b.mp3', 'b.mp3', '/music', 1000, 0, 0);
-             INSERT INTO library VALUES (1, 'Artist A', 'Song A', 'Album', 1, 150.0, 22, x'0A09090000000000C062401203089158', 'BeatGrid-2.0', 44100, 0),
-                                        (2, 'Artist B', 'Song B', '', 2, 0, 0, NULL, NULL, 48000, 0);
+             INSERT INTO library VALUES (1, 'Artist A', 'Song A', 'Album', 1, 150.0, 22, x'0A09090000000000C062401203089158', 'BeatGrid-2.0', 44100, 0, 'Techno', 'peak time · Hype 8', 4),
+                                        (2, 'Artist B', 'Song B', '', 2, 0, 0, NULL, NULL, 48000, 0, NULL, NULL, NULL);
              INSERT INTO cues VALUES (1, 1, 1, 88200, 0, 0, 'Drop', 0), (2, 1, 4, 176400, 88200, 1, '', 0), (3, 1, 6, 100, 0, -1, '', 0), (4, 1, 2, 4410, 0, -1, '', 0);
              INSERT INTO Playlists VALUES (1, 'Friday', 1, 0), (2, 'AutoDJ', 0, 1), (3, '2026-06-29', 2, 2);
              INSERT INTO PlaylistTracks VALUES (1, 1, 2, 1), (2, 1, 1, 2), (3, 3, 1, 1);
@@ -340,6 +348,9 @@ mod tests {
         let nml = load(&f.to_string_lossy()).unwrap();
         let a = &nml.entries["/music/a.flac"];
         assert_eq!((a.bpm, a.key.as_deref(), a.size_kb), (Some(150.0), Some("Am"), 2000));
+        assert_eq!((a.genre.as_str(), a.rating, a.hype()), ("Techno", 4, Some(8)));
+        let b = &nml.entries["/music/b.mp3"];
+        assert_eq!((b.genre.as_str(), b.comment.as_str(), b.rating, b.hype()), ("", "", 0, None));
         assert!((a.grid_ms.unwrap() - 11281.0 * 1000.0 / 44100.0).abs() < 0.01);
         // hot cue A at 1 s, a hot loop 2-3 s, the main cue as a memory cue; Mixxx's intro marker left out
         let rb = crate::traktor::cues(a);

@@ -365,6 +365,95 @@ fn quality(ext: &str, bitrate: Option<u64>, prefer: &str) -> (i32, String) {
     (tier, label)
 }
 
+/// Settings: "move_downloads" is the folder, inside the main music folder, that finished downloads
+/// are moved into ("Singles"); not set = they stay where slskd saves them
+pub fn move_folder() -> Option<String> {
+    setting_str("move_downloads").map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// where a finished download is, a few folders deep: a file with its name and size, written in the
+/// last few days (slskd writes it as it downloads; a copy filed away by hand keeps its older date),
+/// in slskd's download folder as this computer sees it (`own`), or in one of the "also look in"
+/// folders (`extra`: slskd's folder when it runs in Docker) only inside a folder named like the
+/// one it came from, as slskd saves it. Anything else is left alone: it may be the user's own copy.
+pub fn find_download(remote: &str, size: u64, own: &[String], extra: &[String]) -> Option<String> {
+    fn walk(dir: &std::path::Path, base: &str, size: u64, parent: Option<&str>, depth: usize) -> Option<std::path::PathBuf> {
+        let mut subs = Vec::new();
+        let in_parent = parent.is_none_or(|p| dir.file_name().is_some_and(|n| paths::normcase(&n.to_string_lossy()) == paths::normcase(p)));
+        for e in std::fs::read_dir(dir).ok()?.flatten() {
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
+                subs.push(e.path());
+            } else if in_parent
+                && e.file_name().to_string_lossy() == base
+                && e.metadata().is_ok_and(|m| {
+                    (size == 0 || m.len() == size)
+                        && m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < Duration::from_secs(3 * 86400))
+                })
+            {
+                return Some(e.path());
+            }
+        }
+        if depth == 0 {
+            return None;
+        }
+        subs.into_iter().find_map(|d| walk(&d, base, size, parent, depth - 1))
+    }
+    let mut parts = remote.rsplit(['\\', '/']);
+    let base = parts.next().unwrap_or(remote);
+    let parent = parts.next().filter(|p| !p.is_empty());
+    let look = |roots: &[String], parent: Option<&str>| roots.iter().find_map(|r| walk(std::path::Path::new(&paths::longp(r)), base, size, parent, 3));
+    look(own, None).or_else(|| parent.and_then(|p| look(extra, Some(p)))).map(|p| {
+        let p = p.to_string_lossy().into_owned();
+        p.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(p)
+    })
+}
+
+/// move a finished download into `folder` inside the main music folder, named "Artist - Title"
+/// from its tags (else the song it was downloaded for). Never replaces a file; across drives it's
+/// copied, checked, then removed. The folder slskd made for it goes if it's left empty (never one
+/// of `roots` itself). -> where it is now
+pub fn collect(src: &str, folder: &str, music: &str, artist: &str, title: &str, roots: &[String]) -> Result<String, String> {
+    let dir = paths::join(music, &crate::copy::safe(folder));
+    if paths::normcase(paths::dirname(src)) == paths::normcase(&dir) {
+        return Ok(src.to_string()); // already there
+    }
+    let tags = crate::rekordbox::read_tags(src);
+    let a = if tags.artist.trim().is_empty() { artist } else { tags.artist.as_str() };
+    let t = if tags.title.trim().is_empty() { title } else { tags.title.as_str() };
+    let ext = paths::splitext(src).1;
+    let name = if a.trim().is_empty() || t.trim().is_empty() { paths::basename(src).to_string() } else { format!("{} - {}{ext}", a.trim(), t.trim()) };
+    std::fs::create_dir_all(paths::longp(&dir)).map_err(|e| format!("can't make {dir} ({e})"))?;
+    let mut dst = paths::join(&dir, &crate::copy::safe(&name));
+    if paths::exists(&dst) {
+        dst = crate::copy::unique(&dst);
+    }
+    let moved = match paths::rename_noreplace(src, &dst) {
+        Ok(()) => dst,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(format!("{dst} appeared while moving; the download was left where it was"));
+        }
+        Err(_) => {
+            // another drive: copy, check, then remove the original
+            let (st, fin, msg) = crate::copy::copy_one(src, &dst);
+            if st == "error" {
+                return Err(msg);
+            }
+            let size = |p: &str| std::fs::metadata(paths::longp(p)).map(|m| m.len()).ok();
+            if size(&fin).is_none() || size(&fin) != size(src) {
+                return Err("the copy came out a different size, so the download was left where it was".into());
+            }
+            std::fs::remove_file(paths::longp(src)).map_err(|e| format!("copied to {fin}, but the original couldn't be removed ({e})"))?;
+            fin
+        }
+    };
+    let parent = paths::dirname(src);
+    if !roots.iter().any(|r| paths::normcase(r.trim_end_matches(['/', '\\'])) == paths::normcase(parent.trim_end_matches(['/', '\\']))) {
+        let _ = std::fs::remove_dir(paths::longp(parent)); // only if empty
+    }
+    Ok(moved)
+}
+
 /// rank Soulseek results for one requested song. Best first; at most `limit`.
 pub fn rank(
     artist: &str,
@@ -780,6 +869,42 @@ pub mod tests {
             }
         });
         (url, log)
+    }
+
+    #[test]
+    fn finished_downloads_move_into_the_music_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = |p: &str| tmp.path().join(p).to_string_lossy().into_owned();
+        let (dl, music) = (root("slskd"), root("Music"));
+        std::fs::create_dir_all(format!("{dl}/Kill for Love - [2012]")).unwrap();
+        std::fs::create_dir_all(&music).unwrap();
+        let src = format!("{dl}/Kill for Love - [2012]/02. Kill for Love.flac");
+        std::fs::write(&src, b"not really audio").unwrap();
+        let remote = "@@x\\Music\\Chromatics\\Kill for Love - [2012]\\02. Kill for Love.flac";
+        let found = find_download(remote, 16, std::slice::from_ref(&dl), &[]).unwrap();
+        assert_eq!(found, src);
+        assert!(find_download("x\\02. Kill for Love.flac", 99, std::slice::from_ref(&dl), &[]).is_none(), "another size");
+        // in an "also look in" folder (slskd in Docker): only in the folder slskd names after the remote one
+        assert_eq!(find_download(remote, 16, &[], std::slice::from_ref(&dl)).as_deref(), Some(src.as_str()));
+        let mine = format!("{music}/Chromatics/02. Kill for Love.flac");
+        std::fs::create_dir_all(format!("{music}/Chromatics")).unwrap();
+        std::fs::write(&mine, b"my own copy!").unwrap(); // the same name and size, filed by hand
+        assert!(find_download("@@y\\Kill for Love\\02. Kill for Love.flac", 12, &[], std::slice::from_ref(&music)).is_none(), "the user's own copy is never taken");
+        let old = std::time::SystemTime::now() - Duration::from_secs(30 * 86400);
+        std::fs::File::options().write(true).open(&mine).unwrap().set_modified(old).unwrap();
+        assert!(find_download("@@y\\Chromatics\\02. Kill for Love.flac", 12, &[], std::slice::from_ref(&music)).is_none(), "nor an older file");
+        std::fs::remove_file(&mine).unwrap();
+        // no tags in this file: named from the song it was downloaded for
+        let to = collect(&found, "Singles", &music, "Chromatics", "Kill for Love", std::slice::from_ref(&dl)).unwrap();
+        assert_eq!(to, format!("{music}/Singles/Chromatics - Kill for Love.flac"));
+        assert!(!paths::exists(&src));
+        assert!(!paths::exists(&format!("{dl}/Kill for Love - [2012]")), "its empty folder is tidied away");
+        assert!(paths::exists(&dl), "slskd's own folder stays");
+        // a second copy of the same song never replaces the first
+        std::fs::write(format!("{dl}/again.flac"), b"another").unwrap();
+        let to2 = collect(&format!("{dl}/again.flac"), "Singles", &music, "Chromatics", "Kill for Love", std::slice::from_ref(&dl)).unwrap();
+        assert_eq!(to2, format!("{music}/Singles/Chromatics - Kill for Love (2).flac"));
+        assert_eq!(std::fs::read(&to).unwrap(), b"not really audio");
     }
 
     #[test]

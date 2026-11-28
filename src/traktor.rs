@@ -37,6 +37,56 @@ pub struct Entry {
     /// the beat grid's anchor (a downbeat), in ms
     pub grid_ms: Option<f64>,
     pub cues: Vec<Cue>,
+    /// what the DJ app knows beyond the file's tags (puppi3's track analyzer writes its colours,
+    /// genres and "Hype NN" into Traktor's)
+    pub genre: String,
+    pub comment: String,
+    /// stars, 0-5
+    pub rating: u8,
+    /// Traktor's track colour, 1-7 = Red, Orange, Yellow, Green, Blue, Violet, Magenta (0 none)
+    pub color: u8,
+}
+
+impl Entry {
+    /// the "Hype NN" puppi3's track analyzer writes into the comment (1-10)
+    pub fn hype(&self) -> Option<u8> {
+        hype_in(&self.comment)
+    }
+}
+
+/// "… · Hype 7" → 7
+pub fn hype_in(text: &str) -> Option<u8> {
+    let lower = text.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    while let Some(i) = rest.find("hype") {
+        let before_ok = i == 0 || !rest.as_bytes()[i - 1].is_ascii_alphanumeric();
+        let after = rest[i + 4..].trim_start_matches([' ', ':', '=']);
+        let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+        if before_ok && !digits.is_empty() && after[digits.len()..].chars().next().is_none_or(|c| !c.is_ascii_alphanumeric()) {
+            if let Ok(n) = digits.parse::<u8>() {
+                if (1..=10).contains(&n) {
+                    return Some(n);
+                }
+            }
+        }
+        rest = &rest[i + 4..];
+    }
+    None
+}
+
+/// Traktor's colour (1-7) as rekordbox's (1 Pink, 2 Red, 3 Orange, 4 Yellow, 5 Green, 6 Aqua,
+/// 7 Blue, 8 Purple; 0 none)
+pub fn rekordbox_color(traktor: u8) -> u8 {
+    match traktor {
+        1 => 2,
+        2 => 3,
+        3 => 4,
+        4 => 5,
+        5 => 7,
+        6 => 8,
+        7 => 1,
+        _ => 0,
+    }
 }
 
 /// a playlist (folders give it a path: "Gigs / Friday")
@@ -119,6 +169,11 @@ pub fn parse(text: &str) -> Result<Nml, String> {
             }
             if let Some(i) = child(e, "INFO") {
                 en.size_kb = num(i, "FILESIZE").map_or(0, |v| v.max(0.0) as u64);
+                en.genre = attr(i, "GENRE").trim().to_string();
+                en.comment = attr(i, "COMMENT").trim().to_string();
+                // RANKING 0-255 (51 a star), as rekordbox's own XML
+                en.rating = num(i, "RANKING").map_or(0, |r| ((r.clamp(0.0, 255.0) as u32 + 25) / 51).min(5) as u8);
+                en.color = num(i, "COLOR").filter(|c| (1.0..=7.0).contains(c)).map_or(0, |c| c as u8);
             }
             en.bpm = child(e, "TEMPO").and_then(|t| num(t, "BPM")).filter(|b| *b > 20.0 && *b < 400.0);
             en.key = child(e, "MUSICAL_KEY")

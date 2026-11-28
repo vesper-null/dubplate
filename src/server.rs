@@ -882,7 +882,16 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                         .filter_map(|r| r.file.as_ref())
                         .filter_map(|f| Some((f.path.clone(), serde_json::to_value(crate::analysis::facts_of(&f.path)?).ok()?)))
                         .collect();
-                    json!({"results": results, "traktor": traktor.is_some(), "facts": facts})
+                    // what the DJ app knows of each song: colour, hype (puppi3's), genre, stars
+                    let dj: serde_json::Map<String, Value> = results
+                        .iter()
+                        .filter_map(|r| r.file.as_ref())
+                        .filter_map(|f| {
+                            let (name, e) = apps.iter().find_map(|(n, c)| c.find(&f.path, f.size).map(|e| (*n, e)))?;
+                            Some((f.path.clone(), json!({"app": name, "color": e.color, "hype": e.hype(), "genre": e.genre, "rating": e.rating})))
+                        })
+                        .collect();
+                    json!({"results": results, "traktor": traktor.is_some(), "facts": facts, "dj": dj})
                 }
             }
         }
@@ -939,6 +948,40 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             crate::analysis::fits(lib, &set, limit)
         }
         "/api/slskd/search/stop" => stop_searches(),
+        // finished downloads into the main music folder (Settings → Soulseek), before the
+        // library is read again
+        "/api/slskd/collect" => {
+            let Some(folder) = slskd::move_folder() else { return (json!({"off": true}), false) };
+            // slskd's download folder as this computer sees it, and the "also look in" folders
+            // (where it is when slskd runs in Docker)
+            let own: Vec<String> = slskd::Conn::from_settings()
+                .ok()
+                .and_then(|c| c.test().ok())
+                .and_then(|t| t["downloads_here"].as_str().map(str::to_string))
+                .into_iter()
+                .collect();
+            let extra = discover::setting_list("extra_folders");
+            let roots: Vec<String> = own.iter().chain(&extra).cloned().collect();
+            let music = lib.root();
+            let moved: Vec<Value> = b
+                .get("items")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|it| {
+                    let g = |k: &str| it.get(k).and_then(Value::as_str).unwrap_or("");
+                    let size = it.get("size").and_then(Value::as_u64).unwrap_or(0);
+                    match slskd::find_download(g("filename"), size, &own, &extra) {
+                        None => json!({"filename": g("filename"), "error": "not found in slskd's download folder (is it in Settings → Music folders → Also look in?)"}),
+                        Some(src) => match slskd::collect(&src, &folder, &music, g("artist"), g("title"), &roots) {
+                            Ok(to) => json!({"filename": g("filename"), "to": to}),
+                            Err(e) => json!({"filename": g("filename"), "error": e}),
+                        },
+                    }
+                })
+                .collect();
+            json!({"moved": moved, "folder": folder})
+        }
         "/api/rekordbox" => start_rekordbox(ctx, b),
         "/api/stick/restore" => {
             let stick = rekordbox::stick_path(s(b, "stick"));
@@ -1060,6 +1103,7 @@ fn settings_view(ctx: &Ctx) -> Value {
         "mixxx": mixxx_view(),
         "dj_prefer": if crate::mixxx::prefer_mixxx() { "mixxx" } else { "traktor" },
         "analysis_auto": crate::analysis::auto_on(),
+        "move_downloads": slskd::move_folder(),
         "slskd": {
             "url": discover::setting_str("slskd_url").unwrap_or_else(|| slskd::DEFAULT_URL.into()),
             "key_set": discover::setting_str("slskd_key").is_some(), // the key itself never leaves
@@ -1126,6 +1170,15 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
             }
             Some(Some(f))
         }
+    };
+    // where finished downloads go: a folder name inside the main music folder, "" = left in place
+    let move_downloads: Option<Option<String>> = match b.get("move_downloads").and_then(Value::as_str).map(str::trim) {
+        None => None,
+        Some("") => Some(None),
+        Some(f) if f.contains(['/', '\\']) || f == "." || f == ".." || crate::copy::safe(f) != f => {
+            return Err("The folder for downloads is one folder's name, like Singles, inside your main music folder.".into())
+        }
+        Some(f) => Some(Some(f.to_string())),
     };
     let prefer = match b.get("dj_prefer").and_then(Value::as_str) {
         None => None,
@@ -1236,6 +1289,11 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     if let Some(p) = prefer {
         discover::save_setting("dj_prefer", Value::from(p));
     }
+    match move_downloads {
+        Some(Some(f)) => discover::save_setting("move_downloads", Value::from(f)),
+        Some(None) => discover::remove_setting("move_downloads"),
+        None => {}
+    }
     if let Some(on) = b.get("analysis_auto").and_then(Value::as_bool) {
         discover::save_setting("analysis_auto", Value::from(on));
     }
@@ -1278,8 +1336,20 @@ struct SearchTask {
     artist: String,
     title: String,
     album: String,
+    /// the words to search for, when the user typed their own ("" = from artist and title)
+    query: String,
     prefer: String,
     conn: Arc<slskd::Conn>,
+}
+
+impl SearchTask {
+    fn words(&self) -> String {
+        if self.query.trim().is_empty() {
+            slskd::query(&self.artist, &self.title)
+        } else {
+            self.query.trim().to_string()
+        }
+    }
 }
 
 /// every song waiting to be searched, from every click, in order. slskd takes one search at a
@@ -1345,15 +1415,16 @@ fn run_search(t: &SearchTask) {
     let _busy = slskd::on_busy(move |secs| {
         update_item(&job, &key, |it| it.note = Some(format!("slskd is busy: trying again in {secs} s")));
     });
-    let q = slskd::query(&t.artist, &t.title);
-    let mut r = t.conn.search(&q).map(|resp| slskd::rank(&t.artist, &t.title, &t.album, &t.prefer, &resp, 8));
-    // nothing? try without the artist (it's often spelled differently on Soulseek)
-    if matches!(&r, Ok(c) if c.is_empty()) {
+    let q = t.words();
+    let mut r = t.conn.search(&q).map(|resp| slskd::rank(&t.artist, &t.title, &t.album, &t.prefer, &resp, 12));
+    // nothing? try without the artist (it's often spelled differently on Soulseek); not for words
+    // the user typed
+    if t.query.trim().is_empty() && matches!(&r, Ok(c) if c.is_empty()) {
         let base = crate::text::split_version(&t.title).0;
         let q2 = slskd::query("", &t.title);
         if q2 != q && crate::text::tokens(&base).len() >= 2 {
             if let Ok(resp) = t.conn.search(&q2) {
-                r = Ok(slskd::rank(&t.artist, &t.title, &t.album, &t.prefer, &resp, 8));
+                r = Ok(slskd::rank(&t.artist, &t.title, &t.album, &t.prefer, &resp, 12));
             }
         }
     }
@@ -1382,7 +1453,7 @@ fn start_search(b: &Value) -> Value {
         .filter(|p| !p.is_empty())
         .unwrap_or("flac")
         .to_string();
-    let songs: Vec<(String, String, String, String)> = b
+    let songs: Vec<(String, String, String, String, String)> = b
         .get("songs")
         .and_then(Value::as_array)
         .map(|a| {
@@ -1390,9 +1461,9 @@ fn start_search(b: &Value) -> Value {
                 .filter_map(|x| {
                     let key = x.get("key")?.as_str()?.to_string();
                     let g = |k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-                    Some((key, g("artist"), g("title"), g("album")))
+                    Some((key, g("artist"), g("title"), g("album"), g("query").chars().take(200).collect::<String>()))
                 })
-                .filter(|(_, _, t, _)| !t.trim().is_empty())
+                .filter(|(_, _, t, _, q)| !t.trim().is_empty() || !q.trim().is_empty())
                 .collect()
         })
         .unwrap_or_default();
@@ -1408,12 +1479,13 @@ fn start_search(b: &Value) -> Value {
             & 0xff_ffff_ffff
     );
     let mut job = SearchJob::default();
-    for (key, a, t, _) in &songs {
+    let words = |a: &str, t: &str, q: &str| if q.trim().is_empty() { slskd::query(a, t) } else { q.trim().to_string() };
+    for (key, a, t, _, q) in &songs {
         job.items.insert(
             key.clone(),
             SearchItem {
                 state: "waiting".into(),
-                query: slskd::query(a, t),
+                query: words(a, t, q),
                 ..Default::default()
             },
         );
@@ -1424,19 +1496,19 @@ fn start_search(b: &Value) -> Value {
         all.insert(id.clone(), (job, std::time::Instant::now()));
     }
     // a song searched again while it's still waiting: the new search replaces the old one
-    let queries: std::collections::HashSet<String> = songs.iter().map(|(_, a, t, _)| slskd::query(a, t)).collect();
+    let queries: std::collections::HashSet<String> = songs.iter().map(|(_, a, t, _, q)| words(a, t, q)).collect();
     let replaced: Vec<(String, String)> = {
         let mut q = SEARCH_QUEUE.0.lock().unwrap();
         let mut gone = Vec::new();
         q.retain(|t| {
-            let same = queries.contains(&slskd::query(&t.artist, &t.title));
+            let same = queries.contains(&t.words());
             if same {
                 gone.push((t.job.clone(), t.key.clone()));
             }
             !same
         });
-        for (key, artist, title, album) in songs {
-            q.push_back(SearchTask { job: id.clone(), key, artist, title, album, prefer: prefer.clone(), conn: conn.clone() });
+        for (key, artist, title, album, query) in songs {
+            q.push_back(SearchTask { job: id.clone(), key, artist, title, album, query, prefer: prefer.clone(), conn: conn.clone() });
         }
         gone
     };

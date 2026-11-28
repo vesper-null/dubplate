@@ -366,11 +366,20 @@ songs), and it can be paused; what's done is kept. Only the results are kept, a 
 bytes a song, until a file changes. **Settings → Analysis → Analyse new songs automatically**
 (off unless you turn it on) does new and changed songs by themselves.
 
-- **The table** can be searched, sorted by BPM, key, loudness or length, and filtered by a
-  BPM range and a key; **Differs from Traktor** shows songs where Traktor heard another BPM or
-  key (half and double time don't count).
+- **Browse** (the column on the left) by artist, album, genre, folder, key or colour, with
+  counts; choosing one narrows the table. The genre is Traktor's or Mixxx's where they have
+  one, else the file's tag.
+- **The table** can be searched, sorted by BPM, key, hype, loudness or length, and filtered by
+  a BPM range, a key and a hype; **Differs from Traktor** shows songs where Traktor heard
+  another BPM or key (half and double time don't count). The four numbers at the top are
+  filters too.
+- **Colours, hype and stars** come from Traktor (or Mixxx): its track colour, "Hype NN" in the
+  comment (as puppi3's track analyzer writes it) and rating. Rekordbox sticks get the colour,
+  stars, genre and comment too.
 - **A song's drawer** shows dubplate's values next to Traktor's, its loudness range and file,
   and **Songs that fit after this one**.
+- **Keys** show in Camelot (8A), Open Key (1m, as Traktor shows them) or musical names (Am),
+  as chosen in **Settings → Analysis**; hover one to see all three.
 - **Charts** of your library's BPMs and most common keys.
 
 Key detection isn't perfect for any tool (the best agree with people about 70–75% of the
@@ -428,13 +437,22 @@ dubplate waits and tries again by itself. For each song, dubplate:
   picked when you asked for the Extended Mix**,
 - prefers lossless (FLAC/AIFF/WAV), then MP3 320, drops anything under 192 kbps, and then
   prefers people who can send it now,
-- shows its pick under the song, ticked if it's an exact match, with the other results in a
-  menu.
+- shows its pick under the song, ticked if it's an exact match; **All N files ▾** shows the
+  others, each with its own tick.
 
-Check the picks, then click **⬇ Download N from Soulseek**. Progress shows under each song
-("waiting in queue", "downloading 45%") and in the **Soulseek** view, which lists every search
-and download for the set (**Stop searching** forgets the ones still waiting). When they're done, dubplate reads your library
-again and the songs turn green, ready to copy.
+Check the picks, then click **⬇ Download N files from Soulseek** for every ticked file, or
+**⬇** on one file to download it straight away (a second version of a song is one more tick).
+If none of the files is right, **None of these is right** makes sure nothing is downloaded
+for that song, and **Search with other words…** searches again with words you choose.
+Progress shows under each song ("waiting in queue", "downloading 45%") and in the **Soulseek**
+view, which lists every search and download for the set (**Stop searching** forgets the ones
+still waiting). When they're done, dubplate reads your library again and the songs turn
+green, ready to copy.
+
+**Move finished downloads into my music folder** (Settings → Soulseek, off unless you turn it
+on) moves each download dubplate asked for out of slskd's folder into a folder inside your
+main music folder, **Singles** unless you name another, named "Artist - Title" from its tags.
+It never overwrites a file and never touches files dubplate didn't ask for.
 
 dubplate only searches and queues what you confirm; slskd does the downloading, with its
 own settings and limits. Your API key is stored only on your computer, in dubplate's
@@ -451,8 +469,9 @@ settings file, and is never shown again after saving.
 - **DJ apps:** the folders with Traktor's `collection.nml` and Mixxx's library (automatic when
   they're in their usual place), or off, and which wins when both know a song; see
   [Traktor and Mixxx](#traktor-and-mixxx).
-- **Soulseek:** slskd's address and API key; see [above](#finding-missing-songs-on-soulseek).
-- **Analysis:** whether new songs are analysed by themselves; see
+- **Soulseek:** slskd's address and API key, and whether finished downloads move into your
+  music folder; see [above](#finding-missing-songs-on-soulseek).
+- **Analysis:** whether new songs are analysed by themselves, and how keys are shown; see
   [Library](#library-bpm-key-and-loudness).
 - **Updates:** the version, checking for updates, and going back.
 

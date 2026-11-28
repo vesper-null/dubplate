@@ -120,7 +120,7 @@ pub fn plan_copies(
     plan
 }
 
-fn unique(dst: &str) -> String {
+pub(crate) fn unique(dst: &str) -> String {
     let (base, ext) = splitext(dst);
     let mut k = 2;
     loop {
