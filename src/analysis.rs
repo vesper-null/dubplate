@@ -25,11 +25,19 @@ pub struct Facts {
     pub secs: f32,
 }
 
+/// what an analysis is made of now: entries from before (no fingerprint) are done again
+const VERSION: u8 = 3;
+
 /// one file's analysis, valid while the file has this size and date
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Entry {
     size: u64,
     mtime: u64,
+    #[serde(default)]
+    v: u8,
+    /// audio fingerprint of about 20 s from the start (Chromaprint, base64), for duplicates
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    fp: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     facts: Option<Facts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -41,6 +49,7 @@ struct Store {
     map: HashMap<String, Entry>,
     loaded: bool,
     unsaved: usize,
+    saved_at: Option<std::time::Instant>,
 }
 
 static STORE: LazyLock<Mutex<Store>> = LazyLock::new(Default::default);
@@ -63,6 +72,7 @@ fn with_store<T>(f: impl FnOnce(&mut Store) -> T) -> T {
 fn save_store() {
     let bytes = with_store(|s| {
         s.unsaved = 0;
+        s.saved_at = Some(std::time::Instant::now());
         serde_json::to_vec(&s.map).ok()
     });
     if let Some(b) = bytes {
@@ -96,15 +106,16 @@ pub fn facts_of(path: &str) -> Option<Facts> {
     lookup(path, size, mtime)?.ok()
 }
 
-fn record(path: &str, size: u64, mtime: u64, r: Result<Facts, String>) {
+fn record(path: &str, size: u64, mtime: u64, r: Result<Analysed, String>) {
     let save = with_store(|s| {
-        let (facts, error) = match r {
-            Ok(f) => (Some(f), None),
-            Err(e) => (None, Some(e)),
+        let (facts, error, fp) = match r {
+            Ok(a) => (Some(a.facts), None, b64(&a.fp)),
+            Err(e) => (None, Some(e), String::new()),
         };
-        s.map.insert(path.to_string(), Entry { size, mtime, facts, error });
+        s.map.insert(path.to_string(), Entry { size, mtime, v: VERSION, fp, facts, error });
         s.unsaved += 1;
-        s.unsaved >= 50
+        // the file grows with the library: saved every few hundred songs or minute or two
+        s.unsaved >= 300 || s.saved_at.is_none_or(|t| t.elapsed().as_secs() >= 90)
     });
     if save {
         save_store();
@@ -134,13 +145,65 @@ pub fn compatible(c: &str) -> Vec<String> {
     vec![c.to_string(), format!("{}{l}", wrap(n + 1)), format!("{}{l}", wrap(n - 1)), format!("{n}{other}")]
 }
 
-/// analyse one file: BPM, key, loudness and length
-pub fn analyse(path: &str) -> Result<Facts, String> {
+/// a fingerprint as text, and back
+fn b64(fp: &[u32]) -> String {
+    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes: Vec<u8> = fp.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let mut o = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        for k in 0..4 {
+            o.push(if k <= c.len() { A[(n >> (18 - 6 * k) & 63) as usize] as char } else { '=' });
+        }
+    }
+    o
+}
+
+fn unb64(s: &str) -> Vec<u32> {
+    let val = |c: u8| match c {
+        b'A'..=b'Z' => Some(c - b'A'),
+        b'a'..=b'z' => Some(c - b'a' + 26),
+        b'0'..=b'9' => Some(c - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    };
+    let mut bytes = Vec::with_capacity(s.len() / 4 * 3);
+    for c in s.as_bytes().chunks(4) {
+        let v: Vec<u8> = c.iter().filter_map(|b| val(*b)).collect();
+        let n = v.iter().enumerate().fold(0u32, |n, (k, x)| n | (u32::from(*x) << (18 - 6 * k)));
+        bytes.extend(n.to_be_bytes()[1..].iter().take(v.len().saturating_sub(1)));
+    }
+    bytes.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect()
+}
+
+/// a song's facts and its fingerprint
+pub struct Analysed {
+    pub facts: Facts,
+    pub fp: Vec<u32>,
+}
+
+/// the fingerprint keeps blocks of the song from these times (seconds), as far as the song goes:
+/// an instrumental or another mix often starts the same, so the start alone isn't enough
+const FP_AT: [f32; 4] = [8.0, 40.0, 80.0, 130.0];
+/// items per block (each about 0.124 s, so 5 s)
+const FP_BLOCK: usize = 40;
+/// how much audio the fingerprint needs: up to the end of the last block, and a little more
+const FP_SECS: f32 = 140.0;
+
+/// analyse one file: BPM, key, loudness and length, and its fingerprint
+pub fn analyse(path: &str) -> Result<Analysed, String> {
     let mut stream = rbl_audio::MonoStream::open(std::path::Path::new(&paths::longp(path))).map_err(|e| format!("can't read the audio ({e})"))?;
     let rate = stream.sample_rate();
     let cap = (crate::rekordbox::DECODE_CAP_SECS * f64::from(rate)) as usize;
     let mut head: Vec<f32> = Vec::with_capacity(stream.expected_frames().map_or(1 << 22, |f| usize::try_from(f).unwrap_or(cap)).min(cap));
     let mut meter = ebur128::EbuR128::new(1, rate, ebur128::Mode::I | ebur128::Mode::LRA).ok();
+    let fp_config = rusty_chromaprint::Configuration::preset_test2();
+    let mut printer = rusty_chromaprint::Fingerprinter::new(&fp_config);
+    let mut printing = printer.start(rate, 1).is_ok();
+    // enough audio for the fingerprint's items (each about 0.124 s), with some to spare
+    let fp_samples = (FP_SECS * rate as f32) as u64;
+    let mut printed: u64 = 0;
     let mut frames_total: u64 = 0;
     while let Some((chunk, _stereo)) = stream.next_frames() {
         frames_total += chunk.len() as u64;
@@ -153,7 +216,23 @@ pub fn analyse(path: &str) -> Result<Facts, String> {
             let take = chunk.len().min(cap - head.len());
             head.extend_from_slice(&chunk[..take]);
         }
+        if printing {
+            let pcm: Vec<i16> = chunk.iter().map(|x| (x.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
+            printer.consume(&pcm);
+            printed += chunk.len() as u64;
+            printing = printed < fp_samples;
+        }
     }
+    printer.finish();
+    let item = fp_config.item_duration_in_seconds();
+    let all = printer.fingerprint();
+    // the blocks the song is long enough for, one after another
+    let fp: Vec<u32> = FP_AT
+        .iter()
+        .map(|t| (t / item) as usize)
+        .filter(|start| start + FP_BLOCK <= all.len())
+        .flat_map(|start| all[start..start + FP_BLOCK].iter().copied())
+        .collect();
     if head.is_empty() {
         return Err("the file has no audio in it".into());
     }
@@ -161,14 +240,15 @@ pub fn analyse(path: &str) -> Result<Facts, String> {
     let finite = |v: f64| (v.is_finite() && v > -70.0).then_some(v as f32);
     let (lufs, lra) = meter.map_or((None, None), |m| (m.loudness_global().ok().and_then(finite), m.loudness_range().ok().filter(|v| v.is_finite()).map(|v| v as f32)));
     let key = analysis.key.as_ref();
-    Ok(Facts {
+    let facts = Facts {
         bpm: analysis.tempo.bpm as f32,
         key: key.map(|k| k.name.clone()).unwrap_or_default(),
         camelot: key.map(rbl_analysis::MusicalKey::camelot).unwrap_or_default(),
         lufs,
         lra,
         secs: frames_total as f32 / rate.max(1) as f32,
-    })
+    };
+    Ok(Analysed { facts, fp })
 }
 
 // ---------------------------------------------------------------------------- the job
@@ -215,7 +295,7 @@ pub fn stop() {
 
 /// the files of `all` that have no analysis for their current state
 pub fn todo(all: &[(String, u64, u64)]) -> Vec<String> {
-    with_store(|s| all.iter().filter(|(p, size, mtime)| !s.map.get(p).is_some_and(|e| e.size == *size && e.mtime == *mtime)).map(|(p, _, _)| p.clone()).collect())
+    with_store(|s| all.iter().filter(|(p, size, mtime)| !s.map.get(p).is_some_and(|e| e.size == *size && e.mtime == *mtime && (e.v >= VERSION || e.error.is_some()))).map(|(p, _, _)| p.clone()).collect())
 }
 
 /// analyse these files, several at a time, in the background
@@ -461,9 +541,261 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
     json!({"rows": found.into_iter().map(|(_, v)| v).collect::<Vec<_>>(), "bpm": [lo, hi], "keys": wheel.keys().collect::<Vec<_>>()})
 }
 
+// ---------------------------------------------------------------------------- duplicates
+
+/// how far apart two blocks are at their best alignment (shifted by up to 3 items, for
+/// encoders' small delays): the share of bits that differ, 0 = the same audio
+fn block_distance(a: &[u32], b: &[u32]) -> Option<f32> {
+    let mut best: Option<f32> = None;
+    for shift in -3i32..=3 {
+        let (x, y) = if shift >= 0 { (&a[shift as usize..], b) } else { (a, &b[(-shift) as usize..]) };
+        let n = x.len().min(y.len());
+        if n < 30 {
+            continue;
+        }
+        // most pairs are nothing alike: give up on a shift after its first 16 items
+        let quick: u32 = x[..16].iter().zip(&y[..16]).map(|(p, q)| (p ^ q).count_ones()).sum();
+        if quick as f32 / (16.0 * 32.0) > 0.35 {
+            continue;
+        }
+        let bits: u32 = x[..n].iter().zip(&y[..n]).map(|(p, q)| (p ^ q).count_ones()).sum();
+        let d = bits as f32 / (n as f32 * 32.0);
+        best = Some(best.map_or(d, |b| b.min(d)));
+    }
+    best
+}
+
+/// how far apart two songs' fingerprints are, over the blocks both have: (the average, the
+/// worst). None when there's nothing to compare, or a block is nothing alike.
+fn distance(a: &[u32], b: &[u32]) -> Option<(f32, f32)> {
+    let blocks = a.len().min(b.len()) / FP_BLOCK;
+    if blocks == 0 {
+        return None;
+    }
+    let (mut sum, mut worst) = (0.0_f32, 0.0_f32);
+    for k in 0..blocks {
+        let r = k * FP_BLOCK..(k + 1) * FP_BLOCK;
+        let d = block_distance(&a[r.clone()], &b[r])?;
+        sum += d;
+        worst = worst.max(d);
+    }
+    Some((sum / blocks as f32, worst))
+}
+
+/// the same recording: other songs sit near 0.45. Another master of the same recording (louder,
+/// another EQ) can be 0.2 apart, with a passage up to 0.3.
+fn same_audio(a: &[u32], b: &[u32]) -> bool {
+    distance(a, b).is_some_and(|(mean, worst)| mean < SAME && worst < SAME_WORST)
+}
+
+/// the version words of a title that always mean another recording, sorted
+fn recording_marks(title: &str) -> Vec<String> {
+    const MARKS: [&str; 11] = ["acoustic", "instrumental", "inst", "remix", "live", "acapella", "cappella", "acappella", "dub", "karaoke", "drumless"];
+    let mut v: Vec<String> = crate::text::split_version_words(title).1.into_iter().filter(|w| MARKS.contains(&w.as_str())).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// the same audio: on average below this share of differing bits, and nowhere above SAME_WORST
+const SAME: f32 = 0.24;
+const SAME_WORST: f32 = 0.33;
+
+fn lossless(ext: &str) -> bool {
+    matches!(ext.to_ascii_lowercase().trim_start_matches('.'), "flac" | "wav" | "aiff" | "aif" | "alac" | "ape" | "wv")
+}
+
+/// songs saved more than once, found by their audio (not their names), from the analysed songs:
+/// groups of copies, the best copy first. Reports only: nothing is changed.
+pub fn duplicates(lib: &crate::library::Library) -> Value {
+    struct Song {
+        path: String,
+        rel: String,
+        ext: String,
+        artist: String,
+        title: String,
+        size: u64,
+        secs: f32,
+        fp: Vec<u32>,
+        lufs: Option<f32>,
+        /// the version its title names ("instrumental", "extended mix"; "" for none)
+        version: String,
+        /// words in it that always mean another recording ("acoustic", "instrumental", …)
+        marks: Vec<String>,
+        /// in the main music folder (not one of the "also look in" folders)
+        main: bool,
+    }
+    let mut songs: Vec<Song> = Vec::new();
+    let mut total = 0;
+    let main_folder = paths::normcase(&lib.root());
+    with_store(|st| {
+        lib.each(|t| {
+            total += 1;
+            let Some(e) = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime && !e.fp.is_empty()) else { return };
+            let Some(f) = &e.facts else { return };
+            songs.push(Song {
+                path: t.path.clone(),
+                rel: t.rel.clone(),
+                ext: t.ext.clone(),
+                artist: t.artist.clone(),
+                title: t.title.clone(),
+                size: t.size,
+                secs: f.secs,
+                fp: unb64(&e.fp),
+                lufs: f.lufs,
+                version: crate::text::split_version(&t.title).1,
+                marks: recording_marks(&t.title),
+                main: paths::normcase(&t.path).starts_with(&main_folder),
+            });
+        });
+    });
+    songs.sort_by(|a, b| a.secs.total_cmp(&b.secs));
+    // join copies: songs within 2 s of each other in length whose audio matches
+    let mut parent: Vec<usize> = (0..songs.len()).collect();
+    fn root(p: &mut [usize], mut i: usize) -> usize {
+        while p[i] != i {
+            p[i] = p[p[i]];
+            i = p[i];
+        }
+        i
+    }
+    for i in 0..songs.len() {
+        for j in i + 1..songs.len() {
+            if songs[j].secs - songs[i].secs > 2.0 {
+                break;
+            }
+            // copies of the same audio are as loud as each other; another mix (drumless,
+            // instrumental) of the same music usually isn't
+            let loud_apart = matches!((songs[i].lufs, songs[j].lufs), (Some(x), Some(y)) if (x - y).abs() > 2.0);
+            // and titles that name different versions (an instrumental, an acoustic version, a
+            // remix) are different recordings, however alike their music is
+            let other_version = !crate::text::same_version(&songs[i].version, &songs[j].version) || songs[i].marks != songs[j].marks;
+            if !loud_apart && !other_version && same_audio(&songs[i].fp, &songs[j].fp) {
+                let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                if a != b {
+                    parent[b] = a;
+                }
+            }
+        }
+    }
+    let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
+    for i in 0..songs.len() {
+        let r = root(&mut parent, i);
+        groups.entry(r).or_default().push(i);
+    }
+    let kbps = |s: &Song| if s.secs > 0.0 { (s.size as f32 * 8.0 / s.secs / 1000.0).round() as u32 } else { 0 };
+    // lossless first, then the higher bitrate, then the main music folder over the others
+    let quality = |s: &Song| (u8::from(lossless(&s.ext)), kbps(s), u8::from(s.main));
+    let mut out: Vec<(u64, Value)> = Vec::new();
+    let (mut extra, mut extra_bytes, mut lower) = (0usize, 0u64, 0usize);
+    for (_, mut g) in groups.into_iter().filter(|(_, g)| g.len() > 1) {
+        g.sort_by(|a, b| quality(&songs[*b]).cmp(&quality(&songs[*a])).then(songs[*a].rel.cmp(&songs[*b].rel)));
+        let best = &songs[g[0]];
+        let rows: Vec<Value> = g
+            .iter()
+            .enumerate()
+            .map(|(k, &i)| {
+                let s = &songs[i];
+                let label = if k == 0 {
+                    "best"
+                } else if lossless(&s.ext) == lossless(&best.ext) && (kbps(s) as f32 >= kbps(best) as f32 * 0.9 || lossless(&s.ext)) {
+                    "same"
+                } else {
+                    "lower"
+                };
+                json!({"path": s.path, "rel": s.rel, "ext": s.ext, "size": s.size, "secs": s.secs, "kbps": kbps(s), "artist": s.artist, "title": s.title, "label": label})
+            })
+            .collect();
+        extra += g.len() - 1;
+        extra_bytes += g[1..].iter().map(|&i| songs[i].size).sum::<u64>();
+        lower += usize::from(rows.iter().any(|r| r["label"] == "lower"));
+        out.push((g[1..].iter().map(|&i| songs[i].size).sum(), json!({"rows": rows})));
+    }
+    // the ones taking the most room first
+    out.sort_by_key(|g| std::cmp::Reverse(g.0));
+    json!({
+        "total": total, "fingerprinted": songs.len(), "groups": out.len(), "extra": extra, "extra_bytes": extra_bytes,
+        "extra_size": paths::human(extra_bytes), "lower": lower,
+        "list": out.into_iter().map(|(_, v)| v).collect::<Vec<_>>(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fingerprints_keep_and_compare() {
+        let fp: Vec<u32> = (0..160u32).map(|i| i.wrapping_mul(2_654_435_761)).collect(); // 4 blocks
+        assert_eq!(unb64(&b64(&fp)), fp);
+        assert_eq!(unb64(&b64(&fp[..1])), fp[..1]);
+        assert_eq!(distance(&fp, &fp), Some((0.0, 0.0)));
+        // a few bits off, and one block shifted a little (an encoder's delay)
+        let mut near: Vec<u32> = fp.iter().map(|v| v ^ 1).collect();
+        near[..FP_BLOCK].rotate_right(1);
+        assert!(same_audio(&fp, &near));
+        // the same start, then something else: not the same song
+        let mut mix = fp.clone();
+        for v in &mut mix[FP_BLOCK..] {
+            *v = v.rotate_left(13) ^ 0xA5A5_A5A5;
+        }
+        assert!(!same_audio(&fp, &mix));
+        // something else entirely
+        let other: Vec<u32> = (0..160u32).map(|i| i.wrapping_mul(97_531).rotate_left(7) ^ 0x5555_5555).collect();
+        assert!(!same_audio(&fp, &other));
+        assert_eq!(distance(&fp[..20], &fp[..20]), None, "too short to tell");
+        assert_eq!(distance(&fp[..FP_BLOCK], &fp), Some((0.0, 0.0)), "a short song: the blocks both have");
+    }
+
+    #[test]
+    fn other_recordings_by_name() {
+        assert_eq!(recording_marks("I Choose (from the film + acoustic)"), ["acoustic"]);
+        assert!(recording_marks("I Choose (from the film)").is_empty());
+        assert_eq!(recording_marks("TOY (Instrumental)"), ["instrumental"]);
+        assert!(recording_marks("Song (Remastered 2011)").is_empty());
+    }
+
+    #[test]
+    fn the_same_song_heard_twice() {
+        // a real song and a lower-quality copy of it give nearly the same fingerprint
+        let dir = tempfile::tempdir().unwrap();
+        let wav = |name: &str, seed: u32| {
+            let p = dir.path().join(name);
+            let rate = 22050u32;
+            let mut data: Vec<u8> = Vec::new();
+            let mut x = seed;
+            for i in 0..rate * 50 {
+                // a few changing tones and a little noise
+                let t = i as f32 / rate as f32;
+                x = x.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                let noise = ((x >> 16) as f32 / 65536.0 - 0.5) * 0.02;
+                let f = 220.0 * (1.0 + (t / 3.0).floor() % 4.0);
+                let v = ((t * f * std::f32::consts::TAU).sin() * 0.5 + (t * f * 1.5 * std::f32::consts::TAU).sin() * 0.2 + noise) * 30000.0;
+                data.extend((v as i16).to_le_bytes());
+            }
+            let mut h = Vec::new();
+            h.extend(b"RIFF");
+            h.extend((36 + data.len() as u32).to_le_bytes());
+            h.extend(b"WAVEfmt ");
+            h.extend(16u32.to_le_bytes());
+            h.extend(1u16.to_le_bytes());
+            h.extend(1u16.to_le_bytes());
+            h.extend(rate.to_le_bytes());
+            h.extend((rate * 2).to_le_bytes());
+            h.extend(2u16.to_le_bytes());
+            h.extend(16u16.to_le_bytes());
+            h.extend(b"data");
+            h.extend((data.len() as u32).to_le_bytes());
+            h.extend(data);
+            std::fs::write(&p, h).unwrap();
+            p.to_string_lossy().into_owned()
+        };
+        let a = analyse(&wav("a.wav", 1)).unwrap();
+        let b = analyse(&wav("b.wav", 99)).unwrap(); // the same music, other noise
+        assert_eq!(a.fp.len(), 2 * FP_BLOCK, "blocks at 8 s and 40 s of a 50 s song");
+        assert!(same_audio(&a.fp, &b.fp), "{:?}", distance(&a.fp, &b.fp));
+        assert!((a.facts.secs - 50.0).abs() < 0.1);
+    }
 
     #[test]
     fn camelot_names() {

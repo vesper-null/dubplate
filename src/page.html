@@ -196,6 +196,7 @@ table.plain{table-layout:auto}
     <a href="#library" data-view="library">Library <small id="navlib"></small></a>
     <a href="#sticks" data-view="sticks">Sticks</a>
     <a href="#soulseek" data-view="soulseek">Soulseek <small id="navsoul"></small></a>
+    <a href="#duplicates" data-view="duplicates">Duplicates</a>
     <a href="#settings" data-view="settings">Settings</a>
   </nav>
   <span class="chips" id="chips"></span>
@@ -384,6 +385,18 @@ table.plain{table-layout:auto}
     <p class="small" id="soulempty" style="margin:8px 0 0"></p></section>
 </div>
 
+<!-- ============================================================ Duplicates -->
+<div class="view" id="v_duplicates">
+  <div class="vhead">
+    <div class="vtitle"><h1>Duplicates</h1><span class="small">Songs saved more than once, found by their audio (not their names): the same song as FLAC and MP3, from two releases, or downloaded twice. dubplate only reports them: nothing is moved or deleted.</span></div>
+    <span class="sp"></span><button id="dupgo">Check again</button><button id="dupcsv" class="hidden">Save as CSV</button>
+  </div>
+  <div class="tiles" id="duptiles"></div>
+  <p class="small" id="dupnote"></p>
+  <div id="duplist"></div>
+  <div class="row"><button id="dupmore" class="hidden">Show more</button></div>
+</div>
+
 <!-- ============================================================ Settings -->
 <div class="view" id="v_settings">
   <div class="vhead"><div class="vtitle"><h1>Settings</h1><span class="small">Settings can only be changed on the computer dubplate runs on.</span></div></div>
@@ -491,13 +504,13 @@ const TIP_DEST={files:'The folder the songs are copied into, e.g. the music fold
 const STICKEG=()=>window.INFO&&INFO.windows?'E:\\':window.INFO&&INFO.mac?'/Volumes/USB':'/media/you/USB';
 
 // ---- views: a bar across the top, one view at a time; each keeps its state while away
-const VIEWS=['set','library','sticks','soulseek','settings'];
+const VIEWS=['set','library','sticks','soulseek','duplicates','settings'];
 let VIEW=null;
 function show(v){if(!VIEWS.includes(v))v='set';if(VIEW===v)return;VIEW=v;
  $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v_'+v));$$('#nav a').forEach(a=>{a.classList.toggle('on',a.dataset.view===v);a.toggleAttribute('aria-current',a.dataset.view===v)});
  hideTip();window.scrollTo(0,0);
  if(v==='settings')openSettings(SETMSG);SETMSG='';
- if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek')renderSoul()}
+ if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek')renderSoul();if(v==='duplicates'&&!DUPS)loadDups()}
 addEventListener('hashchange',()=>show(location.hash.slice(1)));
 let SETMSG='';
 // open Settings at one section, with a message
@@ -1011,6 +1024,29 @@ async function afterDownloads(fresh){$('#soulmsg').textContent='Downloads finish
  $('#soulmsg').innerHTML=(found?`✓ ${found} downloaded song${found>1?'s are':' is'} now in your library and ready to copy.`:'')+
   (still?` <span style="color:var(--warn)">${still} downloaded but not found in your library folders. Is slskd's download folder one of them? <a href="#settings" data-goto="music">Settings → Music folders</a></span>`:'');
  render()}
+
+// ---- Duplicates: from the analysis's fingerprints
+let DUPS=null,DUPSHOWN=30;
+async function loadDups(){$('#duplist').innerHTML='<p class="small">Comparing…</p>';$('#dupgo').disabled=true;
+ let d;try{d=await api('/api/duplicates',{})}catch(e){d=null}$('#dupgo').disabled=false;if(!d){$('#duplist').innerHTML='<p class="err">dubplate didn\'t answer.</p>';return}
+ DUPS=d;DUPSHOWN=30;drawDups()}
+function drawDups(){const d=DUPS;
+ $('#duptiles').innerHTML=`<div class="tile warn ${d.groups?'':'zero'}"><b>${d.groups.toLocaleString()}</b><span>songs saved more than once</span></div>`+
+  `<div class="tile ${d.extra?'':'zero'}"><b>${esc(d.extra_size)}</b><span>in ${plural(d.extra,'extra copy','extra copies')}</span></div>`+
+  `<div class="tile bad ${d.lower?'':'zero'}"><b>${d.lower.toLocaleString()}</b><span>with a lower-quality copy</span></div>`+
+  `<div class="tile acc"><b>${d.fingerprinted.toLocaleString()}</b><span>of ${d.total.toLocaleString()} songs checked</span></div>`;
+ $('#dupnote').innerHTML=d.fingerprinted<d.total?`Songs are compared by the fingerprint the analysis takes. ${plural(d.total-d.fingerprinted,'song')} ${d.total-d.fingerprinted===1?"isn't":"aren't"} analysed yet: <a href="#library">analyse your library</a> to check them all.`:'';
+ const tag={best:'<span class="tag found">BEST</span>',same:'<span class="tag there">SAME</span>',lower:'<span class="tag guess">LOWER</span>'};
+ $('#duplist').innerHTML=d.list.length?d.list.slice(0,DUPSHOWN).map(g=>{const r0=g.rows[0];
+  return `<section class="card"><h2 class="panelh">${esc(r0.artist)} – ${esc(r0.title)} <span class="small">· ${plural(g.rows.length,'copy','copies')}</span></h2><div class="tablewrap"><table class="plain"><tbody>`+
+   g.rows.map(r=>`<tr><td style="width:64px">${tag[r.label]||''}</td><td style="width:28px"><button class="play" data-play="${esc(r.path)}" title="Listen">▶</button></td><td class="path" style="font-size:13px">${esc(r.rel)}</td><td class="small" style="white-space:nowrap"><span class="fmt" style="margin:0">${esc(r.ext.replace('.','').toUpperCase())}</span> ${r.kbps} kbps · ${kb(r.size)}</td></tr>`).join('')+'</tbody></table></div></section>'}).join('')
+  :(d.fingerprinted?'<p class="small">No duplicates among the songs checked. 🎉</p>':'');
+ $('#dupmore').classList.toggle('hidden',d.list.length<=DUPSHOWN);$('#dupcsv').classList.toggle('hidden',!d.list.length)}
+$('#dupgo').onclick=loadDups;$('#dupmore').onclick=()=>{DUPSHOWN+=30;drawDups()};
+$('#duplist').onclick=e=>{const t=e.target;if(t.dataset.play)playToggle(t)};
+$('#dupcsv').onclick=()=>{const rows=[['Group','Copy','File','Format','kbps','Size (MB)']];DUPS.list.forEach((g,k)=>g.rows.forEach(r=>rows.push([k+1,r.label,r.path,r.ext.replace('.',''),r.kbps,(r.size/1048576).toFixed(1)])));
+ const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='dubplate duplicates.csv';a.click()};
 
 // ---- folder pickers
 async function pick(box,start,useText,onUse){const r=await api('/api/ls?path='+encodeURIComponent(start));box.style.display='block';

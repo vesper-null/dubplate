@@ -30,6 +30,11 @@ no longer trip over each other.
   and cue points (hot cues as A–H, with their names) for songs Mixxx knows, as they do
   Traktor's. **Settings → DJ apps** finds it by itself, and says which app wins when both
   know a song. Terminal: `--skip-mixxx`.
+- **Duplicates.** A new view lists songs saved more than once, found by their audio (an audio
+  fingerprint the analysis takes), not their names: the same song as FLAC and MP3, from two
+  releases, or downloaded twice, with the best copy marked and how much room the others take.
+  Instrumental, acoustic, live and remix versions aren't counted as copies. It only reports:
+  nothing is moved or deleted. **Save as CSV** keeps the list.
 - **Songs that fit.** Next to your set: songs from your library at a close BPM, in keys next to
   the set's on the Camelot wheel and about as loud, with **+ Add**. In the Library, "Songs that
   fit after this one" does the same for one song. Found songs in Set show their BPM and key.

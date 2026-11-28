@@ -896,6 +896,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         "/api/copy" => start_copy(ctx, b),
         // BPM, key and loudness (the Library view)
         "/api/analysis/library" => crate::analysis::library(lib, b),
+        "/api/duplicates" => crate::analysis::duplicates(lib),
         "/api/analysis/start" => {
             let folder = s(b, "folder").trim();
             let (all, scope) = if folder.is_empty() {
