@@ -17,7 +17,7 @@ on a [rekordbox stick](#rekordbox-usb-sticks), as rekordbox does; it's backed up
 It can also make **rekordbox USB sticks** for Pioneer decks, with playlists, BPM, key, beat
 grids and waveforms, without rekordbox.
 
-A single small program for Windows and Linux, written in Rust. Nothing else to install,
+A single small program for Windows, macOS and Linux, written in Rust. Nothing else to install,
 and it updates itself.
 
 **New to dubplate?** The [guides](docs/index.html) walk you through everything step by
@@ -49,6 +49,19 @@ at the top):
   ```
   install -m 755 dubplate-linux-x86_64 ~/.local/bin/dubplate
   ```
+- **macOS:** `dubplate-macos`, one program for Intel and Apple-silicon Macs (macOS 11 or
+  newer). In Terminal:
+
+  ```
+  mkdir -p ~/.local/bin
+  install -m 755 ~/Downloads/dubplate-macos ~/.local/bin/dubplate
+  xattr -c ~/.local/bin/dubplate
+  ~/.local/bin/dubplate
+  ```
+
+  `xattr -c` tells macOS you trust it: it isn't signed by a paid Apple developer ID, so
+  macOS would otherwise refuse to open it. Converting for decks needs ffmpeg:
+  `brew install ffmpeg`.
 
 ### Updates
 
@@ -124,7 +137,15 @@ Three choices, each with its own destination, remembered separately:
   folder. Files are copied exactly as they are. Options:
   - **Keep Artist / Album folders**: recreate your library's folders. Off: one flat folder.
   - **Number files in list order**: `007 - …`, so the folder sorts in your list's order.
-  - **Also make a playlist file**: `playlist.m3u8`, for importing into DJ or music apps.
+  - **Also make a playlist file**, in list order: `playlist.m3u8` for any app, a Traktor
+    `.nml` (in Traktor: right-click **Playlists → Import Playlist**; artist, title and album
+    come along) or a rekordbox `.xml` (in rekordbox: **Preferences → Advanced → rekordbox
+    xml**, choose the file; the playlist shows under **rekordbox xml**). Files are listed
+    where they were copied to: open the playlist on the computer that sees them there, or let
+    Traktor / rekordbox relocate them.
+  - **Leave out songs Traktor already has** (shown when your Traktor collection has some of
+    the list): songs whose file, or artist and title, are in your collection are unticked and
+    hidden; **♪ already in Traktor** shows them.
 - **💾 Make a USB for the decks.** A plain-folder stick. See [USB sticks](#usb-sticks-for-cdjs--xdjs).
 - **🎛 Rekordbox USB.** A stick the decks read like one made in rekordbox. See
   [Rekordbox USB sticks](#rekordbox-usb-sticks).
@@ -144,7 +165,8 @@ dubplate copy  mylist.xlsx /media/usb --number --playlist --prefer mp3
 | `--prefer flac\|mp3\|any` | which format when a song exists in several (default `flac`) |
 | `--folders` | keep Artist/Album folders instead of one flat folder |
 | `--number` | put the list order in front of file names: `001 - …` |
-| `--playlist` | also write `playlist.m3u8` |
+| `--playlist` | also write `playlist.m3u8`; `--playlist=traktor` writes `NAME.nml`, `--playlist=rekordbox` `NAME.xml` |
+| `--skip-traktor` | leave out songs your Traktor collection already has |
 | `--strict` | don't copy best guesses |
 | `--any-version` | copy the version you have when the exact one (e.g. Extended Mix) isn't there |
 | `--usb` | USB for CDJs/XDJs: numbered playlist folder, converts what decks can't play |
@@ -358,7 +380,9 @@ folder on a stick.
 - Nothing extra is written into your destinations (apart from a rekordbox stick's own
   library and dubplate's `.dubplate` folder on it). The memory, settings, saved song analysis and a saved copy of
   your library's song list live in `~/.cache/dubplate/` (Windows:
-  `%LOCALAPPDATA%\dubplate\`). Deleting that folder resets dubplate.
+  `%LOCALAPPDATA%\dubplate\`). Deleting that folder resets dubplate. Songs converted for a
+  rekordbox stick are kept there too (`converted`, the newest 2 GB), so a second stick with
+  the same set is copied, not converted again.
 - Rekordbox stick backups are kept in `~/.local/share/dubplate/stick-backups/`, not in the
   cache folder, so cleaners leave them be. On Windows they're in
   `%LOCALAPPDATA%\dubplate\stick-backups\`, inside the folder above, so resetting dubplate
@@ -484,7 +508,7 @@ cargo build --release  # target/release/dubplate
   - `discover.rs`: settings and the Windows server finder.
   - `slskd.rs`: Soulseek through slskd (search, ranking, downloads), with a fake slskd for tests.
   - `update.rs`: the updater.
-- **Builds.** Every push builds and tests the Windows and Linux programs on GitHub's machines
+- **Builds.** Every push builds and tests the Windows, Linux and macOS programs on GitHub's machines
   (`.github/workflows/build.yml`), including a smoke test of each built program
   (`tests/smoke_exe.py`, with a path over Windows' 260-character limit).
 - **Releases.** Bump the version in `Cargo.toml`, add its notes to `CHANGELOG.md` (the

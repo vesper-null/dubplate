@@ -4,7 +4,7 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-alpha.3
 
-**Test build.** Traktor comes to dubplate.
+**Test build.** Traktor comes to dubplate, and dubplate comes to the Mac.
 
 - **Traktor playlists as song lists.** Drop a playlist exported from Traktor (.nml), or your
   whole `collection.nml` and pick a playlist. Terminal: `--from-playlist NAME`.
@@ -12,6 +12,15 @@ Each version's notes are shown in dubplate's update card before you install it.
   Traktor collection: hot cues 1–8 become A–H, other cues and loops memory cues, names kept.
   The collection is found in Traktor's usual folder, or chosen in **⚙ Settings → Traktor**.
   Check the cues on your decks before a gig.
+- **Playlist files for Traktor and rekordbox.** *Copy to a folder → Also make a playlist
+  file* can now write a Traktor `.nml` (Import Playlist) or a rekordbox `.xml`, as well as
+  `.m3u8`. Terminal: `--playlist=traktor`, `--playlist=rekordbox`.
+- **Leave out songs Traktor already has.** Songs in your Traktor collection (the same file, or
+  the same artist and title) can be left out of a copy. Terminal: `--skip-traktor`.
+- **A Mac version** (`dubplate-macos`, Intel and Apple silicon), with updates like the others.
+- **Faster rekordbox sticks.** More songs are analysed at once on computers with many cores,
+  and converted songs are kept (the newest 2 GB), so a backup stick with the same set takes
+  seconds.
 - **Folders added under Settings → Also look in are really saved** (before, Save said
   "Nothing changed." and kept only the slskd key).
 - **A yellow best guess that's wrong** has its own **🔎 Find on Soulseek** link.

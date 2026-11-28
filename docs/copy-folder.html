@@ -21,7 +21,7 @@
 <nav aria-label="Guides">
 <h4>Get started</h4><ul class="toc">
 <li><details><summary><a href="index.html">Start here</a></summary><ul class="secs"><li><a href="index.html#what-dubplate-does">What dubplate does</a></li><li><a href="index.html#where-do-you-want-to-start">Where do you want to start?</a></li><li><a href="index.html#which-kind-of-copy-do-you-need">Which kind of copy do you need?</a></li><li><a href="index.html#what-you-need">What you need</a></li></ul></details></li>
-<li><details><summary><a href="install.html">Install</a></summary><ul class="secs"><li><a href="install.html#windows">Windows</a></li><li><a href="install.html#linux">Linux</a></li><li><a href="install.html#where-it-looks-for-your-music">Where it looks for your music</a></li><li><a href="install.html#updates">Updates</a></li></ul></details></li>
+<li><details><summary><a href="install.html">Install</a></summary><ul class="secs"><li><a href="install.html#windows">Windows</a></li><li><a href="install.html#linux">Linux</a></li><li><a href="install.html#mac">Mac</a></li><li><a href="install.html#where-it-looks-for-your-music">Where it looks for your music</a></li><li><a href="install.html#updates">Updates</a></li></ul></details></li>
 <li><details><summary><a href="first-set.html">Your first set</a></summary><ul class="secs"><li><a href="first-set.html#1-give-it-your-list">1. Give it your list</a></li><li><a href="first-set.html#2-check-what-it-found">2. Check what it found</a></li><li><a href="first-set.html#3-choose-where-they-go">3. Choose where they go</a></li><li><a href="first-set.html#4-copy">4. Copy</a></li><li><a href="first-set.html#every-option-explains-itself">Every option explains itself</a></li></ul></details></li>
 </ul>
 <h4>Guides</h4><ul class="toc">
@@ -57,7 +57,8 @@
 <dl class="terms">
 <dt>Keep Artist / Album folders</dt><dd>Recreates your library's folders inside the destination (<code>Artist/Album/song</code>). Off: every song goes into the one folder.</dd>
 <dt>Number files in list order</dt><dd>Puts each song's position in front of its name (<code>007 - Artist - Title.mp3</code>), so the folder sorts in your set's order. The number is the song's place on your list, so songs added later slot into their own place.</dd>
-<dt>Also make a playlist file</dt><dd>Writes <code>playlist.m3u8</code> into the folder, in your list's order. Most DJ and music software can import it as a ready-made playlist.</dd>
+<dt>Also make a playlist file</dt><dd>Writes a playlist of the copied songs into the folder, in your list's order. Pick the kind next to it: <code>.m3u8</code> works in most DJ and music software; <strong>for Traktor</strong> writes an <code>.nml</code> (artist, title and album come along); <strong>for rekordbox</strong> writes an <code>.xml</code>. The playlist lists the files where they were copied to, so open it on the computer that sees them there; if they've moved, Traktor and rekordbox can relocate them.</dd>
+<dt>Leave out songs Traktor already has</dt><dd>Shown when your Traktor collection (<a href="settings.html">⚙ Settings → Traktor</a>) has some of the songs on your list: the same file, or the same artist and title. Ticked, those songs are left out, so only songs new to Traktor are copied. <strong>♪ already in Traktor</strong> above the list shows them; tick one to copy it anyway.</dd>
 </dl>
 
 <h2 id="then-in-your-dj-software">Then, in your DJ software</h2>
@@ -65,7 +66,7 @@
 <ul>
 <li><strong>Software that watches a music folder</strong> (Traktor's Music Folders, for example) finds new songs when it next checks that folder. Point it at the folder you copied into if it isn't already.</li>
 <li><strong>Software where you import files</strong>: drag the new folder, or the copied songs, into its library.</li>
-<li><strong>Import the playlist file</strong> if you ticked <em>Also make a playlist file</em>: most software can open or import <code>playlist.m3u8</code>, which gives you the set as a playlist in the right order.</li>
+<li><strong>Import the playlist file</strong> if you ticked <em>Also make a playlist file</em>: most software can open or import <code>playlist.m3u8</code>, which gives you the set as a playlist in the right order. <strong>Traktor:</strong> right-click <em>Playlists</em> → <em>Import Playlist</em> and choose the <code>.nml</code>. <strong>rekordbox:</strong> in <em>Preferences → Advanced → rekordbox xml</em>, choose the <code>.xml</code>; the playlist appears under <em>rekordbox xml</em> in the tree, and you can drag it into your playlists.</li>
 </ul>
 <p>Let your software analyse the new songs (BPM, key, beat grid) before you play them, as usual.</p>
 

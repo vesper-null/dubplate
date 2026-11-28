@@ -21,7 +21,7 @@
 <nav aria-label="Guides">
 <h4>Get started</h4><ul class="toc">
 <li><details><summary><a href="index.html">Start here</a></summary><ul class="secs"><li><a href="index.html#what-dubplate-does">What dubplate does</a></li><li><a href="index.html#where-do-you-want-to-start">Where do you want to start?</a></li><li><a href="index.html#which-kind-of-copy-do-you-need">Which kind of copy do you need?</a></li><li><a href="index.html#what-you-need">What you need</a></li></ul></details></li>
-<li><details><summary><a href="install.html">Install</a></summary><ul class="secs"><li><a href="install.html#windows">Windows</a></li><li><a href="install.html#linux">Linux</a></li><li><a href="install.html#where-it-looks-for-your-music">Where it looks for your music</a></li><li><a href="install.html#updates">Updates</a></li></ul></details></li>
+<li><details><summary><a href="install.html">Install</a></summary><ul class="secs"><li><a href="install.html#windows">Windows</a></li><li><a href="install.html#linux">Linux</a></li><li><a href="install.html#mac">Mac</a></li><li><a href="install.html#where-it-looks-for-your-music">Where it looks for your music</a></li><li><a href="install.html#updates">Updates</a></li></ul></details></li>
 <li><details><summary><a href="first-set.html">Your first set</a></summary><ul class="secs"><li><a href="first-set.html#1-give-it-your-list">1. Give it your list</a></li><li><a href="first-set.html#2-check-what-it-found">2. Check what it found</a></li><li><a href="first-set.html#3-choose-where-they-go">3. Choose where they go</a></li><li><a href="first-set.html#4-copy">4. Copy</a></li><li><a href="first-set.html#every-option-explains-itself">Every option explains itself</a></li></ul></details></li>
 </ul>
 <h4>Guides</h4><ul class="toc">
@@ -62,7 +62,8 @@ dubplate update                             # install the newest version</code><
 <tr><td><code>--prefer flac|mp3|any</code></td><td>Which format when you own a song in several (default <code>flac</code>).</td></tr>
 <tr><td><code>--folders</code></td><td>Keep Artist/Album folders instead of one flat folder.</td></tr>
 <tr><td><code>--number</code></td><td>Put the list order in front of file names: <code>001 - …</code></td></tr>
-<tr><td><code>--playlist</code></td><td>Also write <code>playlist.m3u8</code>.</td></tr>
+<tr><td><code>--playlist</code></td><td>Also write <code>playlist.m3u8</code>. <code>--playlist=traktor</code> writes a Traktor <code>NAME.nml</code>, <code>--playlist=rekordbox</code> a rekordbox <code>NAME.xml</code>.</td></tr>
+<tr><td><code>--skip-traktor</code></td><td>Leave out songs your Traktor collection already has.</td></tr>
 <tr><td><code>--strict</code></td><td>Don't copy best guesses.</td></tr>
 <tr><td><code>--any-version</code></td><td>Copy the version you have when the exact one isn't there.</td></tr>
 <tr><td><code>--usb</code></td><td>A plain USB for the decks: a numbered folder, converting what decks can't play.</td></tr>

@@ -361,6 +361,16 @@ fn with_traktor(mut t: SourceTrack, tk: Option<&crate::traktor::Entry>) -> Sourc
     t
 }
 
+/// how much converted audio is kept for the next stick (the newest songs stay)
+const CONVERTED_KEEP: u64 = 2 << 30;
+
+/// how many songs are analysed at once: 4 (each takes about 100 MB while it's analysed), up to
+/// half the processor's threads on a big machine, never more than 8
+fn analysis_workers() -> usize {
+    let n = std::thread::available_parallelism().map_or(2, |n| n.get());
+    n.min((n / 2).clamp(4, 8))
+}
+
 pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>) -> Result<SourceTrack, String> {
     // Traktor's beat grid, when the collection has one for this song
     let grid = tk.and_then(|e| Some((e.bpm?, e.grid_ms?)));
@@ -611,7 +621,7 @@ pub fn export_set(
     // the results, and how many are in (counted under the same lock so progress never steps back)
     type Results = (Vec<Option<Result<SourceTrack, String>>>, usize);
     let results: std::sync::Mutex<Results> = std::sync::Mutex::new((vec![None; total], 0));
-    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 4);
+    let workers = analysis_workers();
     progress(Progress { stage: "analysing".into(), done: 0, total, current: String::new() });
     std::thread::scope(|s| {
         for _ in 0..workers {
@@ -678,7 +688,10 @@ pub fn export_set(
     let n = tracks.len();
     let playlist = SourcePlaylist { id: playlist_id(name), name: name.to_string(), track_indices: (0..n).collect(), ..Default::default() };
     // add to what the stick holds (other playlists stay), as rekordbox's "Export Playlist" does
-    let options = ExportOptions { compatibility: convert, keep_unlisted: true, ..Default::default() };
+    // converted songs are kept (up to CONVERTED_KEEP) for the next stick: a backup stick with the
+    // same set is copied, not converted again. A full disk here only means converting on the stick.
+    let conversions = rbl_export::cache::PreparationCache::new(std::path::PathBuf::from(join(&paths::app_dir(), "converted")));
+    let options = ExportOptions { compatibility: convert, keep_unlisted: true, cache: Some(&conversions), ..Default::default() };
 
     let _lock = lock_stick(stick)?;
     settle(stick)?;
@@ -696,6 +709,7 @@ pub fn export_set(
         let (done, total) = if p.total > 0 { (p.done, p.total) } else { (p.tracks_done, p.tracks_total) };
         progress(Progress { stage: p.stage.to_string(), done, total, current: p.title.clone() })
     });
+    let _ = conversions.prune(CONVERTED_KEEP);
     let report = match result {
         Ok(r) => r,
         Err(e) => {

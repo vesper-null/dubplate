@@ -743,10 +743,9 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
             Ok(Some(col)) => {
                 let before = items.len();
                 let size = |p: &str| std::fs::metadata(paths::longp(p)).map_or(0, |m| m.len());
-                let has = |it: &Item| {
-                    let f = to_copy.iter().filter_map(|r| r.file.as_ref()).find(|f| f.path == it.src);
-                    f.is_some_and(|f| col.has(&f.path, size(&f.path), &f.artist, &f.title))
-                };
+                let files: HashMap<&str, &library::PubFile> =
+                    to_copy.iter().filter_map(|r| r.file.as_ref()).map(|f| (f.path.as_str(), f)).collect();
+                let has = |it: &Item| files.get(it.src.as_str()).is_some_and(|f| col.has(&f.path, size(&f.path), &f.artist, &f.title));
                 items.retain(|it| !has(it));
                 if items.len() < before {
                     println!("{}{} already in Traktor - left out{}", c.g, before - items.len(), c.x);

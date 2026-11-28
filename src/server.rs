@@ -1312,6 +1312,15 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             )
         }
     };
+    let playlist = if usb_format.is_none() && b.get("playlist").and_then(Value::as_bool).unwrap_or(false) {
+        match crate::playlists::Format::parse(s(b, "playlist_format")) {
+            Some(f) => Some(f),
+            None => return json!({"error": "Unknown playlist type."}),
+        }
+    } else {
+        None
+    };
+    let list_name = s(b, "list_name").to_string();
     let total = copy::estimate_size(&plan, usb_format.as_deref());
     let free = free_space(&nearest_existing(&dest));
     if total > free {
@@ -1333,15 +1342,6 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             ..Default::default()
         },
     );
-    let playlist = if usb_format.is_none() && b.get("playlist").and_then(Value::as_bool).unwrap_or(false) {
-        match crate::playlists::Format::parse(s(b, "playlist_format")) {
-            Some(f) => Some(f),
-            None => return json!({"error": "Unknown playlist type."}),
-        }
-    } else {
-        None
-    };
-    let list_name = s(b, "list_name").to_string();
     let jid = id.clone();
     let count = plan.len();
     std::thread::spawn(move || {

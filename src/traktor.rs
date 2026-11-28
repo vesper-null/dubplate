@@ -297,7 +297,7 @@ pub fn find_collections() -> Vec<String> {
         .map(|d| d.path().join("collection.nml"))
         .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p.to_string_lossy().into_owned())))
         .collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.sort_by_key(|f| std::cmp::Reverse(f.0));
     found.into_iter().map(|(_, p)| p).collect()
 }
 
@@ -420,9 +420,9 @@ pub fn playlist_nml(name: &str, songs: &[Song], mac_disk: Option<&str>) -> Strin
         if !seen.insert(key) {
             continue;
         }
-        let _ = write!(
+        let _ = writeln!(
             entries,
-            "<ENTRY TITLE=\"{}\" ARTIST=\"{}\"><LOCATION DIR=\"{}\" FILE=\"{}\" VOLUME=\"{}\" VOLUMEID=\"\"></LOCATION><ALBUM TITLE=\"{}\"></ALBUM><INFO FILESIZE=\"{}\"></INFO></ENTRY>\n",
+            "<ENTRY TITLE=\"{}\" ARTIST=\"{}\"><LOCATION DIR=\"{}\" FILE=\"{}\" VOLUME=\"{}\" VOLUMEID=\"\"></LOCATION><ALBUM TITLE=\"{}\"></ALBUM><INFO FILESIZE=\"{}\"></INFO></ENTRY>",
             xml_attr(&s.title), xml_attr(&s.artist), xml_attr(&dir), xml_attr(&file), xml_attr(&vol), xml_attr(&s.album), s.size.div_ceil(1024)
         );
     }
