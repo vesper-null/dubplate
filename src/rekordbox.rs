@@ -13,7 +13,7 @@ use std::path::Path;
 const CACHE_VERSION: &str = "rbl-1.10.0-a1";
 /// analyse at most this much of a song (as rbxport does); longer files get the rest of their
 /// waveform drawn but the tempo/key from the first half hour
-const DECODE_CAP_SECS: f64 = 1800.0;
+pub(crate) const DECODE_CAP_SECS: f64 = 1800.0;
 
 /// a song to put on the stick: the file, plus what dubplate already knows (used when the
 /// file has no tags)
@@ -376,7 +376,7 @@ const CONVERTED_KEEP: u64 = 2 << 30;
 
 /// how many songs are analysed at once: 4 (each takes about 100 MB while it's analysed), up to
 /// half the processor's threads on a big machine, never more than 8
-fn analysis_workers() -> usize {
+pub(crate) fn analysis_workers() -> usize {
     let n = std::thread::available_parallelism().map_or(2, |n| n.get());
     n.min((n / 2).clamp(4, 8))
 }

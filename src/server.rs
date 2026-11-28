@@ -179,6 +179,7 @@ pub fn serve(o: Options) {
         println!("Reading your library {} for the first time ...", lib.root());
     }
     lib.start_scan();
+    crate::analysis::auto_loop(lib.clone());
     println!("\n  Dubplate {} is running at  {url}", update::VERSION);
     if o.host == "0.0.0.0" {
         println!("  (also reachable from other devices on your network at this computer's IP)");
@@ -861,7 +862,13 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                             }
                         }
                     }
-                    json!({"results": results, "traktor": traktor.is_some()})
+                    // BPM, key and loudness of the songs found, where they're analysed
+                    let facts: serde_json::Map<String, Value> = results
+                        .iter()
+                        .filter_map(|r| r.file.as_ref())
+                        .filter_map(|f| Some((f.path.clone(), serde_json::to_value(crate::analysis::facts_of(&f.path)?).ok()?)))
+                        .collect();
+                    json!({"results": results, "traktor": traktor.is_some(), "facts": facts})
                 }
             }
         }
@@ -873,6 +880,49 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             json!({"files": lib.view().search(s(b, "q"), prefer)})
         }
         "/api/copy" => start_copy(ctx, b),
+        // BPM, key and loudness (the Library view)
+        "/api/analysis/library" => crate::analysis::library(lib, b),
+        "/api/analysis/start" => {
+            let folder = s(b, "folder").trim();
+            let (all, scope) = if folder.is_empty() {
+                (lib.file_stamps(), "the whole library".to_string())
+            } else {
+                let f = paths::abspath(&paths::expanduser(folder));
+                let songs = crate::sticks::folder_songs(&f, 100_000);
+                let stamps = songs
+                    .into_iter()
+                    .filter(|p| ctx.local_only || in_library(ctx, p))
+                    .filter_map(|p| {
+                        let m = std::fs::metadata(paths::longp(&p)).ok()?;
+                        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+                        Some((p, m.len(), t))
+                    })
+                    .collect();
+                (stamps, f)
+            };
+            let todo = crate::analysis::todo(&all);
+            if todo.is_empty() {
+                json!({"started": 0, "message": if all.is_empty() { "There are no songs there." } else { "Every song there is already analysed." }})
+            } else {
+                match crate::analysis::start(todo, &scope) {
+                    Ok(n) => json!({"started": n}),
+                    Err(e) => json!({"error": e}),
+                }
+            }
+        }
+        "/api/analysis/pause" => {
+            crate::analysis::pause(b.get("on").and_then(Value::as_bool).unwrap_or(true));
+            json!({"ok": true})
+        }
+        "/api/analysis/stop" => {
+            crate::analysis::stop();
+            json!({"ok": true})
+        }
+        "/api/analysis/fits" => {
+            let set: Vec<String> = b.get("paths").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
+            let limit = b.get("limit").and_then(Value::as_u64).unwrap_or(20).min(200) as usize;
+            crate::analysis::fits(lib, &set, limit)
+        }
         "/api/slskd/search/stop" => stop_searches(),
         "/api/rekordbox" => start_rekordbox(ctx, b),
         "/api/stick/restore" => {
@@ -992,6 +1042,7 @@ fn settings_view(ctx: &Ctx) -> Value {
         "extra_folders": discover::setting_list("extra_folders").iter()
             .map(|f| json!({"path": f, "exists": paths::isdir(f)})).collect::<Vec<_>>(),
         "traktor": traktor_view(),
+        "analysis_auto": crate::analysis::auto_on(),
         "slskd": {
             "url": discover::setting_str("slskd_url").unwrap_or_else(|| slskd::DEFAULT_URL.into()),
             "key_set": discover::setting_str("slskd_key").is_some(), // the key itself never leaves
@@ -1117,6 +1168,9 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
         Some(Some(k)) => discover::save_setting("slskd_key", Value::from(k)),
         Some(None) => discover::remove_setting("slskd_key"),
         None => {}
+    }
+    if let Some(on) = b.get("analysis_auto").and_then(Value::as_bool) {
+        discover::save_setting("analysis_auto", Value::from(on));
     }
     if rescan {
         lib.start_scan(); // also fine if a scan is running: it goes round once more

@@ -19,6 +19,15 @@ no longer trip over each other.
 - **From Traktor…** in Set loads a playlist straight from your Traktor collection.
 - **Soulseek view.** Every search and download for the set in one place, with a count in the
   top bar.
+- **BPM, key and loudness for your whole library.** The Library view analyses every song (or one
+  folder) with the same analysis rekordbox sticks get, plus a loudness meter (EBU R128): a
+  table you can search, sort and filter by BPM and Camelot key, a drawer for each song with
+  Traktor's values next to dubplate's, and charts of your library's BPMs and keys. Only the
+  results are kept (a few hundred bytes a song); it can be paused, and **Settings → Analysis**
+  can analyse new songs by themselves (off unless you turn it on).
+- **Songs that fit.** Next to your set: songs from your library at a close BPM, in keys next to
+  the set's on the Camelot wheel and about as loud, with **+ Add**. In the Library, "Songs that
+  fit after this one" does the same for one song. Found songs in Set show their BPM and key.
 
 - **Songs are searched on Soulseek one at a time, in list order.** slskd takes one search at
   a time and turned the rest down ("slskd answered 429: Only one concurrent operation is

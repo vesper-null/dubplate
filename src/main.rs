@@ -11,6 +11,7 @@
 //!
 //! It only ever COPIES: it never moves, deletes or overwrites a file.
 
+mod analysis;
 mod copy;
 mod discover;
 mod library;

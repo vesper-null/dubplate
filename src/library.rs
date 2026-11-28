@@ -275,6 +275,18 @@ impl Library {
         self.data.read().unwrap().files.len()
     }
 
+    /// look at every song (under the read lock: keep `f` quick)
+    pub fn each(&self, mut f: impl FnMut(&Track)) {
+        for t in &self.data.read().unwrap().files {
+            f(t);
+        }
+    }
+
+    /// every song's path, size and date
+    pub fn file_stamps(&self) -> Vec<(String, u64, u64)> {
+        self.data.read().unwrap().files.iter().map(|t| (t.path.clone(), t.size, t.mtime)).collect()
+    }
+
     pub fn scanned_at(&self) -> Option<chrono::NaiveDateTime> {
         self.data.read().unwrap().scanned_at
     }
