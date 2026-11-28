@@ -353,7 +353,17 @@ fn with_traktor(mut t: SourceTrack, tk: Option<&crate::traktor::Entry>) -> Sourc
         if let Some(k) = &e.key {
             t.key = k.clone();
         }
-        let cues = crate::traktor::cues(e);
+        // a cue past the end (a different edit of the song, a damaged collection) is left out,
+        // and a loop that runs past the end stops there
+        let end = (u32::from(t.duration_sec) + 1) * 1000;
+        let cues: Vec<_> = crate::traktor::cues(e)
+            .into_iter()
+            .filter(|c| c.time_ms < end)
+            .map(|mut c| {
+                c.loop_time_ms = c.loop_time_ms.map(|l| l.min(end)).filter(|l| *l > c.time_ms);
+                c
+            })
+            .collect();
         if !cues.is_empty() {
             t.cues = Some(cues);
         }
@@ -1494,6 +1504,21 @@ mod tests {
                 Song { path: p, artist: "Artist".into(), title: t.to_string(), album: String::new() }
             })
             .collect()
+    }
+
+    #[test]
+    fn traktor_cues_stay_inside_the_song() {
+        use crate::traktor::{Cue, Entry};
+        let cue = |start: f64, len: f64, kind: u8, hot: Option<u8>| Cue { name: String::new(), kind, start_ms: start, len_ms: len, hotcue: hot };
+        let e = Entry {
+            key: Some("Am".into()),
+            cues: vec![cue(5000.0, 0.0, 0, Some(0)), cue(99_000.0, 0.0, 0, Some(1)), cue(8000.0, 5000.0, 5, None), cue(1e300, 0.0, 0, None)],
+            ..Default::default()
+        };
+        let t = with_traktor(SourceTrack { duration_sec: 10, ..Default::default() }, Some(&e));
+        let cues = t.cues.unwrap();
+        assert_eq!(cues.iter().map(|c| (c.kind, c.time_ms, c.loop_time_ms)).collect::<Vec<_>>(), [(1, 5000, None), (0, 8000, Some(11_000))]);
+        assert_eq!(t.key, "Am");
     }
 
     #[test]

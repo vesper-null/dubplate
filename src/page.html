@@ -379,7 +379,7 @@ function render(){
  $('#filterinfo').textContent=FILTER==='copied'?`These were already copied to ${PLACE()}. Tick one to copy it again.`:FILTER==='traktor'?'Traktor already has these. Tick one to copy it anyway.':FILTER?'Showing only one group. Click it again to show all.':(c.missing?'Songs that weren\'t found are shown in red. Click a suggestion to use it instead.':'')+(c.copied?' Already-copied songs are hidden.':'');
  const order={missing:0,guess:1,found:2};
  const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>shown(r));
- if(!rows.length&&!FILTER&&c.copied)$('#filterinfo').textContent=`Everything found has already been copied to ${PLACE()}. 🎉`;
+ if(!rows.length&&!FILTER&&(c.copied||c.traktor))$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already copied to ${PLACE()} or in Traktor. 🎉`:'Traktor already has everything found. 🎉'):`Everything found has already been copied to ${PLACE()}. 🎉`;
  $('#tbody').innerHTML=rows.map(([r,i])=>`<tr class="${r.status}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'}></td><td class="small">${r.row??''}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`).join('');
  const sel=RESULTS.filter(r=>r.checked&&r.file);const bytes=sel.reduce((a,r)=>a+(r.file.size||0),0);
  $('#go').textContent=`${rbMode()?'Make the rekordbox playlist with':usbMode()?'Make USB with':'Copy'} ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length;$('#gohint').textContent=sel.length?kb(bytes):'';

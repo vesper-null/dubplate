@@ -686,7 +686,7 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
             println!("{}Nothing to put on the stick.{}", c.y, c.x);
             return incomplete;
         }
-        println!("\nMaking the rekordbox playlist {}{name}{} on {}{dest}{} ({} songs)", c.b, c.x, c.b, c.x, songs.len());
+        println!("\nMaking the rekordbox playlist {}{name}{} on {}{dest}{} ({} song{})", c.b, c.x, c.b, c.x, songs.len(), if songs.len() == 1 { "" } else { "s" });
         if a.dry_run {
             println!("{}(dry run: nothing was written){}", c.d, c.x);
             return incomplete;
@@ -705,8 +705,8 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
         return match r {
             Ok(r) => {
                 println!(
-                    "{}{}Done: {} songs in the playlist {}{}{} ({} copied, {} already on the stick, {} converted){}",
-                    c.g, c.b, r.tracks, r.playlist, c.x, c.g, r.copied, r.reused, r.converted, c.x
+                    "{}{}Done: {} song{} in the playlist {}{}{} ({} copied, {} already on the stick, {} converted){}",
+                    c.g, c.b, r.tracks, if r.tracks == 1 { "" } else { "s" }, r.playlist, c.x, c.g, r.copied, r.reused, r.converted, c.x
                 );
                 if r.traktor > 0 {
                     println!("{}{} with Traktor's beat grid, key and cue points.{}", c.d, r.traktor, c.x);
@@ -754,6 +754,10 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                     println!("{}{}Traktor already has every song.{}", c.g, c.b, c.x);
                     return incomplete;
                 }
+            }
+            Ok(None) if discover::setting_str("traktor_folder").as_deref() == Some("off") => {
+                eprintln!("{}--skip-traktor: Traktor is switched off in Settings → Traktor.{}", c.r, c.x);
+                return 1;
             }
             Ok(None) => {
                 eprintln!("{}--skip-traktor: no Traktor collection found on this computer. Choose its folder in Settings → Traktor.{}", c.r, c.x);
