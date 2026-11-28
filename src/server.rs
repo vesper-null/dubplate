@@ -446,7 +446,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(),
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -455,6 +455,16 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             })
         }
         "/api/ls" => list_dir(q.get("path").map(String::as_str).unwrap_or("~")),
+        // the sticks plugged into this computer, and what's on them
+        "/api/sticks" => json!({"sticks": crate::sticks::plugged_in().iter().map(|p| crate::sticks::info(p)).collect::<Vec<_>>()}),
+        "/api/stick" => {
+            let raw = q.get("path").map(String::as_str).unwrap_or("").trim();
+            if raw.is_empty() {
+                json!({"error": "Choose a stick or a folder."})
+            } else {
+                serde_json::to_value(crate::sticks::info(&rekordbox::stick_path(raw))).unwrap_or(json!({}))
+            }
+        }
         "/api/settings" => settings_view(ctx),
         "/api/slskd/transfers" => match slskd::Conn::from_settings().and_then(|c| c.transfers()) {
             Ok(t) => json!({"transfers": t}),
@@ -534,17 +544,23 @@ fn list_dir(raw: &str) -> Value {
 
 /// free space on the drive holding p
 pub fn free_space(p: &str) -> u64 {
+    disk_space(p).0
+}
+
+/// (free, total) bytes on the drive holding p; u64::MAX / 0 when the system can't tell
+pub fn disk_space(p: &str) -> (u64, u64) {
     #[cfg(unix)]
     {
         let Ok(c) = std::ffi::CString::new(p) else {
-            return u64::MAX;
+            return (u64::MAX, 0);
         };
         let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
         // SAFETY: c is a valid C string and st a properly sized, writable statvfs
         if unsafe { libc::statvfs(c.as_ptr(), &mut st) } == 0 {
-            return st.f_bavail as u64 * st.f_frsize as u64;
+            #[allow(clippy::unnecessary_cast)] // the field types differ between systems
+            return (st.f_bavail as u64 * st.f_frsize as u64, st.f_blocks as u64 * st.f_frsize as u64);
         }
-        u64::MAX
+        (u64::MAX, 0)
     }
     #[cfg(windows)]
     {
@@ -553,26 +569,26 @@ pub fn free_space(p: &str) -> u64 {
             .encode_wide()
             .chain(Some(0))
             .collect();
-        let mut free: u64 = 0;
+        let (mut free, mut total): (u64, u64) = (0, 0);
         let ok = unsafe {
             GetDiskFreeSpaceExW(
                 w.as_ptr(),
                 &mut free,
-                std::ptr::null_mut(),
+                &mut total,
                 std::ptr::null_mut(),
             )
         };
         if ok != 0 {
-            free
+            (free, total)
         } else {
-            u64::MAX
+            (u64::MAX, 0)
         }
     }
 }
 
 /// which drive letters exist, without touching the drives (an empty card reader would
 /// otherwise make Windows complain)
-fn logical_drives() -> u32 {
+pub fn logical_drives() -> u32 {
     #[cfg(windows)]
     {
         unsafe { GetLogicalDrives() }
@@ -796,10 +812,25 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     .unwrap_or("pasted.txt");
                 lists::read_rows(f, t.as_bytes())
             } else {
-                let f = Some(s(b, "filename"))
-                    .filter(|f| !f.is_empty())
-                    .unwrap_or("list.csv");
-                let data = decode_b64(s(b, "data"));
+                let from_traktor = s(b, "source") == "traktor";
+                let f = if from_traktor {
+                    "collection.nml"
+                } else {
+                    Some(s(b, "filename")).filter(|f| !f.is_empty()).unwrap_or("list.csv")
+                };
+                // "source": "traktor" = the Traktor collection dubplate knows (Settings → DJ apps)
+                let data = if from_traktor {
+                    match crate::traktor::collection_file() {
+                        Ok(Some(file)) => match std::fs::read(&file) {
+                            Ok(d) => d,
+                            Err(e) => return (json!({"error": format!("Couldn't read {file} ({e})")}), false),
+                        },
+                        Ok(None) => return (json!({"error": "No Traktor collection found on this computer. Choose its folder in Settings → DJ apps."}), false),
+                        Err(e) => return (json!({"error": crate::rekordbox::sentence(&e)}), false),
+                    }
+                } else {
+                    decode_b64(s(b, "data"))
+                };
                 let pl = Some(s(b, "playlist")).filter(|p| !p.is_empty());
                 let r = lists::read_list(f, &data, pl);
                 if matches!(&r, Err(e) if e == crate::traktor::CHOOSE) {
@@ -842,6 +873,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             json!({"files": lib.view().search(s(b, "q"), prefer)})
         }
         "/api/copy" => start_copy(ctx, b),
+        "/api/slskd/search/stop" => stop_searches(),
         "/api/rekordbox" => start_rekordbox(ctx, b),
         "/api/stick/restore" => {
             let stick = rekordbox::stick_path(s(b, "stick"));
@@ -1299,6 +1331,25 @@ fn start_search(b: &Value) -> Value {
     json!({"job": id})
 }
 
+/// forget every search that hasn't started yet (the one running finishes)
+fn stop_searches() -> Value {
+    let gone: Vec<(String, String)> = {
+        let mut q = SEARCH_QUEUE.0.lock().unwrap();
+        q.drain(..).map(|t| (t.job, t.key)).collect()
+    };
+    for (job, key) in &gone {
+        update_item(job, key, |it| {
+            it.error = Some("stopped".into());
+            it.state = "error".into();
+        });
+    }
+    let jobs: std::collections::HashSet<&String> = gone.iter().map(|(j, _)| j).collect();
+    for job in jobs {
+        finish_if_idle(job);
+    }
+    json!({"stopped": gone.len()})
+}
+
 /// a search job for the page, with each waiting song's place in the line
 fn search_status(id: &str) -> Value {
     let ahead: HashMap<String, usize> = {
@@ -1320,9 +1371,18 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
         return json!({"error": "Choose a destination folder first."});
     }
     let dest = paths::abspath(&paths::expanduser(dest_raw));
-    let items: Vec<Item> = b
-        .get("items")
-        .and_then(Value::as_array)
+    // the songs: ticked in a set, or every song in a folder (numbered in folder order)
+    let folder_items: Option<Vec<Value>> = Some(s(b, "folder").trim()).filter(|f| !f.is_empty()).map(|f| {
+        let f = paths::abspath(&paths::expanduser(f));
+        crate::sticks::folder_songs(&f, 5000)
+            .into_iter()
+            .enumerate()
+            .map(|(k, src)| json!({"src": src, "rel": paths::relpath(&src, &f), "n": k + 1}))
+            .collect()
+    });
+    let items: Vec<Item> = folder_items
+        .as_ref()
+        .or(b.get("items").and_then(Value::as_array))
         .map(|a| {
             a.iter()
                 .filter_map(|it| {
@@ -1343,7 +1403,7 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
         })
         .unwrap_or_default();
     if items.is_empty() {
-        return json!({"error": "Nothing selected to copy."});
+        return json!({"error": if folder_items.is_some() { "There are no songs in that folder (or they aren't in your library)." } else { "Nothing selected to copy." }});
     }
     // artist / title / album of each song, for a playlist file
     let meta: HashMap<String, [String; 3]> = b
@@ -1472,9 +1532,14 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         c @ ("mp3" | "wav") => rekordbox::parse_convert(c),
         _ => return json!({"error": "Unknown format."}),
     };
-    let songs: Vec<rekordbox::Song> = b
-        .get("items")
-        .and_then(Value::as_array)
+    // the songs: ticked in a set, or every song in a folder
+    let folder_items: Option<Vec<Value>> = Some(s(b, "folder").trim()).filter(|f| !f.is_empty()).map(|f| {
+        let f = paths::abspath(&paths::expanduser(f));
+        crate::sticks::folder_songs(&f, 5000).into_iter().map(|src| json!({"src": src, "rel": paths::relpath(&src, &f)})).collect()
+    });
+    let songs: Vec<rekordbox::Song> = folder_items
+        .as_ref()
+        .or(b.get("items").and_then(Value::as_array))
         .map(|a| {
             a.iter()
                 .filter_map(|it| {
@@ -1492,7 +1557,7 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         })
         .unwrap_or_default();
     if songs.is_empty() {
-        return json!({"error": "Nothing selected to put on the stick."});
+        return json!({"error": if folder_items.is_some() { "There are no songs in that folder." } else { "Nothing selected to put on the stick." }});
     }
     if RESTART_PENDING.load(std::sync::atomic::Ordering::SeqCst) {
         return json!({"error": RESTARTING});

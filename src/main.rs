@@ -20,6 +20,7 @@ mod playlists;
 mod rekordbox;
 mod server;
 mod slskd;
+mod sticks;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -133,7 +134,7 @@ struct CopyArgs {
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "m3u", value_parser = ["m3u", "traktor", "rekordbox"])]
     playlist: Option<String>,
     /// leave out songs your Traktor collection already has (the same file, or the same artist
-    /// and title); the collection is the one in Settings → Traktor, or Traktor's usual place
+    /// and title); the collection is the one in Settings → DJ apps, or Traktor's usual place
     #[arg(long)]
     skip_traktor: bool,
     /// show what would happen, copy nothing
@@ -756,11 +757,11 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 }
             }
             Ok(None) if discover::setting_str("traktor_folder").as_deref() == Some("off") => {
-                eprintln!("{}--skip-traktor: Traktor is switched off in Settings → Traktor.{}", c.r, c.x);
+                eprintln!("{}--skip-traktor: Traktor is switched off in Settings → DJ apps.{}", c.r, c.x);
                 return 1;
             }
             Ok(None) => {
-                eprintln!("{}--skip-traktor: no Traktor collection found on this computer. Choose its folder in Settings → Traktor.{}", c.r, c.x);
+                eprintln!("{}--skip-traktor: no Traktor collection found on this computer. Choose its folder in Settings → DJ apps.{}", c.r, c.x);
                 return 1;
             }
             Err(e) => {

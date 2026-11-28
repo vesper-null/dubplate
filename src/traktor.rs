@@ -311,7 +311,7 @@ pub fn collection_file() -> Result<Option<String>, String> {
             if crate::paths::isfile(&file) {
                 Ok(Some(file))
             } else {
-                Err(format!("there's no collection.nml in {f} (Settings → Traktor)"))
+                Err(format!("there's no collection.nml in {f} (Settings → DJ apps)"))
             }
         }
         None => Ok(find_collections().into_iter().next()),
@@ -323,7 +323,7 @@ type Stamp = (String, Option<std::time::SystemTime>, u64);
 /// the last collection read, kept until the file changes (a big one takes a moment to read)
 static LOADED: Mutex<Option<(Stamp, Arc<Collection>)>> = Mutex::new(None);
 
-/// the Traktor collection (Settings → Traktor), if there is one
+/// the Traktor collection (Settings → DJ apps), if there is one
 pub fn collection() -> Result<Option<Arc<Collection>>, String> {
     let Some(f) = collection_file()? else { return Ok(None) };
     let md = std::fs::metadata(&f).map_err(|e| format!("can't read the Traktor collection {f} ({e})"))?;

@@ -46,7 +46,7 @@ pub struct Conn {
 impl Conn {
     pub fn from_settings() -> Result<Conn, String> {
         let key = setting_str("slskd_key").ok_or(
-            "Soulseek isn't set up yet: add your slskd address and API key in ⚙ Settings.",
+            "Soulseek isn't set up yet: add your slskd address and API key in Settings → Soulseek.",
         )?;
         let url = setting_str("slskd_url").unwrap_or_else(|| DEFAULT_URL.into());
         Ok(Conn::new(&url, &key))
@@ -68,7 +68,7 @@ impl Conn {
 
     fn explain(&self, e: ureq::Error) -> String {
         match e {
-            ureq::Error::Status(401, _) => "slskd didn't accept the API key. Check it in ⚙ Settings (and that slskd was restarted after adding it).".into(),
+            ureq::Error::Status(401, _) => "slskd didn't accept the API key. Check it in Settings → Soulseek (and that slskd was restarted after adding it).".into(),
             ureq::Error::Status(403, _) => "slskd accepted the API key, but it's read-only. In slskd, give the key the role readwrite.".into(),
             ureq::Error::Status(404, _) => format!("{} answered, but doesn't look like slskd (or the address has an extra path).", self.url),
             ureq::Error::Status(c, r) => {

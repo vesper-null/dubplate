@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dubplate</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>dubplate</title>
 <style>
 :root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--mute:#6b6b70;--line:#e3e1dc;--acc:#2f6fdf;--acc-ink:#fff;
 --alt:#7b4bc4;--alt-bg:#f1eafb;--ok:#1f8a4c;--ok-bg:#e6f4ec;--warn:#a26300;--warn-bg:#fdf1dc;--bad:#c0392b;--bad-bg:#fbe7e4;--shadow:0 1px 2px rgba(0,0,0,.05),0 4px 16px rgba(0,0,0,.04)}
@@ -8,7 +8,6 @@
 --alt:#b996f2;--alt-bg:#2a2140;--ok:#4cc27e;--ok-bg:#16301f;--warn:#e6a845;--warn-bg:#33270f;--bad:#f07060;--bad-bg:#3a1a17;--shadow:none}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:1060px;margin:0 auto;padding:28px 18px 80px}
 h1{font-size:26px;margin:0 0 2px;letter-spacing:-.01em}
 .sub{color:var(--mute);margin:0 0 22px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow)}
@@ -49,8 +48,6 @@ tr.version .note{color:var(--alt)}
 .tag.found{background:var(--ok-bg);color:var(--ok)}.tag.guess{background:var(--warn);color:var(--card)}.tag.missing{background:var(--bad);color:#fff}
 .path{font-size:12.5px;color:var(--mute);overflow-wrap:anywhere}
 td{overflow-wrap:break-word}
-table{table-layout:fixed;min-width:560px}
-th:nth-child(1){width:34px}th:nth-child(2){width:40px}th:nth-child(3){width:28%}
 td select{width:100%}
 .fmt{font-size:11px;border:1px solid var(--line);border-radius:5px;padding:0 5px;color:var(--mute);margin-left:4px}
 .note{font-size:12.5px;color:var(--warn)}
@@ -62,12 +59,6 @@ td select{width:100%}
 .banner{border-radius:10px;padding:12px 14px;margin-top:12px}
 .banner.ok{background:var(--ok-bg);color:var(--ok)}.banner.bad{background:var(--bad-bg);color:var(--bad)}
 .hidden{display:none!important}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 16px}
-@media (max-width:760px){.tabs{grid-template-columns:1fr}}
-.tab{text-align:left;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);display:flex;flex-direction:column;gap:3px}
-.tab:disabled{opacity:.6;cursor:not-allowed}
-.tab b{font-size:15.5px}.tab span{font-size:13px;color:var(--mute)}
-.tab.active{border-color:var(--acc);background:var(--card);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
 .fieldlabel{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
 .tip{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);color:var(--mute);background:var(--card);
  font:700 11px/1 system-ui,sans-serif;cursor:help;margin-left:5px;vertical-align:1px;padding:0;flex:none}
@@ -93,12 +84,133 @@ pre.yaml{background:var(--bg);border:1px solid var(--line);border-radius:9px;pad
 #soulbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;padding:10px 12px;border-radius:10px;background:var(--bg)}
 .legend{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:0}
 .err{color:var(--bad);margin-top:8px}
-</style></head><body><main>
-<h1>Dubplate</h1>
-<p class="sub">Give it a list of songs. It finds them in <b id="root">your music folder</b> and copies them to another folder.
-It only copies, so nothing in your library is moved or deleted. <span id="libinfo" class="small"></span> <a href="#" id="rescan" class="small">Rescan library</a> · <a href="#" id="opensettings" class="small">⚙ Settings</a><button type="button" class="tip" data-tip="Read your music folder again, e.g. after adding songs. dubplate also does this by itself every time it starts.">?</button></p>
 
-<details class="help" id="help"><summary>How dubplate works</summary>
+main{margin:0 auto;padding:18px 18px 80px}
+/* ---- layout: a bar of views across the top (as in puppi3's DJ tools), one view at a time */
+body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--card);border-bottom:1px solid var(--line)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:31;background:var(--card)}
+.topin{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:6px 10px;padding:8px 18px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:17px;letter-spacing:-.01em;margin-right:8px}
+#nav{display:flex;gap:2px;flex-wrap:wrap}
+#nav a{padding:7px 12px;border-radius:8px;color:var(--mute);text-decoration:none;font-weight:500;font-size:14.5px}
+#nav a:hover{color:var(--ink)}
+#nav a.on{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+#nav a small{margin-left:4px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+#nav a small.busy{color:var(--acc);font-weight:700}
+.chips{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--mute);font-size:12.5px;white-space:nowrap;text-decoration:none}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.chip i.w{background:var(--warn)}.chip i.off{background:var(--line)}
+main{max-width:1280px;padding-top:18px}
+.view{display:none}.view.on{display:block}
+.vhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+.vtitle{display:flex;flex-direction:column;gap:2px;min-width:0}
+.vhead h1{font-size:22px;margin:0;overflow-wrap:anywhere}
+.vhead .sp{flex:1}
+.preferlabel{display:flex;gap:6px;align-items:center}
+.panelh{font-size:16px;margin:0 0 12px}
+.subh{font-size:14.5px;margin:4px 0 8px}
+/* summary tiles: counts that are also filters */
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+@media (max-width:700px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{display:block;text-align:left;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--line);border-radius:12px;padding:9px 13px;font:inherit;color:var(--ink)}
+button.tile{cursor:pointer}
+.tile b{display:block;font-size:23px;font-variant-numeric:tabular-nums;line-height:1.2}
+.tile span{color:var(--mute);font-size:13px}
+.tile.ok{border-top-color:var(--ok)}.tile.warn{border-top-color:var(--warn)}.tile.alt{border-top-color:var(--alt)}.tile.bad{border-top-color:var(--bad)}.tile.acc{border-top-color:var(--acc)}
+.tile.active{box-shadow:0 0 0 2px var(--acc)}
+.tile.zero{opacity:.55}
+/* filter chips under the tiles */
+.fchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.fc{border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:13px;color:var(--mute);background:var(--card)}
+.fc.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+.fc.toggle{border-style:dashed}
+/* the set and where it goes, side by side */
+.setgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media (max-width:980px){.setgrid{grid-template-columns:minmax(0,1fr)}}
+.sendpanel{margin-bottom:0}
+@media (min-width:981px){.sendpanel{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);max-height:calc(100vh - 90px);overflow:auto}}
+.dests{display:grid;gap:8px;margin-bottom:14px}
+.dest{text-align:left;padding:9px 12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);display:flex;flex-direction:column;gap:2px}
+.dest b{font-size:14.5px}.dest span{font-size:12.5px;color:var(--mute)}
+.dest.active{border-color:var(--acc);background:var(--card);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
+.dest:disabled{opacity:.6;cursor:not-allowed}
+.opts.col{flex-direction:column;gap:8px}
+.opts .stack{flex-direction:column;align-items:stretch;gap:4px}
+.opts .stack input[type=text]{width:100%}
+.indent{margin-left:24px;display:flex;align-items:center}
+#restable{table-layout:fixed;min-width:560px}
+#restable th:nth-child(1){width:34px}#restable th:nth-child(2){width:40px}#restable th:nth-child(3){width:28%}
+tr.there td{opacity:.62}
+.tag.there{background:var(--bg);color:var(--mute);border:1px solid var(--line)}
+.tag.intk{background:var(--bg);color:var(--alt);border:1px solid var(--alt)}
+table.plain{table-layout:auto}
+/* library */
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+/* sticks */
+.stickgrid{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.stickgrid{grid-template-columns:minmax(0,1fr)}}
+.stick{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px;background:var(--card)}
+.stick.on{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 25%,transparent)}
+.stick b{display:block;font-size:14.5px;overflow-wrap:anywhere}.stick span{display:block;font-size:12.5px;color:var(--mute)}
+.srcs{display:grid;gap:8px;margin-bottom:12px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin:0}
+.kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere}
+/* settings */
+.setlayout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:760px){.setlayout{grid-template-columns:minmax(0,1fr)}}
+.setnav{display:flex;flex-direction:column;gap:2px}
+@media (max-width:760px){.setnav{flex-direction:row;flex-wrap:wrap}}
+.setnav a{padding:7px 10px;border-radius:8px;color:var(--mute);text-decoration:none;font-size:14.5px}
+.setnav a.on{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.savebar{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.stackl{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.stackl input[type=text],.stackl select{width:100%}
+/* phones: the bar stays one row; its tabs scroll sideways (the chips' facts are in Library) */
+@media (max-width:640px){.topin{flex-wrap:nowrap;padding:6px 12px;gap:6px}.brand{font-size:15px;margin-right:2px}
+ #nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#nav::-webkit-scrollbar{display:none}#nav a{padding:6px 9px;white-space:nowrap}
+ .chips{display:none}main{padding-left:12px;padding-right:12px}}
+</style></head><body>
+<header class="top"><div class="topin">
+  <span class="brand">dubplate</span>
+  <nav id="nav" aria-label="Views">
+    <a href="#set" data-view="set">Set</a>
+    <a href="#library" data-view="library">Library <small id="navlib"></small></a>
+    <a href="#sticks" data-view="sticks">Sticks</a>
+    <a href="#soulseek" data-view="soulseek">Soulseek <small id="navsoul"></small></a>
+    <a href="#settings" data-view="settings">Settings</a>
+  </nav>
+  <span class="chips" id="chips"></span>
+</div></header>
+<main>
+<section class="card hidden" id="updcard" style="border-color:var(--acc)">
+  <div class="row" style="justify-content:space-between"><h2 style="font-size:17px;margin:0" id="updtitle"></h2>
+  <span class="row"><button class="primary" id="updgo">Update now</button><button id="updlater">Not now</button></span></div>
+  <div class="small" id="updnotes" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin-top:10px"></div>
+  <div class="small" id="updmsg" style="margin-top:8px"></div>
+</section>
+
+<!-- ============================================================ Set -->
+<div class="view" id="v_set">
+  <div class="vhead">
+    <div class="vtitle"><h1 id="setname">Your set</h1><span class="small" id="setsub">Load a list of songs: dubplate finds them in your library.</span></div>
+    <span class="sp"></span>
+    <button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button>
+    <label class="small preferlabel">Prefer <select id="prefer"><option value="flac">FLAC (best quality)</option><option value="mp3">MP3 (smaller, plays anywhere)</option><option value="any">Either one</option></select></label><button type="button" class="tip" data-tip="When your library has the same song in more than one format, which copy to use. FLAC sounds best but is bigger. MP3 plays on everything. (For a USB stick, FLAC is converted for the decks anyway.) The original album version is always preferred over live recordings and compilations.">?</button>
+  </div>
+  <div id="loaderr" class="err"></div>
+  <input type="file" id="file" class="hidden" accept=".csv,.tsv,.txt,.xlsx,.m3u,.m3u8,.nml">
+  <section class="card" id="listcard">
+    <div class="drop" id="drop"><strong>Drop a file here</strong> or click to choose<br>
+    <span class="small">Spreadsheet (.csv, .xlsx), text file (one song per line), playlist (.m3u), or Traktor playlist (.nml)</span></div>
+    <div id="pastebox" class="hidden">
+      <label class="fieldlabel" for="paste" style="margin-top:12px">Paste your songs<button type="button" class="tip" data-tip="One song per line, like “Robyn - Dancing On My Own”. You can also paste rows copied from Excel or Google Sheets: a first row with column names (Artist, Title, Album…) helps, in any order.">?</button></label>
+      <textarea id="paste" placeholder="Depeche Mode - World in My Eyes&#10;Robyn - Dancing On My Own&#10;Sigur Rós - Rembihnútur"></textarea>
+      <div class="row" style="margin-top:8px"><button class="primary" id="pastego">Find these songs</button></div>
+    </div>
+    <details class="help" id="help"><summary>How dubplate works</summary>
 <h3>1. Give it a list</h3>
 <p>Drop a spreadsheet (.csv, .xlsx), a text file with one song per line ("Artist - Title"), or a playlist (.m3u). From <b>Traktor</b>: right-click a playlist → <b>Export Playlist</b> and drop the .nml, or drop your whole <code>collection.nml</code> and pick a playlist. You can also paste rows straight from Excel or Google Sheets. A Spotify export (e.g. from Exportify) works as it is.</p>
 <h3>2. Check what it found</h3>
@@ -110,24 +222,141 @@ It only copies, so nothing in your library is moved or deleted. <span id="libinf
 </ul>
 <p>Every song has a ▶ button to listen first, and a menu to pick a different version you own.</p>
 <h3>3. Send them somewhere</h3>
+<p>Pick where the set goes in the panel beside the list. Changing it never changes the list: songs already there are just marked.</p>
 <ul>
 <li><b>Copy to a folder</b> (e.g. your Traktor music folder): the files are copied exactly as they are.</li>
 <li><b>Make a USB for the decks</b>: one numbered playlist folder on the stick. Anything older CDJs/XDJs can't play (FLAC, Opus, ALAC, hi-res) is converted to AIFF or MP3; tags and artwork are kept. On the deck, browse the stick in its <b>folder</b> view.</li>
 <li><b>Rekordbox USB</b>: a stick the decks read like one made in rekordbox. Your set becomes a playlist in the deck's library browser (under PLAYLIST) with BPM, key, beat grids and waveforms, without rekordbox. Each song is analysed once and remembered. Several sets can share a stick, and sending a set with the same name again replaces it. The stick's library is backed up before every export, and <b>Restore…</b> puts a backup back. Try a stick on your decks before a gig.</li>
 </ul>
 <h3>Finding missing songs on Soulseek</h3>
-<p>If you use <a href="https://github.com/slskd/slskd" target="_blank" rel="noopener">slskd</a> (a Soulseek client), connect it in <b>⚙ Settings</b>. Then <b>🔎 Find on Soulseek</b> looks for the red and purple songs (a yellow best guess that's wrong has its own <b>🔎 Find on Soulseek</b> link). dubplate picks the best file for each (the right version, good quality, someone who can send it soon) and shows it under the song, with other choices in a menu. Untick or change any, then click <b>Download</b>. When the downloads finish, dubplate reads your library again and they turn green, ready to copy. Add slskd's download folder under <b>Also look in</b> so they're found.</p>
+<p>If you use <a href="https://github.com/slskd/slskd" target="_blank" rel="noopener">slskd</a> (a Soulseek client), connect it in <b>Settings → Soulseek</b>. Then <b>🔎 Find on Soulseek</b> looks for the red and purple songs (a yellow best guess that's wrong has its own <b>🔎 Find on Soulseek</b> link). dubplate picks the best file for each (the right version, good quality, someone who can send it soon) and shows it under the song, with other choices in a menu. Untick or change any, then click <b>Download</b>. When the downloads finish, dubplate reads your library again and they turn green, ready to copy. Add slskd's download folder under <b>Settings → Music folders → Also look in</b> so they're found. The <b>Soulseek</b> view shows every search and download; songs are searched one at a time, as slskd allows.</p>
 <h3>Settings</h3>
-<p><b>⚙ Settings</b> (top of the page): your main music folder, other folders to also look in (a second drive, a downloads folder), your Traktor collection (for beat grids and cue points on rekordbox sticks), and the Soulseek connection. Settings can only be changed on the computer dubplate runs on.</p>
+<p><b>Settings</b> (in the bar at the top): your main music folder, other folders to also look in (a second drive, a downloads folder), your Traktor collection (for beat grids and cue points on rekordbox sticks), and the Soulseek connection. Settings can only be changed on the computer dubplate runs on.</p>
 <h3>It remembers what it copied</h3>
-<p>Each destination has its own memory. Songs already copied to that folder (or that stick) are hidden, so after you've added missing songs to your library you can load the same list again and only the new ones are copied. A song you copied to your DJ folder still shows up for the USB, because the stick has its own memory. Click <b>✓ already copied</b> to see them, and tick one to copy it again.</p>
+<p>Each destination has its own memory. Songs already copied to that folder (or that stick) are marked <b>already there</b> and left unticked, so after you've added missing songs to your library you can load the same list again and only the new ones are copied. A song you copied to your DJ folder still shows up for the USB, because the stick has its own memory. Tick one to copy it again, or click <b>Hide songs already there</b> to leave them out of the list.</p>
 <h3>It never changes your library</h3>
 <p>dubplate only ever copies. It never moves, deletes or overwrites a file: if a file with the same name is already there it's left alone, and a different one gets " (2)" added. (On a rekordbox stick dubplate keeps the stick's library tidy as rekordbox does: a song that's in no playlist on the stick any more has its copy on the stick removed. Your library is never touched, and the stick is backed up first.) Its own memory and settings live in <code id="appdir">its settings folder</code>.</p>
-</details>
 
-<section class="card hidden" id="setcard">
-  <div class="row" style="justify-content:space-between"><h2 style="font-size:18px;margin:0">⚙ Settings</h2><button id="setclose">Close</button></div>
-  <h3 class="sethead">Music library</h3>
+<h3>Sticks</h3>
+<p>The <b>Sticks</b> view shows what's on your USB sticks (their rekordbox playlists or set folders) and their backups, and puts a whole folder on a stick as a playlist or a set, no list needed.</p>
+    </details>
+  </section>
+
+  <div class="setgrid hidden" id="results">
+    <div class="setmain">
+      <div class="tiles" id="summary"></div>
+      <div class="fchips" id="fchips"></div>
+      <div class="row" style="margin-bottom:10px"><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes; the Soulseek view shows the queue. Nothing downloads until you click Download.">?</button>
+        <button id="dlmissing" class="hidden">⬇ Download the missing songs as a CSV</button>
+        <button type="button" class="tip" id="dltip" data-tip="A spreadsheet of the red (not found) and purple (other version only) songs, with the closest thing your library has. A shopping list for what to get next.">?</button>
+        <span class="small" id="filterinfo"></span></div>
+      <div id="soulbar" class="hidden"><button class="primary" id="souldl"></button><span class="small" id="soulmsg"></span></div>
+      <div class="tablewrap"><table id="restable"><thead><tr><th><input type="checkbox" id="all" checked title="select all"></th><th>#</th><th>On your list</th><th>File that will be copied <button type="button" class="tip" data-tip="▶ plays the file. The menu under a song lists other versions you own; pick one to use it instead. Untick a song to leave it out.">?</button></th></tr></thead>
+      <tbody id="tbody"></tbody></table></div>
+    </div>
+
+    <aside class="card sendpanel" id="copycard">
+      <h2 class="panelh">Send this set</h2>
+      <div class="dests" role="radiogroup" aria-label="Where the set goes">
+        <button type="button" class="dest" role="radio" id="tab_files" data-mode="files"><b>📁 A folder</b>
+          <span>For your DJ software (e.g. Traktor's music folder) or any folder. Exact copies.</span></button>
+        <button type="button" class="dest" role="radio" id="tab_usb" data-mode="usb"><b>💾 A plain USB stick</b>
+          <span>One numbered folder per set; anything older decks can't play is converted.</span></button>
+        <button type="button" class="dest" role="radio" id="tab_rb" data-mode="rb"><b>🎛 A rekordbox stick</b>
+          <span>A playlist in the decks' library browser, with BPM, key, beat grids and waveforms.</span></button>
+      </div>
+      <label class="fieldlabel" for="dest"><span id="destlabel">Folder to copy into</span><button type="button" class="tip" id="desttip">?</button></label>
+      <div class="row"><input type="text" id="dest" spellcheck="false">
+      <button id="browse">Browse…</button></div>
+      <div class="browser" id="browser"></div>
+      <p class="small" id="memnote" style="margin:8px 0 0"></p>
+      <div class="opts col" id="filesopts">
+        <label><input type="checkbox" id="folders"> Keep Artist / Album folders<button type="button" class="tip" data-tip="Recreate your library's Artist/Album folders inside the destination. Off: all songs go into one folder.">?</button></label>
+        <label><input type="checkbox" id="number"> Number files in list order (001, 002…)<button type="button" class="tip" data-tip="Put each song's position in your list in front of its name (“007 - …”), so the folder sorts in your list's order. Songs you add to the list later slot into their own place.">?</button></label>
+        <label><input type="checkbox" id="playlist"> Also make a playlist file</label>
+        <span class="indent"><select id="playlist_format" aria-label="Playlist type"><option value="m3u">for any app (.m3u8)</option><option value="traktor">for Traktor (.nml)</option><option value="rekordbox">for rekordbox (.xml)</option></select><button type="button" class="tip" data-tip="Write a playlist of the copied songs, in your list's order, into the folder. .m3u8 works in most DJ and music apps. Traktor (.nml): in Traktor right-click Playlists → Import Playlist; it keeps artist, title and album. rekordbox (.xml): in rekordbox Preferences → Advanced → rekordbox xml, choose the file; the playlist appears under rekordbox xml. The files are listed where they were copied to: if you move them, or open the playlist on another computer, let Traktor or rekordbox relocate them.">?</button></span>
+      </div>
+      <div class="opts col hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> Leave out songs Traktor already has<button type="button" class="tip" data-tip="Your Traktor collection (Settings → DJ apps) is checked for each song: the same file, or the same artist and title. Those are unticked and marked “in Traktor”, so only songs new to Traktor are copied. Tick one to copy it anyway.">?</button></label></div>
+      <div id="usbopts" class="hidden">
+        <div class="opts col"><label class="stack">Folder for this set on the stick <input type="text" id="usb_name" spellcheck="false"></label><button type="button" class="tip" data-tip="The songs go into this folder on the stick, numbered in your list's order (001, 002…), so the deck's folder view plays them in order. Use a different name for each set.">?</button>
+          <label class="stack">Songs the decks can't play become
+          <select id="usb_format"><option value="aiff">AIFF (lossless)</option><option value="mp3">MP3 320 kbps (smaller)</option></select></label><button type="button" class="tip" data-tip="Older Pioneer decks (CDJ-900/2000, XDJ-1000, XDJ-RX) can't play FLAC, ALAC, Opus/Ogg or hi-res files. Those are converted: AIFF keeps the full quality (bigger files), MP3 320 is about a quarter of the size and sounds the same to nearly everyone. MP3, AAC, WAV and AIFF that the decks already play are copied unchanged. Tags and artwork are kept.">?</button></div>
+        <p class="small" style="margin:8px 0 0">On the deck, browse the stick with its <b>folder</b> view. Use a stick formatted as <b>FAT32</b>, the one format every Pioneer deck reads.
+        <span id="noffmpeg" class="hidden" style="color:var(--bad)"><br>ffmpeg isn't installed on this computer, so songs that need converting can't be copied (MP3, WAV and AIFF still are). <span id="ffmpeghelp">Install ffmpeg, then restart dubplate.</span></span></p>
+      </div>
+      <div id="rbopts" class="hidden">
+        <div class="opts col"><label class="stack">Playlist name <input type="text" id="rb_name" spellcheck="false"></label><button type="button" class="tip" data-tip="The playlist the decks show under PLAYLIST in the stick's library browser. Sending a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.">?</button>
+          <label class="stack">Songs older decks can't play become
+          <select id="rb_convert"><option value="aiff">AIFF (lossless)</option><option value="mp3">MP3 320 kbps (smaller)</option><option value="wav">WAV (lossless, no tags)</option><option value="none">Leave them as they are</option></select></label><button type="button" class="tip" data-tip="Older decks (CDJ-900/2000, CDJ-2000NXS, XDJ-1000, XDJ-RX…) can't play FLAC, ALAC, Ogg or hi-res files. On a rekordbox stick only MP3, and WAV/AIFF at 44.1/48 kHz, are copied as they are; everything else (AAC too) is converted for the stick - your library's files are never changed. Opus, WMA, APE and WavPack also need ffmpeg. CDJ-2000NXS2, CDJ-3000 and newer play FLAC: pick “Leave them as they are” for those (Ogg Vorbis files, files above 96 kHz or 24-bit, lossless files below 44.1 kHz and anything below 16 kHz still won't play; dubplate warns you about those).">?</button></div>
+        <p class="small" style="margin:8px 0 0">Each song is analysed once and remembered, so the next stick is quick. The stick's library is <b>backed up</b> before anything is written. Use a <b>FAT32</b> (or exFAT for newer decks) stick. Made with <a href="https://github.com/chrisle/rbxport" target="_blank" rel="noopener">rbxport</a>'s engine.</p>
+        <div id="rbbackups" class="small" style="margin-top:8px"></div>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="primary" id="go">Copy songs</button><span class="small" id="gohint"></span></div>
+      <div id="progress" class="hidden"><div class="bar"><i id="barfill"></i></div><div class="small" id="ptext"></div></div>
+      <div id="done"></div>
+    </aside>
+  </div>
+</div>
+
+<!-- ============================================================ Library -->
+<div class="view" id="v_library">
+  <div class="vhead">
+    <div class="vtitle"><h1>Library</h1><span class="small"><b id="root">your music folder</b> <span id="libinfo"></span></span></div>
+    <span class="sp"></span>
+    <button id="rescan">Look for new songs</button><button type="button" class="tip" data-tip="Read your music folders again, e.g. after adding songs. dubplate also does this by itself every time it starts.">?</button>
+  </div>
+  <div class="tiles" id="libtiles"></div>
+  <div class="grid2">
+    <section class="card"><h2 class="panelh">Find a song</h2>
+      <div class="row"><input type="text" id="libq" placeholder="artist or title words" spellcheck="false"><button id="libgo">Search</button></div>
+      <div id="libres" class="tablewrap" style="margin-top:10px"></div></section>
+    <section class="card"><h2 class="panelh">Folders</h2>
+      <div id="libfolders" class="small">…</div>
+      <p class="small" style="margin:10px 0 0">Change them in <a href="#settings" data-goto="music">Settings → Music folders</a>.</p>
+      <p class="small" style="margin:10px 0 0">BPM, key and loudness for every song come to this view next.</p></section>
+  </div>
+</div>
+
+<!-- ============================================================ Sticks -->
+<div class="view" id="v_sticks">
+  <div class="vhead">
+    <div class="vtitle"><h1>Sticks</h1><span class="small">What's on your USB sticks, their backups, and adding a playlist or a set from a folder.</span></div>
+    <span class="sp"></span><button id="sticksreload">Look again</button>
+  </div>
+  <div class="stickgrid">
+    <div>
+      <p class="small" style="margin:0 0 8px">Plugged in</p>
+      <div id="sticklist"><p class="small">Looking…</p></div>
+      <button id="stickpick" style="margin-top:4px">Choose a folder as a stick…</button>
+      <div class="browser" id="br_stick"></div>
+    </div>
+    <div id="stickmain"><section class="card"><p class="small" style="margin:0">Plug in a USB stick and pick it on the left, or choose a folder to use as one.</p></section></div>
+  </div>
+</div>
+
+<!-- ============================================================ Soulseek -->
+<div class="view" id="v_soulseek">
+  <div class="vhead">
+    <div class="vtitle"><h1>Soulseek</h1><span class="small" id="soulsub"></span></div>
+    <span class="sp"></span><button id="soulstop" class="hidden">Stop searching</button>
+  </div>
+  <div class="tiles" id="soultiles"></div>
+  <section class="card"><div class="tablewrap"><table class="plain"><thead><tr><th>Song</th><th>Status</th><th>File</th></tr></thead><tbody id="soulbody"></tbody></table></div>
+    <p class="small" id="soulempty" style="margin:8px 0 0"></p></section>
+</div>
+
+<!-- ============================================================ Settings -->
+<div class="view" id="v_settings">
+  <div class="vhead"><div class="vtitle"><h1>Settings</h1><span class="small">Settings can only be changed on the computer dubplate runs on.</span></div></div>
+  <div class="setlayout">
+    <nav class="setnav" id="setnav">
+      <a href="#settings" data-sec="music" class="on">Music folders</a>
+      <a href="#settings" data-sec="dj">DJ apps</a>
+      <a href="#settings" data-sec="soul">Soulseek</a>
+      <a href="#settings" data-sec="updates">Updates</a>
+    </nav>
+    <section class="card" id="setcard">
+      <div class="setsec" data-sec="music"><h2 class="panelh">Music folders</h2>
   <label class="fieldlabel" for="set_music">Main music folder<button type="button" class="tip" data-tip="The folder with your music. dubplate reads every song in it (and its subfolders) and never changes anything in it.">?</button></label>
   <div class="row"><input type="text" id="set_music" spellcheck="false"><button data-browse="set_music">Browse…</button></div>
   <div class="browser" id="br_set_music"></div>
@@ -137,14 +366,17 @@ It only copies, so nothing in your library is moved or deleted. <span id="libinf
   <div class="row"><button id="addextra">+ Add a folder…</button><button id="addslskdfolder" class="hidden"></button></div>
   <div class="browser" id="br_extra"></div>
   <p class="small" id="slskdfolderinfo"></p>
-  <h3 class="sethead">Traktor</h3>
+      </div>
+      <div class="setsec hidden" data-sec="dj"><h2 class="panelh">DJ apps</h2>
+      <h3 class="subh">Traktor</h3>
   <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Traktor's beat grid, BPM, key and cue points</b> for songs that are in your Traktor collection (hot cues 1–8 become A–H, other cues and loops memory cues). Songs Traktor doesn't know are analysed by dubplate.</p>
   <label class="fieldlabel" for="set_traktor">Traktor folder<button type="button" class="tip" data-tip="The folder with Traktor's collection.nml: usually Documents\Native Instruments\Traktor 3.x.x (or 4.x). Leave it empty to use the one in its usual place on this computer. If Traktor is on another computer, point this at a copy of its collection.nml.">?</button></label>
   <div class="row"><input type="text" id="set_traktor" spellcheck="false" placeholder="automatic"><button data-browse="set_traktor">Browse…</button></div>
   <div class="browser" id="br_set_traktor"></div>
   <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="traktor_off"> Don't use Traktor (dubplate analyses every song itself)</label>
   <p class="small" id="traktorinfo" style="margin:4px 0 0"></p>
-  <h3 class="sethead">Soulseek (slskd)</h3>
+      </div>
+      <div class="setsec hidden" data-sec="soul"><h2 class="panelh">Soulseek (slskd)</h2>
   <p class="small" style="margin-top:-4px">Connect your own <a href="https://github.com/slskd/slskd" target="_blank" rel="noopener">slskd</a> to look for missing songs on Soulseek. dubplate searches and shows you what it found; nothing downloads until you confirm.</p>
   <label class="fieldlabel" for="set_url">slskd address<button type="button" class="tip" data-tip="The address you open slskd's web page with, e.g. http://localhost:5030 when it runs on this computer, or http://myserver:5030.">?</button></label>
   <input type="text" id="set_url" spellcheck="false" placeholder="http://localhost:5030" style="width:100%">
@@ -165,116 +397,63 @@ It only copies, so nothing in your library is moved or deleted. <span id="libinf
    <ol class="small" start="3" style="padding-left:20px;margin:8px 0"><li>Save, and restart slskd if it asks.</li><li>Come back here, click <b>Test connection</b>, then <b>Save settings</b>.</li></ol>
   </details>
   <div class="row" style="margin-top:10px"><button id="testslskd">Test connection</button><button id="disconnect" class="hidden" title="Remove the saved API key from dubplate">Disconnect</button><span id="slskdstatus" class="small"></span></div>
-  <div class="row" style="margin-top:16px"><button class="primary" id="setsave">Save settings</button><span id="setmsg" class="small"></span></div>
-</section>
-
-<section class="card hidden" id="updcard" style="border-color:var(--acc)">
-  <div class="row" style="justify-content:space-between"><h2 style="font-size:17px;margin:0" id="updtitle"></h2>
-  <span class="row"><button class="primary" id="updgo">Update now</button><button id="updlater">Not now</button></span></div>
-  <div class="small" id="updnotes" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin-top:10px"></div>
-  <div class="small" id="updmsg" style="margin-top:8px"></div>
-</section>
-
-<section class="card">
-  <div class="step"><b>1</b><h2>Your song list</h2></div>
-  <div class="drop" id="drop"><strong>Drop a file here</strong> or click to choose<br>
-  <span class="small">Spreadsheet (.csv, .xlsx), text file (one song per line), playlist (.m3u), or Traktor playlist (.nml)</span></div>
-  <input type="file" id="file" class="hidden" accept=".csv,.tsv,.txt,.xlsx,.m3u,.m3u8,.nml">
-  <details style="margin-top:10px"><summary class="small" style="cursor:pointer">…or paste a list <button type="button" class="tip" data-tip="One song per line, like “Robyn - Dancing On My Own”. You can also paste rows copied from Excel or Google Sheets: a first row with column names (Artist, Title, Album…) helps, in any order.">?</button></summary>
-  <textarea id="paste" placeholder="Depeche Mode - World in My Eyes&#10;Robyn - Dancing On My Own&#10;Sigur Rós - Rembihnútur"></textarea>
-  <div class="row" style="margin-top:8px"><button id="pastego">Find these songs</button></div></details>
-  <div class="opts"><label>If a song exists as both FLAC and MP3, use
-    <select id="prefer"><option value="flac">FLAC (best quality)</option><option value="mp3">MP3 (smaller, plays anywhere)</option><option value="any">Either one</option></select></label>
-    <button type="button" class="tip" data-tip="When your library has the same song in more than one format, which copy to use. FLAC sounds best but is bigger. MP3 plays on everything. (For a USB stick, FLAC is converted for the decks anyway.) The original album version is always preferred over live recordings and compilations.">?</button></div>
-  <div id="loaderr" class="err"></div>
-</section>
-
-<section class="card hidden" id="results">
-  <div class="step"><b>2</b><h2>Check what was found</h2>
-  <button type="button" class="tip" data-tip="Green: the exact song. Orange: a close match, check it. Purple: you don't have that version (e.g. the Extended Mix), only another one - not copied unless you tick it. Red: not in your library. Click a coloured count to show only those songs.">?</button></div>
-  <div class="summary" id="summary"></div>
-  <div class="row" style="margin-bottom:10px"><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes. Nothing downloads until you click Download.">?</button>
-    <button id="dlmissing" class="hidden">⬇ Download the missing songs as a CSV</button>
-    <button type="button" class="tip" id="dltip" data-tip="A spreadsheet of the red (not found) and purple (other version only) songs, with the closest thing your library has. A shopping list for what to get next.">?</button>
-    <span class="small" id="filterinfo"></span></div>
-  <div id="soulbar" class="hidden"><button class="primary" id="souldl"></button><span class="small" id="soulmsg"></span></div>
-  <div class="tablewrap"><table><thead><tr><th style="width:28px"><input type="checkbox" id="all" checked title="select all"></th><th>#</th><th>On your list</th><th>File that will be copied <button type="button" class="tip" data-tip="▶ plays the file. The menu under a song lists other versions you own; pick one to use it instead. Untick a song to leave it out.">?</button></th></tr></thead>
-  <tbody id="tbody"></tbody></table></div>
-</section>
-
-<section class="card hidden" id="copycard">
-  <div class="step"><b>3</b><h2>Where should they go?</h2></div>
-  <div class="tabs" role="tablist">
-    <button type="button" class="tab" role="tab" id="tab_files" data-mode="files"><b>📁 Copy to a folder</b>
-      <span>For your DJ software (e.g. Traktor's music folder) or any folder. Files are copied exactly as they are.</span></button>
-    <button type="button" class="tab" role="tab" id="tab_usb" data-mode="usb"><b>💾 Make a USB for the decks</b>
-      <span>A plain stick for CDJs/XDJs: one numbered playlist folder, and anything older decks can't play is converted.</span></button>
-    <button type="button" class="tab" role="tab" id="tab_rb" data-mode="rb"><b>🎛 Rekordbox USB</b>
-      <span>A stick the decks read like one made in rekordbox: a playlist in the library browser, with BPM, key, beat grids and waveforms.</span></button>
+      </div>
+      <div class="setsec hidden" data-sec="updates"><h2 class="panelh">Updates</h2>
+        <p style="margin:0 0 8px"><span id="ver"></span> · <a href="#" id="updcheck">Check for updates</a><span id="updback"></span></p>
+        <label style="cursor:pointer"><input type="checkbox" id="updauto"> Check automatically</label><button type="button" class="tip" data-tip="At most every 6 hours dubplate asks GitHub whether a new version is out, and shows what's new before you install it. Nothing else is sent. Updates are checked against the release's checksum, and “Go back” returns to the version you had.">?</button>
+        <p class="small" id="updstatus" style="margin:8px 0 0"></p>
+      </div>
+      <div class="row savebar" id="savebar"><button class="primary" id="setsave">Save settings</button><span id="setmsg" class="small"></span></div>
+    </section>
   </div>
-  <label class="fieldlabel" for="dest"><span id="destlabel">Folder to copy into</span><button type="button" class="tip" id="desttip">?</button></label>
-  <div class="row"><input type="text" id="dest" spellcheck="false">
-  <button id="browse">Browse…</button></div>
-  <div class="browser" id="browser"></div>
-  <p class="small" id="memnote" style="margin:8px 0 0"></p>
-  <div class="opts" id="filesopts">
-    <label><input type="checkbox" id="folders"> Keep Artist / Album folders</label><button type="button" class="tip" data-tip="Recreate your library's Artist/Album folders inside the destination. Off: all songs go into one folder.">?</button>
-    <label><input type="checkbox" id="number"> Number files in list order (001, 002…)</label><button type="button" class="tip" data-tip="Put each song's position in your list in front of its name (“007 - …”), so the folder sorts in your list's order. Songs you add to the list later slot into their own place.">?</button>
-    <label><input type="checkbox" id="playlist"> Also make a playlist file</label>
-      <select id="playlist_format" aria-label="Playlist type"><option value="m3u">for any app (.m3u8)</option><option value="traktor">for Traktor (.nml)</option><option value="rekordbox">for rekordbox (.xml)</option></select><button type="button" class="tip" data-tip="Write a playlist of the copied songs, in your list's order, into the folder. .m3u8 works in most DJ and music apps. Traktor (.nml): in Traktor right-click Playlists → Import Playlist; it keeps artist, title and album. rekordbox (.xml): in rekordbox Preferences → Advanced → rekordbox xml, choose the file; the playlist appears under rekordbox xml. The files are listed where they were copied to: if you move them, or open the playlist on another computer, let Traktor or rekordbox relocate them.">?</button>
-  </div>
-  <div class="opts hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> Leave out songs Traktor already has</label><button type="button" class="tip" data-tip="Your Traktor collection (⚙ Settings → Traktor) is checked for each song: the same file, or the same artist and title. Those are unticked and hidden, so only songs new to Traktor are copied. Click “already in Traktor” above the list to see them.">?</button></div>
-  <div id="usbopts" class="hidden">
-    <div class="opts"><label>Playlist folder on the stick <input type="text" id="usb_name" style="min-width:12em" spellcheck="false"></label><button type="button" class="tip" data-tip="The songs go into this folder on the stick, numbered in your list's order (001, 002…), so the deck's folder view plays them in order. Use a different name for each set.">?</button>
-      <label>Songs the decks can't play become
-      <select id="usb_format"><option value="aiff">AIFF (lossless)</option><option value="mp3">MP3 320 kbps (smaller)</option></select></label><button type="button" class="tip" data-tip="Older Pioneer decks (CDJ-900/2000, XDJ-1000, XDJ-RX) can't play FLAC, ALAC, Opus/Ogg or hi-res files. Those are converted: AIFF keeps the full quality (bigger files), MP3 320 is about a quarter of the size and sounds the same to nearly everyone. MP3, AAC, WAV and AIFF that the decks already play are copied unchanged. Tags and artwork are kept.">?</button></div>
-    <p class="small" style="margin:8px 0 0">On the deck, browse the stick with its <b>folder</b> view. Use a stick formatted as <b>FAT32</b>, the one format every Pioneer deck reads.
-    <span id="noffmpeg" class="hidden" style="color:var(--bad)"><br>ffmpeg isn't installed on this computer, so songs that need converting can't be copied (MP3, WAV and AIFF still are). <span id="ffmpeghelp">Install ffmpeg, then restart dubplate.</span></span></p>
-  </div>
-  <div id="rbopts" class="hidden">
-    <div class="opts"><label>Playlist name <input type="text" id="rb_name" style="min-width:12em" spellcheck="false"></label><button type="button" class="tip" data-tip="The playlist the decks show under PLAYLIST in the stick's library browser. Sending a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.">?</button>
-      <label>Songs older decks can't play become
-      <select id="rb_convert"><option value="aiff">AIFF (lossless)</option><option value="mp3">MP3 320 kbps (smaller)</option><option value="wav">WAV (lossless, no tags)</option><option value="none">Leave them as they are</option></select></label><button type="button" class="tip" data-tip="Older decks (CDJ-900/2000, CDJ-2000NXS, XDJ-1000, XDJ-RX…) can't play FLAC, ALAC, Ogg or hi-res files. On a rekordbox stick only MP3, and WAV/AIFF at 44.1/48 kHz, are copied as they are; everything else (AAC too) is converted for the stick - your library's files are never changed. Opus, WMA, APE and WavPack also need ffmpeg. CDJ-2000NXS2, CDJ-3000 and newer play FLAC: pick “Leave them as they are” for those (Ogg Vorbis files, files above 96 kHz or 24-bit, lossless files below 44.1 kHz and anything below 16 kHz still won't play; dubplate warns you about those).">?</button></div>
-    <p class="small" style="margin:8px 0 0">Each song is analysed once (tempo, beat grid, key, waveforms, a few seconds a song) and remembered, so the next stick is quick. Before anything is written, the stick's library is <b>backed up</b>. Use a <b>FAT32</b> (or exFAT for newer decks) stick. Made with <a href="https://github.com/chrisle/rbxport" target="_blank" rel="noopener">rbxport</a>'s engine.</p>
-    <div id="rbbackups" class="small" style="margin-top:8px"></div>
-  </div>
-  <div class="row" style="margin-top:14px"><button class="primary" id="go">Copy songs</button><span class="small" id="gohint"></span></div>
-  <div id="progress" class="hidden"><div class="bar"><i id="barfill"></i></div><div class="small" id="ptext"></div></div>
-  <div id="done"></div>
-</section>
-<p class="small" style="text-align:center;margin-top:24px"><span id="ver"></span> ·
- <a href="#" id="updcheck">Check for updates</a> ·
- <label style="cursor:pointer"><input type="checkbox" id="updauto"> check automatically</label><button type="button" class="tip" data-tip="At most every 6 hours dubplate asks GitHub whether a new version is out, and shows what's new before you install it. Nothing else is sent. Updates are checked against the release's checksum, and “Go back” returns to the version you had.">?</button>
- <span id="updback"></span><br><span id="updstatus"></span></p>
+</div>
 </main>
 <div id="tipbox" class="hidden" role="tooltip"></div>
 <audio id="audio"></audio>
 <script>
-const $=s=>document.querySelector(s);
-let RESULTS=[], FILTER=null, LISTNAME='list';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+let RESULTS=[], FILTER=null, LISTNAME='list', PASTEOPEN=false;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const kb=n=>n>1e9?(n/1073741824).toFixed(1)+' GB':(n/1048576).toFixed(1)+' MB';
+const plural=(n,w,ws)=>`${n.toLocaleString()} ${n===1?w:(ws||w+'s')}`;
 async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});return r.json()}
 const KEEP=['prefer','folders','number','playlist','playlist_format','skip_traktor','usb_format','rb_convert'];
 const store={get:k=>{try{return localStorage.getItem('sc_'+k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem('sc_'+k,v)}catch(e){}}};
 for(const k of KEEP){const v=store.get(k);if(v==null)continue;const el=$('#'+k);el.type==='checkbox'?el.checked=v==='1':el.value=v}
+// songs already at the destination (or in Traktor) stay in the list, marked; this hides them
+let HIDE=store.get('hide_there')==='1';
 // each kind of destination remembers its own folder (older versions kept one shared "dest")
 let MODE=store.get('mode')||(store.get('mode_usb')==='1'?'usb':'files');
-// (an old shared "dest" goes to the tab that was in use)
 const OLDUSB=store.get('mode_usb')==='1',OLD=store.get('dest')??'';
 const DEST={files:store.get('dest_files')??(OLDUSB?'':OLD),usb:store.get('dest_usb')??(OLDUSB?OLD:''),rb:store.get('dest_rb')??''};
 function remember(){for(const k of KEEP){const el=$('#'+k);store.set(k,el.type==='checkbox'?(el.checked?'1':'0'):el.value)}
- store.set('dest_files',DEST.files);store.set('dest_usb',DEST.usb);store.set('dest_rb',DEST.rb);store.set('mode',MODE)}
+ store.set('dest_files',DEST.files);store.set('dest_usb',DEST.usb);store.set('dest_rb',DEST.rb);store.set('mode',MODE);store.set('hide_there',HIDE?'1':'0')}
 if(!['files','usb','rb'].includes(MODE))MODE='files';
 const usbMode=()=>MODE==='usb',rbMode=()=>MODE==='rb',stickMode=()=>MODE!=='files';
-const PLACE=()=>usbMode()?'this stick':'this folder';
+const PLACE=()=>usbMode()?'on this stick':'in this folder';
 const TIP_DEST={files:'The folder the songs are copied into, e.g. the music folder Traktor (or your DJ software) watches. Click Browse… to pick it. dubplate remembers it.',
- usb:'Your USB stick, or a folder on it. dubplate makes the playlist folder (below) inside it. Pick the stick itself to keep every set side by side.',
+ usb:'Your USB stick, or a folder on it. dubplate makes the set\'s folder (below) inside it. Pick the stick itself to keep every set side by side.',
  rb:'Your USB stick itself (its top folder, e.g. E:\\ on Windows, /Volumes/USB on a Mac or /media/you/USB on Linux), not a folder on it: the decks look for the library at the top of the stick.'};
 // what a stick's top folder looks like here
 const STICKEG=()=>window.INFO&&INFO.windows?'E:\\':window.INFO&&INFO.mac?'/Volumes/USB':'/media/you/USB';
+
+// ---- views: a bar across the top, one view at a time; each keeps its state while away
+const VIEWS=['set','library','sticks','soulseek','settings'];
+let VIEW=null;
+function show(v){if(!VIEWS.includes(v))v='set';if(VIEW===v)return;VIEW=v;
+ $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v_'+v));$$('#nav a').forEach(a=>{a.classList.toggle('on',a.dataset.view===v);a.toggleAttribute('aria-current',a.dataset.view===v)});
+ hideTip();window.scrollTo(0,0);
+ if(v==='settings')openSettings(SETMSG);SETMSG='';
+ if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek')renderSoul()}
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+let SETMSG='';
+// open Settings at one section, with a message
+function goSettings(sec,msg){SETMSG=msg||'';setSection(sec||'music');if(VIEW==='settings'){openSettings(SETMSG);SETMSG=''}else location.hash='#settings'}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-goto]');if(a){e.preventDefault();goSettings(a.dataset.goto)}});
+
+// ---- Set: the destination panel
 function showMode(){
- for(const m of ['files','usb','rb']){$('#tab_'+m).classList.toggle('active',MODE===m);$('#tab_'+m).setAttribute('aria-selected',MODE===m)}
+ for(const m of ['files','usb','rb']){$('#tab_'+m).classList.toggle('active',MODE===m);$('#tab_'+m).setAttribute('aria-checked',MODE===m)}
  $('#filesopts').classList.toggle('hidden',MODE!=='files');$('#usbopts').classList.toggle('hidden',!usbMode());$('#rbopts').classList.toggle('hidden',!rbMode());
  $('#destlabel').textContent=rbMode()?'USB stick':usbMode()?'USB stick (or a folder on it)':'Folder to copy into';
  $('#desttip').dataset.tip=TIP_DEST[MODE];
@@ -282,46 +461,51 @@ function showMode(){
  $('#memnote').textContent=rbMode()
   ?'Every ticked song goes into the playlist. Songs already on the stick (from earlier sets) aren\'t copied again.'
   :usbMode()
-  ?'Songs already on this stick are hidden. The stick has its own memory, so songs you copied to your DJ folder still go on it.'
-  :'Songs already copied to this folder are hidden, so after you add missing songs to your library you can load the same list again and only the new ones are copied. The USB tab keeps its own memory.';
+  ?'Songs already in this set\'s folder on the stick are marked “already there” and left unticked. The stick has its own memory, so songs you copied to your DJ folder still go on it.'
+  :'Songs already copied to this folder are marked “already there” and left unticked, so after you add missing songs to your library you can load the same list again and copy only the new ones.';
  if(rbMode())rbBackups();
  $('#browser').style.display='none';if(RESULTS.length){render();checkCopied()}}
-document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{if(MODE===t.dataset.mode)return;MODE=t.dataset.mode;showMode();remember()}));
+$$('#copycard .dest').forEach(t=>t.addEventListener('click',()=>{if(MODE===t.dataset.mode)return;MODE=t.dataset.mode;showMode();remember()}));
 $('#usb_format').addEventListener('change',remember);$('#rb_convert').addEventListener('change',remember);
-// a rekordbox stick's backups (made before every export), with a way to put one back
-let RBT=null;
-async function rbBackups(){const stick=$('#dest').value.trim(),el=$('#rbbackups');if(!stick){el.innerHTML='';return}
+// a rekordbox stick's backups (made before every export), with a way to put one back.
+// Used in Set's panel and in the Sticks view: `current` says whether the box still shows that stick.
+async function backupsUI(stick,el,doneEl,current,after){if(!stick){el.innerHTML='';return}
  let r;try{r=await api('/api/stick/backups?stick='+encodeURIComponent(stick))}catch(e){return}
- if(!rbMode()||$('#dest').value.trim()!==stick)return;
- el.innerHTML=r.backups.length?`Backups of this stick's library <button type="button" class="tip" data-tip="Made automatically before every rekordbox export that changes this stick, and kept on this computer: the first one (the stick's library from before dubplate ever touched it) and the newest ones, 10 in all. Restore puts the stick's playlists and library back as they were then; what it holds now is backed up first. The music files on the stick aren't touched.">?</button>: <select id="rbpick">${r.backups.map(b=>`<option>${esc(b)}</option>`).join('')}</select> <button type="button" id="rbrestore">Restore…</button> <span id="rbrmsg"></span>`
-  :(r.rekordbox?'This stick already has a rekordbox library: it is backed up before dubplate adds to it.':'');
- const b=$('#rbrestore');if(!b)return;
- let armed=null; // the stick and backup the confirmation was shown for
- const disarm=()=>{armed=null;b.textContent='Restore…';$('#rbrmsg').textContent=''};
- $('#rbpick').onchange=disarm;
- b.onclick=async()=>{const want={stick:$('#dest').value.trim(),backup:$('#rbpick').value};
-  if(want.stick!==stick){rbBackups();return} // the box shows another stick now
-  if(!armed||armed.backup!==want.backup){armed=want;b.textContent='Yes, put it back';$('#rbrmsg').textContent=' The stick\'s playlists go back to how they were at '+want.backup+'.';return}
+ if(!current())return;
+ el.innerHTML=r.backups.length?`Backups of this stick's library <button type="button" class="tip" data-tip="Made automatically before every rekordbox export that changes this stick, and kept on this computer: the first one (the stick's library from before dubplate ever touched it) and the newest ones, 10 in all. Restore puts the stick's playlists and library back as they were then; what it holds now is backed up first. The music files on the stick aren't touched.">?</button>: <select class="rbpick" aria-label="Backup">${r.backups.map(b=>`<option>${esc(b)}</option>`).join('')}</select> <button type="button" class="rbrestore">Restore…</button> <span class="rbrmsg"></span>`
+  :(r.rekordbox?'This stick already has a rekordbox library: it is backed up before dubplate adds to it.':'No backups yet: one is made before dubplate first writes this stick.');
+ const b=el.querySelector('.rbrestore');if(!b)return;const pickEl=el.querySelector('.rbpick'),msg=el.querySelector('.rbrmsg');
+ let armed=null; // the backup the confirmation was shown for
+ const disarm=()=>{armed=null;b.textContent='Restore…';msg.textContent=''};
+ pickEl.onchange=disarm;
+ b.onclick=async()=>{const want={stick,backup:pickEl.value};
+  if(!current()){backupsUI(stick,el,doneEl,current,after);return}
+  if(!armed||armed.backup!==want.backup){armed=want;b.textContent='Yes, put it back';msg.textContent=' The stick\'s playlists go back to how they were at '+want.backup+'.';return}
   b.disabled=true;let x;try{x=await api('/api/stick/restore',armed)}catch(e){x={error:'dubplate didn\'t answer.'}}
-  if(x.error){$('#rbrmsg').innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`;b.disabled=false;disarm();return}
+  if(x.error){msg.innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`;b.disabled=false;disarm();return}
   const miss=x.missing||[];
-  $('#done').innerHTML=`<div class="banner ${miss.length||x.problem?'bad':'ok'}"><b>Restored</b> the stick's library from ${esc(armed.backup)}.`+(x.backup?` <span class="small">What it held just now is backed up too (${esc(x.backup)}).</span>`:'')+
+  doneEl.innerHTML=`<div class="banner ${miss.length||x.problem?'bad':'ok'}"><b>Restored</b> the stick's library from ${esc(armed.backup)}.`+(x.backup?` <span class="small">What it held just now is backed up too (${esc(x.backup)}).</span>`:'')+
    (miss.length?`<br>${miss.length} song${miss.length>1?'s':''} in the restored playlists ${miss.length>1?'were':'was'} taken off the stick by a later export - send ${miss.length>1?'those sets':'that set'} again to put ${miss.length>1?'them':'it'} back:<br><span class="small">${miss.slice(0,20).map(esc).join('<br>')}${miss.length>20?'<br>…':''}</span>`:'')+(x.problem?`<br><b>But ${esc(x.problem.replace(/\.+$/,''))}.</b> Try the stick on a deck before a gig, or restore another backup.`:'')+'</div>';
-  rbBackups()}}
-// songs already copied to the chosen folder (earlier runs) are hidden
+  backupsUI(stick,el,doneEl,current,after);if(after)after()}}
+let RBT=null;
+function rbBackups(){const stick=$('#dest').value.trim();backupsUI(stick,$('#rbbackups'),$('#done'),()=>rbMode()&&$('#dest').value.trim()===stick)}
+// songs already copied to the chosen place (earlier runs) are marked and left unticked
 let CHECKT=null,CHECKN=0;
 async function checkCopied(){if(rbMode()){CHECKN++;RESULTS.forEach(r=>{if(r.copied){r.copied=false;r.checked=r.status==='found'||r.status==='guess'}});skipTraktor();render();return} // a rekordbox playlist holds every ticked song
  const dest=$('#dest').value.trim();const srcs=RESULTS.filter(r=>r.file).map(r=>r.file.path);
  if(!srcs.length)return;const my=++CHECKN;
  const res=dest?await api('/api/copied',{dest,srcs,mode:MODE,usb_name:$('#usb_name').value}):{copied:[]};
- if(my!==CHECKN)return; // the tab or folder changed meanwhile: a newer check is on its way
+ if(my!==CHECKN)return; // the destination changed meanwhile: a newer check is on its way
  const got=new Set(res.copied);
  RESULTS.forEach(r=>{const was=r.copied;r.copied=!!(r.file&&got.has(r.file.path));if(r.copied)r.checked=false;else if(was)r.checked=r.status==='found'||r.status==='guess'});skipTraktor();render()}
 $('#dest').addEventListener('input',()=>{clearTimeout(CHECKT);CHECKT=setTimeout(checkCopied,500);clearTimeout(RBT);if(rbMode())RBT=setTimeout(rbBackups,500)});
-$('#usb_name').addEventListener('input',()=>{clearTimeout(CHECKT);CHECKT=setTimeout(checkCopied,500)}); // a stick remembers per playlist folder
+$('#usb_name').addEventListener('input',()=>{clearTimeout(CHECKT);CHECKT=setTimeout(checkCopied,500)}); // a stick remembers per set folder
+
+// ---- the library and the status chips
 async function info(){const i=await api('/api/info');$('#root').textContent=i.root;
- if(!i.ready){$('#libinfo').textContent=`(reading your library for the first time… ${i.progress.toLocaleString()} songs so far)`;$('#rescan').classList.add('hidden')}
- else{$('#libinfo').textContent=`(${i.count.toLocaleString()} songs, checked ${i.scanned}${i.scanning?' · looking for new songs…':''})`;$('#rescan').classList.toggle('hidden',i.scanning)}
+ if(!i.ready){$('#libinfo').textContent=`(reading your library for the first time… ${i.progress.toLocaleString()} songs so far)`;$('#rescan').disabled=true}
+ else{$('#libinfo').textContent=`(${i.count.toLocaleString()} songs, checked ${i.scanned}${i.scanning?' · looking for new songs…':''})`;$('#rescan').disabled=!!i.scanning}
+ $('#navlib').textContent=i.ready?i.count.toLocaleString():'…';
  window.INFO=i;remoteLimits();if(!DEST.files&&i.dest){DEST.files=i.dest;if(MODE==='files')$('#dest').value=i.dest}if(MODE==='files')$('#dest').placeholder=i.example;
  if(i.appdir)$('#appdir').textContent=i.appdir;
  if(stickMode()&&!$('#dest').value)$('#dest').placeholder=STICKEG();
@@ -331,60 +515,105 @@ async function info(){const i=await api('/api/info');$('#root').textContent=i.ro
  const gf=$('#getffmpeg');if(gf)gf.onclick=async()=>{const r=await api('/api/install_ffmpeg',{});if(r&&r.error){$('#ffmpeghelp').textContent=r.error;return}info()};
  if(i.ffmpeg_installing)setTimeout(info,2000);
  $('#ver').textContent='dubplate '+i.version;if(!window.VER)window.VER=i.version;
+ $('#traktorbtn').classList.toggle('hidden',!i.traktor);
+ $('#chips').innerHTML=(i.soulseek?`<a class="chip" href="#soulseek"><i></i>Soulseek</a>`:'')+
+  (i.traktor?`<a class="chip" href="#settings" data-goto="dj"><i></i>Traktor · ${i.traktor.toLocaleString()}</a>`:'')+
+  (i.ffmpeg?'':`<a class="chip" href="#settings" data-goto="music" title="Converting songs for older decks needs ffmpeg"><i class="w"></i>no ffmpeg</a>`);
+ if(VIEW==='library')libView(true);
  if(i.scanning)setTimeout(info,1000)}
-showMode();info();
-$('#rescan').onclick=async e=>{e.preventDefault();await api('/api/rescan',{});await info();const wait=async()=>{const i=await api('/api/info');if(i.scanning)return setTimeout(wait,1000);info();if(window.LAST)match(window.LAST)};wait()};
+$('#rescan').onclick=async()=>{await api('/api/rescan',{});await info();const wait=async()=>{const i=await api('/api/info');if(i.scanning)return setTimeout(wait,1000);info();if(window.LAST)match(window.LAST)};wait()};
+async function libView(fromInfo){const i=window.INFO;if(!i)return;
+ $('#libtiles').innerHTML=`<div class="tile ok"><b>${i.ready?i.count.toLocaleString():'…'}</b><span>songs</span></div>`+
+  `<div class="tile"><b>${esc(i.scanned||'…')}</b><span>last checked${i.scanning?' · checking now':''}</span></div>`+
+  `<div class="tile ${i.traktor?'acc':'zero'}"><b>${i.traktor?i.traktor.toLocaleString():'–'}</b><span>${i.traktor?'songs in Traktor':'no Traktor collection'}</span></div>`+
+  `<div class="tile ${i.soulseek?'acc':'zero'}"><b>${i.soulseek?'✓':'–'}</b><span>${i.soulseek?'Soulseek connected':'Soulseek not set up'}</span></div>`;
+ if(fromInfo)return;
+ let S;try{S=await api('/api/settings')}catch(e){return}
+ const f=[{path:S.music,exists:true,main:true},...(S.extra_folders||[])];
+ $('#libfolders').innerHTML=f.map(x=>`<div class="extra ${x.exists===false?'missing':''}"><span>📁 ${esc(x.path)}${x.main?' <span class="small">(main)</span>':''}${x.exists===false?' (not found on this computer)':''}</span></div>`).join('')}
+async function libSearch(){const q=$('#libq').value.trim();if(!q)return;$('#libres').innerHTML='<p class="small">Looking…</p>';
+ const r=await api('/api/search',{q,prefer:$('#prefer').value});
+ $('#libres').innerHTML=r.files.length?`<table class="plain"><thead><tr><th></th><th>Song</th><th>Format</th><th>Where</th></tr></thead><tbody>`+r.files.map(f=>`<tr><td><button class="play" data-play="${esc(f.path)}" title="Listen">▶</button></td><td><b>${esc(f.title)}</b> <span class="small">by ${esc(f.artist)}</span></td><td><span class="fmt">${esc(f.ext.toUpperCase())}</span></td><td class="path">${esc(f.rel)}</td></tr>`).join('')+'</tbody></table>':'<p class="small">Nothing found.</p>'}
+$('#libgo').onclick=libSearch;$('#libq').onkeydown=e=>{if(e.key==='Enter')libSearch()};
+$('#libres').onclick=e=>{const t=e.target;if(t.dataset.play)playToggle(t)};
+function playToggle(t){const au=$('#audio');const src='/api/play?path='+encodeURIComponent(t.dataset.play);if(au.dataset.p===t.dataset.play&&!au.paused){au.pause();t.textContent='▶';return}
+ $$('.play').forEach(b=>b.textContent='▶');au.src=src;au.dataset.p=t.dataset.play;au.play();t.textContent='❚❚';au.onended=()=>t.textContent='▶'}
+
+// ---- Set: loading a list
 const drop=$('#drop');drop.onclick=()=>$('#file').click();
-drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');
-drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');if(e.dataTransfer.files[0])loadFile(e.dataTransfer.files[0])};
+const vset=$('#v_set');
+vset.addEventListener('dragover',e=>{if(![...(e.dataTransfer?.types||[])].includes('Files'))return;e.preventDefault();drop.classList.add('over')});
+vset.addEventListener('dragleave',e=>{if(e.target===drop||!vset.contains(e.relatedTarget))drop.classList.remove('over')});
+vset.addEventListener('drop',e=>{if(!e.dataTransfer?.files?.[0])return;e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])});
 $('#file').onchange=e=>{if(e.target.files[0])loadFile(e.target.files[0]);e.target.value=''};
+$('#loadbtn').onclick=()=>$('#file').click();
+$('#pastebtn').onclick=()=>{PASTEOPEN=!PASTEOPEN||$('#pastebox').classList.contains('hidden');$('#pastebox').classList.toggle('hidden',!PASTEOPEN);setHead();if(PASTEOPEN)$('#paste').focus()};
+$('#traktorbtn').onclick=()=>{LISTNAME='Traktor';match({source:'traktor'})};
 $('#pastego').onclick=()=>{LISTNAME='pasted list';if(!$('#usb_name').value)$('#usb_name').value='My set';if(!$('#rb_name').value)$('#rb_name').value='My set';match({filename:'pasted.txt',text:$('#paste').value})};
 $('#prefer').onchange=()=>{remember();if(window.LAST)match(window.LAST)};
 function loadFile(f){LISTNAME=f.name.replace(/\.[^.]+$/,'');$('#usb_name').value=LISTNAME;$('#rb_name').value=LISTNAME;const r=new FileReader();r.onload=()=>{const b=new Uint8Array(r.result);let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));match({filename:f.name,data:btoa(s)})};r.readAsArrayBuffer(f)}
-async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';drop.innerHTML='<strong>Looking for your songs…</strong>'+($('#libinfo').textContent.includes('first time')?'<br><span class="small">(waiting for the library to finish reading - only slow the very first time)</span>':'');
- const res=await api('/api/match',{...req,prefer:$('#prefer').value});
- drop.innerHTML=`<strong>${esc(LISTNAME)}</strong> loaded. Drop another file to replace it.`;
+// the head of the Set view, and which parts show: the empty start, or the set and its panel
+function setHead(){const n=RESULTS.length;$('#setname').textContent=n?LISTNAME:'Your set';
+ if(n)$('#setsub').textContent=`${plural(n,'song')} on your list`;
+ $('#listcard').classList.toggle('hidden',!!n&&!PASTEOPEN);$('#results').classList.toggle('hidden',!n);
+ $('#pastebtn').textContent=PASTEOPEN&&!$('#pastebox').classList.contains('hidden')?'Hide the paste box':'Paste songs'}
+async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';if(location.hash!=='#set'&&VIEW!=='set')location.hash='#set';
+ const first=$('#libinfo').textContent.includes('first time');
+ $('#setsub').textContent='Looking for your songs…'+(first?' (waiting for the library to finish reading - only slow the very first time)':'');
+ drop.innerHTML='<strong>Looking for your songs…</strong>';
+ let res;try{res=await api('/api/match',{...req,prefer:$('#prefer').value})}catch(e){res={error:'dubplate didn\'t answer.'}}
+ drop.innerHTML=`<strong>Drop a file here</strong> or click to choose<br><span class="small">Spreadsheet (.csv, .xlsx), text file (one song per line), playlist (.m3u), or Traktor playlist (.nml)</span>`;
  if(res.choose){ // a Traktor file with several playlists: which one?
+  $('#setsub').textContent=RESULTS.length?`${plural(RESULTS.length,'song')} on your list`:'Choose a playlist.';
   $('#loaderr').innerHTML=`<span style="color:var(--ink)">That Traktor file has ${res.choose.length} playlists. Which one? </span><select id="nmlpick"><option value="">Choose a playlist…</option>`+
    res.choose.map((p,k)=>`<option value="${k}">${esc(p.name)} (${p.songs} song${p.songs===1?'':'s'})</option>`).join('')+'</select>';
   $('#nmlpick').onchange=e=>{const p=res.choose[+e.target.value];if(!p)return;LISTNAME=p.name.split(' / ').pop();$('#usb_name').value=$('#rb_name').value=LISTNAME;match({...req,playlist:p.name},keep)};return}
- if(res.error){$('#loaderr').textContent=res.error;return}
+ if(res.error){$('#loaderr').textContent=res.error;setHead();if(!RESULTS.length)$('#setsub').textContent='Load a list of songs: dubplate finds them in your library.';return}
  if(!keep&&req!==window.PREV)for(const k in SOUL)delete SOUL[k];window.PREV=req;
- RESULTS=res.results.map(r=>({...r,checked:r.status==='found'||r.status==='guess'}));FILTER=null;skipTraktor();render();
- $('#results').classList.remove('hidden');$('#copycard').classList.remove('hidden');$('#done').innerHTML='';$('#progress').classList.add('hidden');showMode();checkCopied()}
+ RESULTS=res.results.map(r=>({...r,checked:r.status==='found'||r.status==='guess'}));FILTER=null;PASTEOPEN=false;$('#pastebox').classList.add('hidden');skipTraktor();setHead();render();
+ $('#done').innerHTML='';$('#progress').classList.add('hidden');showMode();checkCopied()}
+
+// ---- Set: the song list
 function fileCell(r,i){
  if(!r.file){let h=`<span class="tag missing">NOT FOUND</span>`;
   if(r.suggestions.length){h+=`<div class="sugg"><span class="small">Did you mean:</span>`+r.suggestions.map((s,k)=>`<a data-i="${i}" data-s="${k}">${esc(s.rel)}</a>`).join('')+`</div>`}
   h+=`<div class="sugg"><a data-search="${i}">Search the library myself…</a></div>`;return h+soulBlock(i)}
- const f=r.file;let h=`<span class="tag ${r.status}">${{found:'FOUND',guess:'BEST GUESS',version:'OTHER VERSION ONLY'}[r.status]}</span> <b>${esc(f.title)}</b> <span class="small">by ${esc(f.artist)}</span><span class="fmt">${esc(f.ext.toUpperCase())}</span>`
+ const f=r.file;let h=(r.copied?`<span class="tag there">already ${PLACE()}</span> `:inTraktor(r)?`<span class="tag intk">in Traktor</span> `:'')+`<span class="tag ${r.status}">${{found:'FOUND',guess:'BEST GUESS',version:'OTHER VERSION ONLY'}[r.status]}</span> <b>${esc(f.title)}</b> <span class="small">by ${esc(f.artist)}</span><span class="fmt">${esc(f.ext.toUpperCase())}</span>`
  +` <button class="play" data-play="${esc(f.path)}" title="Listen">▶</button><div class="path">${esc(f.rel)}</div>`;
  if(r.note)h+=`<div class="note">${esc(r.note)}</div>`;
  if(r.alternatives.length){h+=`<div class="sugg"><select data-alt="${i}"><option value="">${r.alternatives.length} other version${r.alternatives.length>1?'s':''} in your library…</option>`+r.alternatives.map((a,k)=>`<option value="${k}">${esc(a.rel)}</option>`).join('')+`</select></div>`}
  return h+(r.status==='version'||r.status==='guess'?soulBlock(i):'')}
-// songs Traktor already has, hidden when that's asked for (not on a rekordbox stick: a playlist holds every song)
+// songs Traktor already has, when leaving those out is asked for (not on a rekordbox stick: a playlist holds every song)
 const inTraktor=r=>!rbMode()&&$('#skip_traktor').checked&&r.in_traktor&&!r.copied;
-const shown=r=>FILTER==='copied'?r.copied:FILTER==='traktor'?inTraktor(r):(!r.copied&&!inTraktor(r)&&(!FILTER||r.status===FILTER));
+const there=r=>r.copied||inTraktor(r);
+const shown=r=>FILTER==='copied'?r.copied:FILTER==='traktor'?inTraktor(r):FILTER==='look'?r.status!=='found':(!(HIDE&&there(r))&&(!FILTER||r.status===FILTER));
 function skipTraktor(){const on=$('#skip_traktor').checked&&!rbMode();RESULTS.forEach(r=>{if(r.in_traktor&&!r.copied&&r.file)r.checked=!on&&(r.status==='found'||r.status==='guess')});if(FILTER==='traktor'&&!on)FILTER=null}
 function render(){
  $('#traktoropt').classList.toggle('hidden',rbMode()||!RESULTS.some(r=>r.in_traktor));
- const c={found:0,guess:0,version:0,missing:0,copied:0,traktor:0};RESULTS.forEach(r=>r.copied?c.copied++:inTraktor(r)?c.traktor++:c[r.status]++);
- $('#summary').innerHTML=(c.found||!c.copied?`<span class="pill ok ${FILTER==='found'?'active':''}" data-f="found">✓ ${c.found} ${c.copied?'new ':''}found</span>`:'')+
-  (c.guess?`<span class="pill warn ${FILTER==='guess'?'active':''}" data-f="guess">? ${c.guess} best guess</span>`:'')+
-  (c.version?`<span class="pill alt ${FILTER==='version'?'active':''}" data-f="version" title="You don't have the exact version asked for (e.g. Extended Mix). Not copied unless you tick it.">≠ ${c.version} other version only</span>`:'')+
-  (c.missing?`<span class="pill bad ${FILTER==='missing'?'active':''}" data-f="missing">✕ ${c.missing} not found</span>`:'')+
-  (c.copied?`<span class="pill ok ${FILTER==='copied'?'active':''}" data-f="copied" style="opacity:.75" title="Already copied to ${PLACE()} on an earlier run. Click to see them (tick one to copy it again).">✓ ${c.copied} already ${usbMode()?'on the stick':'copied'}</span>`:'')+
-  (c.traktor?`<span class="pill ok ${FILTER==='traktor'?'active':''}" data-f="traktor" style="opacity:.75" title="Your Traktor collection already has these. Click to see them (tick one to copy it anyway).">♪ ${c.traktor} already in Traktor</span>`:'')+
-  `<span class="small" style="align-self:center">of ${RESULTS.length} songs on your list</span>`;
+ const c={found:0,guess:0,version:0,missing:0,copied:0,traktor:0};RESULTS.forEach(r=>{c[r.status]++;if(r.copied)c.copied++;else if(inTraktor(r))c.traktor++});
+ if(FILTER==='copied'&&!c.copied||FILTER==='traktor'&&!c.traktor)FILTER=null;
+ const tile=(f,cls,n,word,title)=>`<button type="button" class="tile ${cls} ${FILTER===f?'active':''} ${n?'':'zero'}" data-f="${f}" ${title?`title="${esc(title)}"`:''}><b>${n}</b><span>${word}</span></button>`;
+ $('#summary').innerHTML=tile('found','ok',c.found,'found')+tile('guess','warn',c.guess,'best guess','A close match (a typo, a different spelling): listen to check it.')+
+  tile('version','alt',c.version,'other version only','You don\'t have the exact version asked for (e.g. Extended Mix). Not copied unless you tick it.')+tile('missing','bad',c.missing,'not found');
+ const look=c.guess+c.version+c.missing;
+ $('#fchips').innerHTML=`<button type="button" class="fc ${!FILTER?'on':''}" data-f="">All ${RESULTS.length}</button>`+
+  (look&&c.found?`<button type="button" class="fc ${FILTER==='look'?'on':''}" data-f="look">Needs a look ${look}</button>`:'')+
+  (c.copied?`<button type="button" class="fc ${FILTER==='copied'?'on':''}" data-f="copied" title="Already copied ${PLACE()} on an earlier run: marked and left unticked. Tick one to copy it again.">Already ${PLACE()} ${c.copied}</button>`:'')+
+  (c.traktor?`<button type="button" class="fc ${FILTER==='traktor'?'on':''}" data-f="traktor" title="Your Traktor collection already has these: marked and left unticked. Tick one to copy it anyway.">In Traktor ${c.traktor}</button>`:'')+
+  (c.copied||c.traktor?`<button type="button" class="fc toggle" data-hide="1">${HIDE?'Show songs already there':'Hide songs already there'}</button>`:'');
  $('#dlmissing').classList.toggle('hidden',!(c.missing||c.version));soulButtons();$('#dltip').classList.toggle('hidden',!(c.missing||c.version));
- $('#filterinfo').textContent=FILTER==='copied'?`These were already copied to ${PLACE()}. Tick one to copy it again.`:FILTER==='traktor'?'Traktor already has these. Tick one to copy it anyway.':FILTER?'Showing only one group. Click it again to show all.':(c.missing?'Songs that weren\'t found are shown in red. Click a suggestion to use it instead.':'')+(c.copied?' Already-copied songs are hidden.':'');
- const order={missing:0,guess:1,found:2};
+ const hiddenNow=HIDE&&!FILTER?c.copied+c.traktor:0;
+ $('#filterinfo').textContent=FILTER==='copied'?`These are already ${PLACE()}. Tick one to copy it again.`:FILTER==='traktor'?'Traktor already has these. Tick one to copy it anyway.':FILTER?'Showing only one group. Click it again to show all.':
+  (c.missing?'Songs that weren\'t found are shown in red. Click a suggestion to use it instead.':'')+(hiddenNow?` ${plural(hiddenNow,'song')} already there ${hiddenNow===1?'is':'are'} hidden.`:'');
  const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>shown(r));
- if(!rows.length&&!FILTER&&(c.copied||c.traktor))$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already copied to ${PLACE()} or in Traktor. 🎉`:'Traktor already has everything found. 🎉'):`Everything found has already been copied to ${PLACE()}. 🎉`;
- $('#tbody').innerHTML=rows.map(([r,i])=>`<tr class="${r.status}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'}></td><td class="small">${r.row??''}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`).join('');
+ if(!rows.length&&!FILTER&&hiddenNow)$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already ${PLACE()} or in Traktor. 🎉`:'Traktor already has everything found. 🎉'):`Everything found is already ${PLACE()}. 🎉`;
+ $('#tbody').innerHTML=rows.map(([r,i])=>`<tr class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small">${r.row??''}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`).join('');
  const sel=RESULTS.filter(r=>r.checked&&r.file);const bytes=sel.reduce((a,r)=>a+(r.file.size||0),0);
- $('#go').textContent=`${rbMode()?'Make the rekordbox playlist with':usbMode()?'Make USB with':'Copy'} ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length;$('#gohint').textContent=sel.length?kb(bytes):'';
-}
-$('#summary').onclick=e=>{const f=e.target.closest('[data-f]');if(!f)return;FILTER=FILTER===f.dataset.f?null:f.dataset.f;render()};
+ $('#go').textContent=`${rbMode()?'Make the rekordbox playlist with':usbMode()?'Put on the stick:':'Copy'} ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length;$('#gohint').textContent=sel.length?kb(bytes):'';
+ renderSoul()}
+const filterClick=e=>{const h=e.target.closest('[data-hide]');if(h){HIDE=!HIDE;remember();render();return}
+ const f=e.target.closest('[data-f]');if(!f)return;const v=f.dataset.f||null;FILTER=FILTER===v?null:v;render()};
+$('#summary').onclick=filterClick;$('#fchips').onclick=filterClick;
 $('#all').onchange=e=>{RESULTS.forEach(r=>{if(r.file&&shown(r))r.checked=e.target.checked});render()};
 $('#skip_traktor').onchange=()=>{remember();skipTraktor();render()};
 $('#tbody').onchange=e=>{const t=e.target;
@@ -397,8 +626,7 @@ $('#tbody').onclick=async e=>{const t=e.target;
  if(t.dataset.soulretry!=null){const i=+t.dataset.soulretry,D=downFor(RESULTS[i]);if(D)D.dismissed=true;const S=SOUL[i];
   if(S&&S.cands){S.failed=D&&D.gone?'slskd no longer lists that download.':'That download didn\'t work.';S.cands=S.cands.filter(c=>!(D&&c.username===D.username&&c.filename===D.filename));S.pick=0;S.want=!!(S.cands[0]&&S.cands[0].good);
    if(!S.cands.length){findOnSoulseek([i]);return}}else findOnSoulseek([i]);render();return}
- if(t.dataset.play){const au=$('#audio');const src='/api/play?path='+encodeURIComponent(t.dataset.play);if(au.dataset.p===t.dataset.play&&!au.paused){au.pause();t.textContent='▶';return}
-  document.querySelectorAll('.play').forEach(b=>b.textContent='▶');au.src=src;au.dataset.p=t.dataset.play;au.play();t.textContent='❚❚';au.onended=()=>t.textContent='▶';return}
+ if(t.dataset.play){playToggle(t);return}
  if(t.dataset.s!=null){const r=RESULTS[t.dataset.i];r.file=r.suggestions[t.dataset.s];r.alternatives=r.suggestions.filter((_,k)=>k!=t.dataset.s);r.status='found';r.note='you picked this';r.checked=true;render();return}
  if(t.dataset.search!=null){const r=RESULTS[t.dataset.search];
   const cell=t.closest('td');cell.insertAdjacentHTML('beforeend',`<div class="row" style="margin-top:6px"><input type="text" placeholder="type artist or song words" value="${esc(r.label)}"><button>Search</button></div><div class="sugg"></div>`);
@@ -409,13 +637,14 @@ $('#tbody').onclick=async e=>{const t=e.target;
 $('#dlmissing').onclick=()=>{const rows=[['Row','Song','Problem','What your library has instead']];RESULTS.filter(r=>r.status==='missing'||r.status==='version').forEach(r=>rows.push([r.row??'',r.label,r.status==='missing'?'not found':'only a different version',r.status==='missing'?(r.suggestions[0]?.rel||''):r.file.rel]));
  const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download=LISTNAME+' - missing songs.csv';a.click()};
-// folder browser
+
+// ---- Set: sending it
 async function ls(p){const r=await api('/api/ls?path='+encodeURIComponent(p));const b=$('#browser');b.style.display='block';
  b.innerHTML=(r.parent!=null?`<div data-p="${esc(r.parent)}">⬆ Up one level</div>`:'')+(r.path?`<div class="small" style="cursor:default">In <b>${esc(r.path)}</b> (${r.free} free) · click a folder to open it</div><div data-use="${esc(r.path)}" style="color:var(--acc)">✓ ${rbMode()?'Use this stick':'Copy into this folder'}</div>`:`<div class="small" style="cursor:default">This PC: pick a drive</div>`)+(r.error?`<div class="small" style="color:var(--bad)">${esc(r.error)}</div>`:'')+r.dirs.map(d=>`<div data-p="${esc(d.path)}">📁 ${esc(d.name)}</div>`).join('')}
 $('#browse').onclick=()=>{const b=$('#browser');if(b.style.display==='block'){b.style.display='none';return}ls($('#dest').value||'~')};
 $('#browser').onclick=e=>{const d=e.target.closest('div');if(!d)return;if(d.dataset.use){$('#dest').value=DEST[MODE]=d.dataset.use;$('#browser').style.display='none';remember();checkCopied();if(rbMode())rbBackups()}else if(d.dataset.p!=null){if(d.dataset.p)$('#dest').value=DEST[MODE]=d.dataset.p;ls(d.dataset.p);if(rbMode())rbBackups()}};
 ['dest','folders','number','playlist','playlist_format'].forEach(k=>$('#'+k).addEventListener('change',remember));
-// the box belongs to the tab that's open: only typing / browsing changes that tab's folder
+// the box belongs to the destination that's chosen: only typing / browsing changes its folder
 $('#dest').addEventListener('input',()=>{DEST[MODE]=$('#dest').value});
 $('#dest').addEventListener('change',()=>{DEST[MODE]=$('#dest').value;remember();if(rbMode())rbBackups()});
 $('#go').onclick=async()=>{const dest=$('#dest').value.trim();if(!dest){$('#dest').focus();$('#gohint').textContent=stickMode()?'Pick your USB stick first.':'Type or browse to a folder first.';return}
@@ -427,16 +656,22 @@ $('#go').onclick=async()=>{const dest=$('#dest').value.trim();if(!dest){$('#dest
  const res=await api('/api/copy',{dest,items,folders:$('#folders').checked,number:$('#number').checked,playlist:!usbMode()&&$('#playlist').checked,playlist_format:$('#playlist_format').value,list_name:LISTNAME,
   mode:usbMode()?'usb':'files',usb_format:$('#usb_format').value,usb_name:$('#usb_name').value});
  if(res.error){$('#done').innerHTML=`<div class="banner bad">${esc(res.error)}</div>`;$('#go').disabled=false;return}
- $('#progress').classList.remove('hidden');
- const tick=async()=>{const j=await api('/api/job/'+res.job);$('#barfill').style.width=(100*j.n/Math.max(1,j.total))+'%';
-  $('#ptext').textContent=`${j.n} of ${j.total} songs${j.current?' · '+(jobMode==='usb'?'checking / converting ':'')+j.current:''}`;
-  if(!j.finished)return setTimeout(tick,400);
+ followCopy(res.job,{wrap:$('#progress'),bar:$('#barfill'),text:$('#ptext')},jobMode==='usb',j=>{
+  if(!j){$('#done').innerHTML='<div class="banner bad">Lost track of the copy (was dubplate restarted?).</div>';$('#go').disabled=false;return}
   const miss=RESULTS.filter(r=>r.status==='missing'||(r.status==='version'&&!r.checked)).length;
   if(MODE===jobMode){const doneSet=new Set(j.done_srcs);RESULTS.forEach(r=>{if(r.file&&doneSet.has(r.file.path)){r.copied=true;r.checked=false}})}FILTER=null;render();
-  let h=`<div class="banner ${j.errors.length?'bad':'ok'}"><b>Done.</b> ${j.copied+j.converted} copied to <b>${esc(j.dest)}</b>`+(j.converted?` (${j.converted} converted so the decks can play them)`:'')+(j.skipped?`, ${j.skipped} were already there (left alone)`:'')+'.'+(j.unchecked?`<br><span class="small">${j.unchecked} WAV/AIFF file${j.unchecked>1?'s were':' was'} copied without checking (ffprobe isn't installed): older decks only play them at 44.1/48 kHz, 16/24-bit.</span>`:'')+(j.playlist?`<br>Playlist: ${esc(j.playlist)}`:'')+`<br><span class="small">Copied songs are now hidden from the list above.</span></div>`;
-  if(j.errors.length)h+=`<div class="banner bad"><b>${j.errors.length} couldn't be copied:</b><br>`+j.errors.map(e=>esc(e.src)+'<br><span class="small">'+esc(e.msg)+'</span>').join('<br>')+'</div>';
-  if(miss)h+=`<div class="banner bad">${miss} song${miss>1?'s were':' was'} not in your library (or only in a different version). Use the download button above to save the list.</div>`;
-  $('#done').innerHTML=h;$('#go').disabled=false};tick()};
+  let h=copyReport(j)+`<div class="small" style="margin-top:6px">Copied songs are now marked “already there” in the list.</div>`;
+  if(miss)h+=`<div class="banner bad">${miss} song${miss>1?'s were':' was'} not in your library (or only in a different version). Use the download button above the list to save them.</div>`;
+  $('#done').innerHTML=h;$('#go').disabled=false})};
+// follow a copy job: progress into P, then onEnd(job)
+function followCopy(job,P,usb,onEnd){P.wrap.classList.remove('hidden');P.bar.style.width='0%';
+ const tick=async()=>{let j;try{j=await api('/api/job/'+job)}catch(e){return setTimeout(tick,1000)}
+  if(j.error){P.text.textContent='Lost track of the copy (was dubplate restarted?).';return onEnd&&onEnd(null)}
+  P.bar.style.width=(100*j.n/Math.max(1,j.total))+'%';
+  P.text.textContent=`${j.n} of ${j.total} songs${j.current?' · '+(usb?'checking / converting ':'')+j.current:''}`;
+  if(!j.finished)return setTimeout(tick,400);onEnd&&onEnd(j)};tick()}
+function copyReport(j){let h=`<div class="banner ${j.errors.length?'bad':'ok'}"><b>Done.</b> ${j.copied+j.converted} copied to <b>${esc(j.dest)}</b>`+(j.converted?` (${j.converted} converted so the decks can play them)`:'')+(j.skipped?`, ${j.skipped} were already there (left alone)`:'')+'.'+(j.unchecked?`<br><span class="small">${j.unchecked} WAV/AIFF file${j.unchecked>1?'s were':' was'} copied without checking (ffprobe isn't installed): older decks only play them at 44.1/48 kHz, 16/24-bit.</span>`:'')+(j.playlist?`<br>Playlist: ${esc(j.playlist)}`:'')+'</div>';
+ if(j.errors.length)h+=`<div class="banner bad"><b>${j.errors.length} couldn't be copied:</b><br>`+j.errors.map(e=>esc(e.src)+'<br><span class="small">'+esc(e.msg)+'</span>').join('<br>')+'</div>';return h}
 const STAGES={starting:'Starting',recovering:'Finishing an export that was interrupted',planning:'Planning',converting:'Converting songs for older decks',analysing:'Analysing songs (tempo, key, waveforms)',checking:'Checking the stick',copying:'Copying / converting songs',database:'Writing the stick\'s library',verifying:'Checking what was written',publishing:'Finishing',done:'Done'};
 async function makeRekordbox(stick){
  const name=$('#rb_name').value.trim()||LISTNAME;$('#rb_name').value=name;
@@ -445,26 +680,88 @@ async function makeRekordbox(stick){
  remember();$('#go').disabled=true;$('#done').innerHTML='';
  let res;try{res=await api('/api/rekordbox',{stick,name,convert:$('#rb_convert').value,items})}catch(e){res={error:'dubplate didn\'t answer.'}}
  if(res.error){$('#done').innerHTML=`<div class="banner bad">${esc(res.error)}</div>`;$('#go').disabled=false;return}
- $('#progress').classList.remove('hidden');
- const tick=async()=>{let j;try{j=await api('/api/rbjob/'+res.job)}catch(e){return setTimeout(tick,1000)}
-  if(j.error==='not found'){$('#done').innerHTML='<div class="banner bad">Lost track of the export (was dubplate restarted?).</div>';$('#go').disabled=false;return}
-  const p=j.progress||{};if(p.total)$('#barfill').style.width=(100*(p.done||0)/p.total)+'%'; // stages without a count keep the bar where it was
-  $('#ptext').textContent=`${STAGES[p.stage]||p.stage}${p.total?` · ${p.done} of ${p.total}`:''}${p.current?' · '+p.current:''}`;
+ followRb(res.job,stick,{wrap:$('#progress'),bar:$('#barfill'),text:$('#ptext')},html=>{$('#done').innerHTML=html;$('#go').disabled=false;rbBackups()})}
+// follow a rekordbox export: progress into P, then onEnd(the report as HTML)
+function followRb(job,stick,P,onEnd){P.wrap.classList.remove('hidden');P.bar.style.width='0%';
+ const tick=async()=>{let j;try{j=await api('/api/rbjob/'+job)}catch(e){return setTimeout(tick,1000)}
+  if(j.error==='not found')return onEnd('<div class="banner bad">Lost track of the export (was dubplate restarted?).</div>');
+  const p=j.progress||{};if(p.total)P.bar.style.width=(100*(p.done||0)/p.total)+'%'; // stages without a count keep the bar where it was
+  P.text.textContent=`${STAGES[p.stage]||p.stage}${p.total?` · ${p.done} of ${p.total}`:''}${p.current?' · '+p.current:''}`;
   if(!j.finished)return setTimeout(tick,500);
-  $('#go').disabled=false;rbBackups();
-  if(j.error){$('#done').innerHTML=`<div class="banner bad">${esc(j.error)}</div>`;return}
+  if(j.error)return onEnd(`<div class="banner bad">${esc(j.error)}</div>`);
   const r=j.report;
   let h=`<div class="banner ${r.errors.length?'bad':'ok'}"><b>Done.</b> The playlist <b>${esc(r.playlist)}</b> on <b>${esc(stick)}</b> has ${r.tracks} song${r.tracks===1?'':'s'}`+
    ` (${r.copied} copied${r.converted?`, ${r.converted} of them converted for older decks`:''}${r.reused?`, ${r.reused} already on the stick`:''}).`+
    (r.traktor?`<br><span class="small">${r.traktor} with Traktor's beat grid, key and cue points.</span>`:'')+
    (r.verified?'':'<br><span class="small">The stick couldn\'t be checked after writing - try it on a deck before the gig.</span>')+
-   (r.backup?`<br><span class="small">The stick's library from before is backed up (${esc(r.backup)}); you can restore it below.</span>`:'')+
+   (r.backup?`<br><span class="small">The stick's library from before is backed up (${esc(r.backup)}); you can restore it.</span>`:'')+
    `<br><span class="small">On the deck: plug the stick in, choose it as the source, and find the set under <b>PLAYLIST</b>. Eject it properly before unplugging.</span></div>`;
   if(r.warnings.length)h+=`<div class="banner">${r.warnings.map(esc).join('<br>')}</div>`;
   if(r.errors.length)h+=`<div class="banner bad"><b>${r.errors.length} left out:</b><br>`+r.errors.map(([p,e])=>(p?esc(p)+'<br>':'')+'<span class="small">'+esc(e)+'</span>').join('<br>')+'</div>';
-  $('#done').innerHTML=h};tick()}
+  onEnd(h)};tick()}
+
+// ---- Sticks: what's on each stick, and adding a playlist or set from a folder
+let STICKS=[],STICK=null,STICKBUSY=false;const STICKMSG={},STICKKIND={};
+async function loadSticks(){let r;try{r=await api('/api/sticks')}catch(e){r={sticks:[]}}
+ const picked=STICKS.filter(s=>s.picked&&!(r.sticks||[]).some(x=>x.path===s.path));STICKS=[...(r.sticks||[]),...picked];
+ if(STICK){const n=STICKS.find(s=>s.path===STICK.path);if(n)STICK=n}
+ drawStickList();if(!STICK&&STICKS.length===1)STICK=STICKS[0];if(!STICKBUSY)drawStick()} // (a stick being written keeps its progress)
+function drawStickList(){$('#sticklist').innerHTML=STICKS.length?STICKS.map((s,k)=>`<button type="button" class="stick ${STICK&&STICK.path===s.path?'on':''}" data-k="${k}"><b>${esc(s.name)}</b><span>${s.rekordbox?`rekordbox library · ${plural(s.playlists.length,'playlist')}`:s.sets.length?plural(s.sets.length,'set folder'):s.error?'not readable':'empty'}</span><span>${s.free?esc(s.free)+' free'+(s.total?' of '+esc(s.total):''):''}</span></button>`).join('')
+  :'<p class="small" style="margin:0 0 8px">No USB sticks found. Plug one in and click <b>Look again</b>, or choose a folder.</p>'}
+$('#sticklist').onclick=e=>{const b=e.target.closest('[data-k]');if(!b||STICKBUSY)return;STICK=STICKS[+b.dataset.k];drawStickList();drawStick()};
+$('#sticksreload').onclick=()=>{if(!STICKBUSY)loadSticks()};
+$('#stickpick').onclick=()=>{const b=$('#br_stick');if(b.style.display==='block'){b.style.display='none';return}
+ pick(b,STICK?STICK.path:'~','Use this as the stick',async f=>{const s=await api('/api/stick?path='+encodeURIComponent(f));s.picked=true;STICKS=STICKS.filter(x=>x.path!==s.path);STICKS.push(s);STICK=s;drawStickList();drawStick()})};
+async function refreshStick(){if(!STICK)return;const s=await api('/api/stick?path='+encodeURIComponent(STICK.path));s.picked=STICK.picked;STICKS=STICKS.map(x=>x.path===s.path?s:x);STICK=s;drawStickList();drawStick()}
+function drawStick(){const s=STICK,m=$('#stickmain');
+ if(!s){m.innerHTML='<section class="card"><p class="small" style="margin:0">Plug in a USB stick and pick it on the left, or choose a folder to use as one.</p></section>';return}
+ const away=window.INFO&&INFO.here===false,kind=away?'usb':(STICKKIND[s.path]||(s.rekordbox||!s.sets.length?'rb':'usb'));
+ const ticked=RESULTS.filter(r=>r.checked&&r.file).length;
+ const conv=kind==='rb'?`<select id="st_conv" aria-label="Convert to">${$('#rb_convert').innerHTML}</select>`:`<select id="st_conv" aria-label="Convert to">${$('#usb_format').innerHTML}</select>`;
+ m.innerHTML=`<section class="card"><div class="row" style="justify-content:space-between;align-items:baseline"><div class="vtitle"><h2 class="panelh" style="margin:0">${esc(s.name)}</h2><span class="small">${esc(s.path)}</span></div><span class="small">${s.free?esc(s.free)+' free'+(s.total?' of '+esc(s.total):''):''}</span></div>${s.error?`<p class="err">${esc(s.error)}</p>`:''}</section>
+ <div class="grid2">
+  <section class="card"><h2 class="panelh">On the stick</h2>
+   ${s.rekordbox?(s.playlists.length?`<table class="plain"><thead><tr><th>Playlist</th><th>Songs</th></tr></thead><tbody>${s.playlists.map(p=>`<tr><td>${esc(p.name)}</td><td class="small">${p.songs}</td></tr>`).join('')}</tbody></table>`:'<p class="small">A rekordbox library with no playlists yet.</p>')+`<p class="small" style="margin:8px 0 0">${plural(s.tracks,'song')} in its rekordbox library.</p>`:'<p class="small">No rekordbox library yet.</p>'}
+   ${s.sets.length?`<h3 class="subh" style="margin-top:14px">Set folders</h3><table class="plain"><thead><tr><th>Folder</th><th>Songs</th></tr></thead><tbody>${s.sets.map(f=>`<tr><td>${esc(f.name)}</td><td class="small">${f.songs}</td></tr>`).join('')}</tbody></table>`:''}
+  </section>
+  <section class="card"><h2 class="panelh">Add to this stick</h2>
+   <div class="dests" role="radiogroup" aria-label="What to add">
+    <button type="button" class="dest ${kind==='rb'?'active':''}" data-kind="rb" role="radio" aria-checked="${kind==='rb'}" ${away?`disabled title="${esc(AWAY)}"`:''}><b>🎛 A rekordbox playlist</b><span>In the decks' library browser, with BPM, key and waveforms.</span></button>
+    <button type="button" class="dest ${kind==='usb'?'active':''}" data-kind="usb" role="radio" aria-checked="${kind==='usb'}"><b>💾 A plain set folder</b><span>A numbered folder for the deck's folder view.</span></button>
+   </div>
+   <div class="srcs">
+    <div class="dest"><b>From a folder</b><span>Every song in it and the folders inside it, in name order.</span>
+     <div class="row" style="margin-top:6px"><input type="text" id="st_folder" placeholder="a folder of songs" spellcheck="false"><button type="button" id="st_browse">Browse…</button></div><div class="browser" id="br_st"></div>
+     <label class="small stackl">${kind==='rb'?'Playlist name':'Folder name on the stick'} <input type="text" id="st_name" spellcheck="false"></label>
+     <label class="small stackl">Songs older decks can't play become ${conv}</label>
+     <div class="row" style="margin-top:8px"><button class="primary" type="button" id="st_go">${kind==='rb'?'Make the playlist':'Copy the folder'}</button><span class="small" id="st_hint"></span></div></div>
+    <div class="dest"><b>From the set in Set</b><span>${RESULTS.length?`${esc(LISTNAME)} · ${plural(ticked,'ticked song')}`:'No set loaded yet.'}</span><div class="row" style="margin-top:6px"><button type="button" id="st_set">${RESULTS.length?'Send it from Set…':'Go to Set…'}</button></div></div>
+    ${window.INFO&&INFO.traktor?`<div class="dest"><b>From a Traktor playlist</b><span>Pick one from your Traktor collection, check it in Set, then send it here.</span><div class="row" style="margin-top:6px"><button type="button" id="st_traktor">Choose a Traktor playlist…</button></div></div>`:''}
+   </div>
+   <div id="st_progress" class="hidden"><div class="bar"><i id="st_bar"></i></div><div class="small" id="st_text"></div></div>
+   <div id="st_done">${STICKMSG[s.path]||''}</div>
+  </section>
+ </div>
+ ${kind==='rb'?`<section class="card"><h2 class="panelh">Backups of this stick's library</h2><div id="st_backups" class="small"></div></section>`:''}`;
+ const cv=$('#st_conv');cv.value=kind==='rb'?$('#rb_convert').value:$('#usb_format').value;
+ cv.onchange=()=>{(kind==='rb'?$('#rb_convert'):$('#usb_format')).value=cv.value;remember()};
+ m.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{if(STICKBUSY)return;STICKKIND[s.path]=b.dataset.kind;drawStick()});
+ $('#st_browse').onclick=()=>{const b=$('#br_st');if(b.style.display==='block'){b.style.display='none';return}pick(b,$('#st_folder').value||window.INFO?.root||'~','Use this folder',f=>{$('#st_folder').value=f;if(!$('#st_name').value)$('#st_name').value=f.replace(/[\\/]+$/,'').split(/[\\/]/).pop()})};
+ $('#st_folder').addEventListener('change',()=>{const f=$('#st_folder').value.trim();if(f&&!$('#st_name').value)$('#st_name').value=f.replace(/[\\/]+$/,'').split(/[\\/]/).pop()});
+ $('#st_set').onclick=()=>{MODE=kind==='rb'?'rb':'usb';DEST[MODE]=s.path;remember();showMode();location.hash='#set'};
+ const tb=$('#st_traktor');if(tb)tb.onclick=()=>{MODE=kind==='rb'?'rb':'usb';DEST[MODE]=s.path;remember();showMode();LISTNAME='Traktor';match({source:'traktor'})};
+ $('#st_go').onclick=async()=>{const folder=$('#st_folder').value.trim(),name=$('#st_name').value.trim()||folder.replace(/[\\/]+$/,'').split(/[\\/]/).pop();
+  if(!folder){$('#st_hint').textContent='Choose a folder first.';$('#st_folder').focus();return}
+  $('#st_hint').textContent='';STICKMSG[s.path]='';$('#st_done').innerHTML='';$('#st_go').disabled=true;STICKBUSY=true;
+  const P={wrap:$('#st_progress'),bar:$('#st_bar'),text:$('#st_text')};
+  const end=html=>{STICKBUSY=false;STICKMSG[s.path]=html;P.wrap.classList.add('hidden');refreshStick()};
+  let res;try{res=kind==='rb'?await api('/api/rekordbox',{stick:s.path,name,convert:cv.value,folder}):await api('/api/copy',{dest:s.path,folder,mode:'usb',usb_format:cv.value,usb_name:name})}catch(e){res={error:'dubplate didn\'t answer.'}}
+  if(res.error){end(`<div class="banner bad">${esc(res.error)}</div>`);return}
+  if(kind==='rb')followRb(res.job,s.path,P,end);else followCopy(res.job,P,true,j=>end(j?copyReport(j):'<div class="banner bad">Lost track of the copy.</div>'))};
+ if(kind==='rb')backupsUI(s.path,$('#st_backups'),$('#st_done'),()=>VIEW==='sticks'&&STICK===s,refreshStick)}
+
 // ---- Soulseek (through the user's slskd)
-// SOUL: per row of the current list -> {job, state, cands, pick, want, error, failed}
+// SOUL: per row of the current list -> {job, state, cands, pick, want, error, failed, ahead, note}
 // DOWNS: every download dubplate asked slskd for (kept across lists and re-matches) -> watched
 const SOUL={},DOWNS=[];
 const soulRows=()=>RESULTS.map((r,i)=>[r,i]).filter(([r])=>r.status==='missing'||r.status==='version');
@@ -474,11 +771,12 @@ const songKey=r=>{const a=r.ask||{};return (a.artist+'|'+a.title+'|'+a.album).to
 const downFor=r=>DOWNS.find(d=>d.song===songKey(r)&&!d.dismissed);
 function candLine(c){return `<span class="badge ${c.good?'good':c.other_version?'warn':''}">${c.good?'exact':c.other_version?'other version':'close'}</span><span class="badge">${esc(c.quality)}</span>`+
  ` <b>${esc(c.name)}</b> <span class="small">· ${mb(c.size)}${c.seconds?' · '+dur(c.seconds):''} · from ${esc(c.username)} · ${c.free_slot?'can send now':'queue '+c.queue}</span>`}
+const waitText=S=>S.state==='searching'?(S.note?`Searching Soulseek… <span style="color:var(--warn)">${esc(S.note)}</span>`:'Searching Soulseek…'):S.ahead==null?'Waiting to search…':S.ahead===0?'Next to search':`Waiting to search (${S.ahead} ahead, one at a time)`;
 function soulBlock(i){const r=RESULTS[i],D=downFor(r);
  if(D)return `<div class="soul">${downLine(D,i)}</div>`;
  const S=SOUL[i];
  if(!S)return INFO&&INFO.soulseek?`<div class="sugg"><a data-soul="${i}">🔎 Find on Soulseek</a></div>`:'';
- if(S.state==='waiting'||S.state==='searching')return `<div class="soul">🔎 ${S.state==='searching'?(S.note?`Searching Soulseek… <span style="color:var(--warn)">${esc(S.note)}</span>`:'Searching Soulseek…'):S.ahead==null?'Waiting to search…':S.ahead===0?'Next to search':`Waiting to search (${S.ahead} ahead, one at a time)`} <span class="small">(${esc(S.query||'')})</span></div>`;
+ if(S.state==='waiting'||S.state==='searching')return `<div class="soul">🔎 ${waitText(S)} <span class="small">(${esc(S.query||'')})</span></div>`;
  if(S.state==='error')return `<div class="soul" style="color:var(--bad)">Soulseek: ${esc(S.error)} <a data-soul="${i}">Try again</a></div>`;
  if(!S.cands.length)return `<div class="soul">Nothing on Soulseek right now <span class="small">(searched “${esc(S.query)}”)</span>. <a data-soul="${i}">Search again</a></div>`;
  const c=S.cands[S.pick];
@@ -491,12 +789,33 @@ function downLine(D,i){const st=D.state||'';
  if(st.startsWith('Completed'))return `<span style="color:var(--bad)">✕ Download ${esc((st.split(',')[1]||'failed').trim().toLowerCase())}.</span> <a data-soulretry="${i}">Choose another file</a>`;
  if(st.includes('InProgress'))return `⬇ Downloading… ${Math.round(D.percent||0)}%`;
  return `⏳ Waiting in ${esc(D.username)}'s queue${D.place?' (#'+D.place+')':''}`}
+// the Soulseek view: every song of the set with a search or a download, and a count in the top bar
+function renderSoul(){const rows=[];RESULTS.forEach((r,i)=>{const S=SOUL[i],D=downFor(r);if(S||D)rows.push({r,i,S,D})});
+ const c={searching:0,waiting:0,down:0,none:0,found:0,done:0};
+ for(const {S,D} of rows){if(D){if((D.state||'').includes('Succeeded'))c.done++;else if(!D.done)c.down++}
+  else if(S.state==='searching')c.searching++;else if(S.state==='waiting')c.waiting++;else if(S.state==='done')S.cands.length?c.found++:c.none++}
+ const busy=c.searching+c.waiting+c.down;const nb=$('#navsoul');nb.textContent=busy||'';nb.classList.toggle('busy',!!busy);
+ if(VIEW!=='soulseek')return;
+ const on=window.INFO&&INFO.soulseek;
+ $('#soulsub').innerHTML=!on?'Not connected yet: set up slskd in <a href="#settings" data-goto="soul">Settings → Soulseek</a>.':rows.length?`${plural(rows.length,'song')} from ${esc(LISTNAME)}${c.waiting?' · searched one at a time, as slskd allows':''}`:'';
+ $('#soultiles').innerHTML=`<div class="tile acc ${c.searching?'':'zero'}"><b>${c.searching}</b><span>searching now</span></div><div class="tile ${c.waiting?'':'zero'}"><b>${c.waiting}</b><span>waiting their turn</span></div>`+
+  `<div class="tile ok ${c.down+c.found+c.done?'':'zero'}"><b>${c.down}</b><span>downloading${c.found?` · ${c.found} found, pick in Set`:''}${c.done?` · ${c.done} done`:''}</span></div><div class="tile warn ${c.none?'':'zero'}"><b>${c.none}</b><span>nothing found</span></div>`;
+ $('#soulstop').classList.toggle('hidden',!c.waiting);
+ $('#soulbody').innerHTML=rows.map(({r,i,S,D})=>{let st,file='';
+  if(D){st=downLine(D,i).replace(/<a [^>]*>.*?<\/a>/g,'');file=`<span class="small">${esc(String(D.filename).split(/[\\/]/).pop())} · from ${esc(D.username)}</span>`}
+  else if(S.state==='waiting'||S.state==='searching')st=waitText(S);
+  else if(S.state==='error')st=`<span style="color:var(--bad)">${esc(S.error)}</span>`;
+  else if(!S.cands.length)st='Nothing on Soulseek right now';
+  else{const k=S.cands[S.pick];st=S.want?'Ticked to download (in Set)':`${plural(S.cands.length,'file')} found: pick one in Set`;file=`<span class="small">${esc(k.quality)} · ${esc(k.name)} · ${mb(k.size)}</span>`}
+  return `<tr><td>${esc(r.label)}</td><td>${st}</td><td>${file}</td></tr>`}).join('');
+ $('#soulempty').innerHTML=rows.length?'':on?'Nothing searched yet. In <a href="#set">Set</a>, click <b>🔎 Find on Soulseek</b> for songs that weren\'t found.':''}
+$('#soulstop').onclick=async()=>{$('#soulstop').disabled=true;try{await api('/api/slskd/search/stop',{})}finally{$('#soulstop').disabled=false}};
 function soulButtons(){const rows=soulRows(),todo=rows.filter(([r,i])=>!SOUL[i]&&!downFor(r)),want=Object.entries(SOUL).filter(([i,S])=>S.want&&S.cands&&S.cands.length&&RESULTS[i]&&!downFor(RESULTS[i]));
  const b=$('#soulall');b.classList.toggle('hidden',!rows.length);$('#soultip').classList.toggle('hidden',!rows.length);
  b.textContent=INFO&&INFO.soulseek?(todo.length?`🔎 Find ${todo.length} on Soulseek`:'🔎 Search Soulseek again'):'🔎 Find missing songs on Soulseek…';
  $('#soulbar').classList.toggle('hidden',!want.length&&!$('#soulmsg').textContent);
  $('#souldl').classList.toggle('hidden',!want.length);$('#souldl').textContent=`⬇ Download ${want.length} from Soulseek`}
-$('#soulall').onclick=()=>{if(!(INFO&&INFO.soulseek)){openSettings('Connect your slskd below to look for missing songs on Soulseek.');return}
+$('#soulall').onclick=()=>{if(!(INFO&&INFO.soulseek)){goSettings('soul','Connect your slskd below to look for missing songs on Soulseek.');return}
  const free=soulRows().filter(([r])=>!downFor(r)),todo=free.filter(([,i])=>!SOUL[i]);findOnSoulseek((todo.length?todo:free).map(([,i])=>i))};
 async function findOnSoulseek(rows){rows=rows.filter(i=>RESULTS[i]&&!downFor(RESULTS[i]));if(!rows.length)return;
  const songs=rows.map(i=>({key:String(i),...splitLabel(RESULTS[i])}));
@@ -521,7 +840,7 @@ $('#souldl').onclick=async()=>{const want=Object.entries(SOUL).filter(([i,S])=>S
  let ok=0,bad=[];want.forEach(([i,S],k)=>{const res=r.results[k]||{},c=S.cands[S.pick];
   if(res.ok){ok++;DOWNS.push({song:songKey(RESULTS[i]),username:c.username,filename:c.filename,state:'Queued',percent:0,since:Date.now(),guess:RESULTS[i].status==='guess'?RESULTS[i].file.path:null});S.want=false;S.failed=null}
   else bad.push(`${RESULTS[i].label}: ${res.error}`)});
- $('#soulmsg').innerHTML=(ok?`${ok} queued in slskd. Progress shows under each song; as each one finishes, dubplate looks for it in your library.`:'')+
+ $('#soulmsg').innerHTML=(ok?`${ok} queued in slskd. Progress shows under each song and in the Soulseek view; as each one finishes, dubplate looks for it in your library.`:'')+
   (bad.length?`<br><span style="color:var(--bad)">Couldn't queue ${bad.length}: ${bad.map(esc).join('; ')}</span>`:'');render();watchTransfers()};
 let WATCH=null,LOOKING=false;
 async function watchTransfers(){clearTimeout(WATCH);const active=DOWNS.filter(D=>!D.done);if(!active.length)return;
@@ -543,24 +862,27 @@ async function afterDownloads(fresh){$('#soulmsg').textContent='Downloads finish
  let found=0,still=0;for(const D of fresh){const r=RESULTS.find(r=>songKey(r)===D.song);
   if(r&&(r.status==='found'||r.status==='guess')&&!(D.guess&&r.file.path===D.guess)){D.found=true;found++}else still++}
  $('#soulmsg').innerHTML=(found?`✓ ${found} downloaded song${found>1?'s are':' is'} now in your library and ready to copy.`:'')+
-  (still?` <span style="color:var(--warn)">${still} downloaded but not found in your library folders. Is slskd's download folder one of them? <a href="#" id="soulsettings">⚙ Settings → Also look in</a></span>`:'');
- const ss=$('#soulsettings');if(ss)ss.onclick=e=>{e.preventDefault();openSettings()};render()}
-// ---- folder pickers (Settings)
+  (still?` <span style="color:var(--warn)">${still} downloaded but not found in your library folders. Is slskd's download folder one of them? <a href="#settings" data-goto="music">Settings → Music folders</a></span>`:'');
+ render()}
+
+// ---- folder pickers
 async function pick(box,start,useText,onUse){const r=await api('/api/ls?path='+encodeURIComponent(start));box.style.display='block';
  box.innerHTML=(r.parent!=null?`<div data-p="${esc(r.parent)}">⬆ Up one level</div>`:'')+(r.path?`<div class="small" style="cursor:default">In <b>${esc(r.path)}</b> · click a folder to open it</div><div data-use="${esc(r.path)}" style="color:var(--acc)">✓ ${useText}</div>`:`<div class="small" style="cursor:default">This PC: pick a drive</div>`)+(r.error?`<div class="small" style="color:var(--bad)">${esc(r.error)}</div>`:'')+r.dirs.map(d=>`<div data-p="${esc(d.path)}">📁 ${esc(d.name)}</div>`).join('');
  box.onclick=e=>{const d=e.target.closest('div');if(!d)return;if(d.dataset.use){box.style.display='none';onUse(d.dataset.use)}else if(d.dataset.p!=null)pick(box,d.dataset.p,useText,onUse)}}
-// ---- settings
+
+// ---- Settings: one section at a time
+function setSection(sec){$$('#setnav a').forEach(a=>a.classList.toggle('on',a.dataset.sec===sec));$$('.setsec').forEach(d=>d.classList.toggle('hidden',d.dataset.sec!==sec));$('#savebar').classList.toggle('hidden',sec==='updates')}
+$('#setnav').onclick=e=>{const a=e.target.closest('[data-sec]');if(!a)return;e.preventDefault();setSection(a.dataset.sec)};
 let SET=null,EXTRAS=[],SLSKD=null;
 function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<div class="extra ${f.exists===false?'missing':''}"><span>📁 ${esc(f.path)}${f.exists===false?' (not found on this computer)':''}</span><button data-rmextra="${k}" title="Stop looking in this folder (nothing is deleted)">Remove</button></div>`).join(''):'<p class="small" style="margin:0 0 6px">No other folders.</p>';
  const dl=SLSKD&&SLSKD.downloads_here,has=dl&&EXTRAS.some(f=>f.path===dl);
  $('#addslskdfolder').classList.toggle('hidden',!dl||has);if(dl)$('#addslskdfolder').textContent='+ Add slskd’s download folder';
  $('#slskdfolderinfo').textContent=SLSKD&&SLSKD.downloads&&!SLSKD.downloads_here?`slskd saves downloads to “${SLSKD.downloads}”, which isn't a folder on this computer (slskd probably runs in Docker, where folders have other names). Use “+ Add a folder…” to pick the same folder as this computer sees it.`:(dl&&!has?`slskd saves downloads to ${dl}. Add it so songs you download are found.`:'')}
-async function openSettings(msg){SET=await api('/api/settings');$('#setcard').classList.remove('hidden');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
+async function openSettings(msg){SET=await api('/api/settings');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
  $('#set_url').value=SET.slskd.url;traktorView();$('#set_key').value='';keyState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
- $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();$('#setcard').scrollIntoView({behavior:'smooth'});if(SET.slskd.key_set)testSlskd(true)}
-$('#opensettings').onclick=e=>{e.preventDefault();openSettings()};$('#setclose').onclick=()=>$('#setcard').classList.add('hidden');
+ $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true)}
 function traktorView(){const T=SET.traktor||{};$('#traktor_off').checked=!!T.off;$('#set_traktor').value=T.off?'':(T.folder||'');$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=!!T.off;
  $('#traktorinfo').innerHTML=T.off?'Not used.':T.error?`<span style="color:var(--bad)">${esc(T.error)}</span>`:T.file?`<span style="color:var(--ok)">✓ ${T.songs.toLocaleString()} songs</span> in ${esc(T.file)}${T.folder?'':' (found automatically)'}`:'No Traktor collection found on this computer. Choose its folder if you use Traktor.'}
 $('#traktor_off').onchange=e=>{$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=e.target.checked};
@@ -593,8 +915,8 @@ $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body=
  SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();$('#set_key').value='';keyState();
  $('#setmsg').innerHTML='<span style="color:var(--ok)">✓ Saved.</span> Reading the library again…';await info();if(RESULTS.length)render();
  const done=async()=>{const i=await api('/api/info');if(i.scanning)return setTimeout(done,1000);info();
-  $('#setmsg').innerHTML=`<span style="color:var(--ok)">✓ Saved.</span> ${i.count.toLocaleString()} songs in your library folders.`+(window.LAST?' <a href="#" id="rematch">Look for your list again</a>':'');
-  const rm=$('#rematch');if(rm)rm.onclick=e=>{e.preventDefault();match(window.LAST)}};setTimeout(done,800)};
+  $('#setmsg').innerHTML=`<span style="color:var(--ok)">✓ Saved.</span> ${i.count.toLocaleString()} songs in your library folders.`+(window.LAST?' <a href="#set" id="rematch">Look for your list again</a>':'');
+  const rm=$('#rematch');if(rm)rm.onclick=()=>match(window.LAST)};setTimeout(done,800)};
 // ---- tooltips: hover or keyboard focus shows them, a tap toggles them (phones)
 const tipbox=$('#tipbox');let TIPON=null,TIPAT=0;
 function showTip(el){const t=el.dataset.tip;if(!t)return;if(TIPON!==el)TIPAT=Date.now();if(TIPON&&TIPON!==el)TIPON.classList.remove('on');
@@ -642,5 +964,6 @@ $('#updgo').onclick=()=>install('/api/update/apply','Updating to '+(UPD&&UPD.lat
 $('#updlater').onclick=()=>{try{sessionStorage.setItem('sc_later',UPD.latest)}catch(e){}$('#updcard').classList.add('hidden')};
 $('#updcheck').onclick=e=>{e.preventDefault();$('#updstatus').textContent='Checking for updates…';upd(true)};
 $('#updauto').onchange=e=>api('/api/update/settings',{auto:e.target.checked});
-upd(false);
+// ---- start
+showMode();setHead();show(location.hash.slice(1)||'set');info();upd(false);
 </script></body></html>

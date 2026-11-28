@@ -4,7 +4,21 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-alpha.4
 
-**Test build.** Soulseek searches no longer trip over each other.
+**Test build.** A new layout, sticks you can manage on their own, and Soulseek searches that
+no longer trip over each other.
+
+- **A new layout.** A bar across the top with one view per job: **Set** (your list),
+  **Library**, **Sticks**, **Soulseek** and **Settings**. Each view keeps its place while
+  you're in another.
+- **Where the set goes sits beside the list.** Choosing a folder, a plain USB stick or a
+  rekordbox stick no longer changes the list: songs already there are marked "already there"
+  and left unticked, and **Hide songs already there** hides them if you like.
+- **Sticks view.** Shows what's on each stick plugged in (its rekordbox playlists, read from
+  the stick itself, or its set folders), its backups with Restore, and puts **a whole folder**
+  on a stick as a rekordbox playlist or a plain set, no list needed.
+- **From Traktor…** in Set loads a playlist straight from your Traktor collection.
+- **Soulseek view.** Every search and download for the set in one place, with a count in the
+  top bar.
 
 - **Songs are searched on Soulseek one at a time, in list order.** slskd takes one search at
   a time and turned the rest down ("slskd answered 429: Only one concurrent operation is
