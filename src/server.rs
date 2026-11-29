@@ -443,8 +443,12 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             let (ff, fp) = copy::ffmpeg_path();
             let fi = FFMPEG_INSTALL.lock().unwrap().clone();
             let home = paths::home();
+            // the music folder chosen in Settings, when it couldn't be opened at start (a shared
+            // folder whose computer is off or on another network): the page says so
+            let same = |a: &str, b: &str| paths::normcase(a.trim_end_matches(['/', '\\'])) == paths::normcase(b.trim_end_matches(['/', '\\']));
+            let music_away = discover::setting_str("music").filter(|m| !ctx.music_from_cli && !same(m, &lib.root()));
             json!({
-                "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(),
+                "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(), "music_away": music_away,
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
                 "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,

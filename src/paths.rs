@@ -185,6 +185,32 @@ pub fn isdir(p: &str) -> bool {
     Path::new(p).is_dir()
 }
 
+/// the computer a Windows shared folder is on (\\host\share\… or //host/share/…); None for
+/// anything else, and on Linux and the Mac (where // is just a path)
+pub fn share_host(p: &str) -> Option<&str> {
+    if !WINDOWS {
+        return None;
+    }
+    let rest = p.strip_prefix(r"\\").or_else(|| p.strip_prefix("//"))?;
+    let host = rest.split(['\\', '/']).next()?;
+    (!host.is_empty() && host != "?" && host != ".").then_some(host)
+}
+
+/// whether a folder can be opened, without a long wait for a computer that isn't there: for a
+/// shared folder, its computer must answer on the file-sharing port within 1.5 s first (Windows
+/// can otherwise take half a minute to give up)
+pub fn reachable_dir(p: &str) -> bool {
+    if let Some(host) = share_host(p) {
+        use std::net::{TcpStream, ToSocketAddrs};
+        let wait = std::time::Duration::from_millis(1500);
+        let answers = (host, 445).to_socket_addrs().is_ok_and(|mut a| a.any(|a| TcpStream::connect_timeout(&a, wait).is_ok()));
+        if !answers {
+            return false;
+        }
+    }
+    isdir(p)
+}
+
 pub fn exists(p: &str) -> bool {
     Path::new(p).exists()
 }
@@ -515,6 +541,20 @@ pub fn human(n: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn shared_folders_and_their_computer() {
+        if WINDOWS {
+            assert_eq!(share_host(r"\\myserver\music"), Some("myserver"));
+            assert_eq!(share_host("//myserver.local/music/Shiv"), Some("myserver.local"));
+            assert_eq!(share_host(r"\\?\C:\Music"), None, "a long local path");
+            assert_eq!(share_host(r"C:\Music"), None);
+            assert!(!reachable_dir(r"\\no-such-computer.invalid\music"), "a computer that isn't there");
+        } else {
+            assert_eq!(share_host("//home/me/Music"), None, "// is just a path here");
+            assert!(reachable_dir("/"));
+        }
+    }
     use super::*;
 
     #[test]

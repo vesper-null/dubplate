@@ -218,10 +218,10 @@ fn resolve_music(arg: Option<String>) -> String {
     if let Some(m) = arg {
         return m;
     }
-    if let Some(m) = discover::setting_str("music").filter(|m| paths::isdir(m)) {
+    if let Some(m) = discover::setting_str("music").filter(|m| paths::reachable_dir(m)) {
         return m;
     }
-    paths::join(&paths::home(), "Music")
+    paths::join(&paths::home(), "Music") // (the page says when the chosen folder couldn't be opened)
 }
 
 fn main() {

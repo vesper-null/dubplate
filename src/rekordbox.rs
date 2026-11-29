@@ -1541,6 +1541,37 @@ mod tests {
     }
 
     #[test]
+    fn the_dj_apps_colour_stars_genre_and_comment_go_on_the_stick() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let songs = setup(tmp.path());
+        let song = &songs[0];
+        // a Traktor collection that knows the song: red, 4 stars, a genre, puppi3's hype in the comment
+        let tk = tmp.path().join("tk");
+        std::fs::create_dir_all(&tk).unwrap();
+        let (dir, file) = song.path.rsplit_once(['/', '\\']).unwrap();
+        let kb = std::fs::metadata(&song.path).unwrap().len().div_ceil(1024);
+        let loc: String = dir.trim_start_matches('/').split(['/', '\\']).map(|d| format!("/:{d}")).collect();
+        std::fs::write(tk.join("collection.nml"), format!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="no" ?><NML VERSION="19"><COLLECTION ENTRIES="1"><ENTRY TITLE="{}" ARTIST="Artist"><LOCATION DIR="{loc}/:" FILE="{file}" VOLUME=""></LOCATION><INFO FILESIZE="{kb}" GENRE="Techno" COMMENT="peak time · Hype 8" RANKING="204" COLOR="1"></INFO></ENTRY></COLLECTION></NML>"#,
+            song.title
+        )).unwrap();
+        crate::discover::save_setting("traktor_folder", serde_json::Value::from(tk.to_string_lossy().into_owned()));
+        crate::discover::save_setting("mixxx_folder", serde_json::Value::from("off"));
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let r = export_set(&stick.to_string_lossy(), "Colours", std::slice::from_ref(song), None, &[], &|_| {}).unwrap();
+        assert!(r.errors.is_empty() && r.tracks == 1, "{r:?}");
+        let bytes = std::fs::read(stick.join("PIONEER/rekordbox/export.pdb")).unwrap();
+        let pdb = rbl_pdb::Pdb::parse(&bytes).unwrap();
+        let rows = pdb.track_rows(pdb.table(rbl_pdb::PageType::Tracks).unwrap());
+        let t = &rows[0];
+        assert_eq!((t.color_id, t.rating, t.comment.as_str()), (2, 4, "peak time · Hype 8"), "Traktor's red is rekordbox's red (2)");
+        let genres = pdb.named_rows(pdb.table(rbl_pdb::PageType::Genres).unwrap());
+        assert_eq!(genres.iter().find(|g| g.id == t.genre_id).map(|g| g.name.as_str()), Some("Techno"));
+    }
+
+    #[test]
     fn a_rekordbox_stick_from_loose_files() {
         let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = tempfile::tempdir().unwrap();

@@ -2,10 +2,11 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
-## 1.0.0-alpha.4
+## 1.0.0-beta.1
 
-**Test build.** A new layout, sticks you can manage on their own, and Soulseek searches that
-no longer trip over each other.
+**Beta: everything planned for 1.0.** A new layout, sticks you can manage on their own, BPM,
+key and loudness for your whole library, Mixxx, duplicates, and Soulseek searches that no
+longer trip over each other. (There was no alpha.4: it all comes together here.)
 
 - **A new layout.** A bar across the top with one view per job: **Set** (your list),
   **Library**, **Sticks**, **Soulseek** and **Settings**. Each view keeps its place while
@@ -62,7 +63,7 @@ no longer trip over each other.
   comment, rating and genre show in Set and the Library; hype is a column and a filter and
   counts in Songs that fit; and rekordbox sticks get the colour, stars, genre and comment.
 - **Keys in Camelot, Open Key or musical names.** Hover any key to see all three
-  (8A · 1m · A minor); **Settings → Analysis → Show keys as** chooses the one shown.
+  (8A · 1m · A minor); **Settings → Display → Show keys as** chooses the one shown.
 - **No more looking for a music server on Windows.** When it started, dubplate on Windows
   scanned your network for a server and asked for its address: left over from when it was
   made for one setup. Now it starts with your Music folder, as on Linux and the Mac, and a
@@ -70,8 +71,18 @@ no longer trip over each other.
   folders** like any folder. If an earlier version found your server, that shared folder
   becomes your music folder setting, so nothing changes for you. When the music folder has no
   songs, the page says so and links to the setting.
+- **A light or dark page,** or automatic: **Settings → Display**, which also has the key
+  notation.
+- **Browse → Folders** opens one folder at a time, with a trail back up.
+- **On a phone,** each song of the set is one block (the file under the song), the Library
+  table leaves loudness and length to the song's drawer, and Duplicates wraps.
 - **Credits** for puppi3's DJ tools, which dubplate's layout and look are modeled on, in
   **Settings → Updates** and the README.
+- **If your music folder can't be opened** (a shared folder whose computer is off, or on
+  another network), dubplate says so at the top of Set instead of quietly showing an empty
+  library, and doesn't wait long for it when it starts.
+- **Duplicates** no longer counts an instrumental named without brackets ("Song
+  Instrumental") or another numbered part ("Part 2", "Route One 046") as a copy.
 - Fixed: **▶** plays on the first press, shows … while the song loads, and stops on the next
   press. Menus, ticks and typing in Set are no longer lost while Soulseek searches (the list
   was drawn again every 1.5 s). All four Library tiles are filters now, the one in use

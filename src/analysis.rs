@@ -443,18 +443,30 @@ fn group_of(group: &str, t: &crate::library::Track, facts: Option<&Facts>, genre
         "artist" => or(&t.artist, "(no artist)"),
         "album" => if t.album.trim().is_empty() { "(no album)".into() } else { format!("{} – {}", or(&t.artist, "?"), t.album.trim()) },
         "genre" => or(genre, "(no genre)"),
-        "folder" => or(t.rel.split(['/', '\\']).next().unwrap_or(""), "(top folder)"),
         "key" => facts.map_or("(not analysed)".into(), |f| or(&f.camelot, "(no key heard)")),
         "color" => or(COLOR_NAMES.get(color as usize).copied().unwrap_or(""), "(no colour)"),
         _ => String::new(),
     }
 }
 
+/// browsing by folder: whether a song (`rel`, its path in the library) is inside the folder
+/// `inside` (folder names from the music folder down), and if so the folder it's in one level
+/// below that ("" = right in it)
+fn folder_step<'a>(rel: &'a str, inside: &[&str]) -> Option<&'a str> {
+    let mut dirs: Vec<&str> = rel.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
+    dirs.pop(); // the song's own file name
+    if dirs.len() < inside.len() || dirs.iter().zip(inside).any(|(a, b)| a != b) {
+        return None;
+    }
+    Some(dirs.get(inside.len()).copied().unwrap_or(""))
+}
+
 /// the Library view's numbers and charts, and a page of songs: `q` words to look for, `bpm_min` /
 /// `bpm_max`, `keys` Camelot codes, `hype_min`, `show` all | analysed | todo | differs | errors,
 /// `group` artist | album | genre | folder | key | color to browse by (its values come back as
-/// `groups`, counted under the other filters) and `in` the value chosen, `sort` title | bpm | key
-/// | lufs | secs | hype
+/// `groups`, counted under the other filters) and `in` the value chosen (for folders, a path
+/// like "Shiv/Nine Inch Nails": its songs, with its folders one level down as `groups`), `sort`
+/// title | bpm | key | lufs | secs | hype
 pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let s = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let n = |k: &str| b.get(k).and_then(Value::as_f64);
@@ -464,6 +476,12 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let show = s("show");
     let (group, chosen) = (s("group"), b.get("in").and_then(Value::as_str).map(str::to_string));
     let (apps, _) = crate::mixxx::dj_collections();
+    let inside_owned: Vec<String> = if group == "folder" {
+        chosen.as_deref().unwrap_or("").split('/').filter(|s| !s.is_empty()).map(str::to_string).collect()
+    } else {
+        Vec::new()
+    };
+    let inside: Vec<&str> = inside_owned.iter().map(String::as_str).collect();
     let mut rows: Vec<Row> = Vec::new();
     let (mut total, mut analysed, mut errors, mut differ, mut pending, mut hyped) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
     let mut bins = [0usize; 23]; // 70-185 BPM in 5s
@@ -512,7 +530,12 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 return;
             }
             // browsing: count what this song is filed under, then keep it if it's in the one chosen
-            if !group.is_empty() {
+            // (folders: songs inside the chosen one, counted by the folder one level down)
+            if group == "folder" {
+                let Some(step) = folder_step(&t.rel, &inside) else { return };
+                let g = if step.is_empty() { "(songs in this folder)".to_string() } else { step.to_string() };
+                *groups.entry(g).or_default() += 1;
+            } else if !group.is_empty() {
                 let g = group_of(&group, t, facts, genre, color);
                 *groups.entry(g.clone()).or_default() += 1;
                 if chosen.as_ref().is_some_and(|c| *c != g) {
@@ -687,10 +710,32 @@ fn same_audio(a: &[u32], b: &[u32]) -> bool {
 /// the version words of a title that always mean another recording, sorted
 fn recording_marks(title: &str) -> Vec<String> {
     const MARKS: [&str; 11] = ["acoustic", "instrumental", "inst", "remix", "live", "acapella", "cappella", "acappella", "dub", "karaoke", "drumless"];
-    let mut v: Vec<String> = crate::text::split_version_words(title).1.into_iter().filter(|w| MARKS.contains(&w.as_str())).collect();
+    // anywhere in the title ("TOY (Instrumental)", "KAGOSHIMA Instrumental"): copies of one
+    // song share their title's words, so only a word one copy has and the other lacks counts
+    let mut v: Vec<String> = crate::text::tokens(title).into_iter().filter(|w| MARKS.contains(&w.as_str())).collect();
     v.sort();
     v.dedup();
     v
+}
+
+/// numbers in a title outside brackets: a part, a movement, a numbered piece ("Part 3",
+/// "Route One 046"). Years and versions in brackets ("(2011 Remaster)") don't count.
+fn part_numbers(title: &str) -> Vec<u64> {
+    let (mut depth, mut out, mut cur) = (0i32, Vec::new(), String::new());
+    for c in title.chars().chain(std::iter::once(' ')) {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = (depth - 1).max(0),
+            _ => {}
+        }
+        if depth == 0 && c.is_ascii_digit() {
+            cur.push(c);
+        } else if !cur.is_empty() {
+            out.extend(cur.parse::<u64>().ok());
+            cur.clear();
+        }
+    }
+    out
 }
 
 /// the same audio: on average below this share of differing bits, and nowhere above SAME_WORST
@@ -718,6 +763,7 @@ pub fn duplicates(lib: &crate::library::Library) -> Value {
         version: String,
         /// words in it that always mean another recording ("acoustic", "instrumental", …)
         marks: Vec<String>,
+        parts: Vec<u64>,
         /// in the main music folder (not one of the "also look in" folders)
         main: bool,
     }
@@ -741,6 +787,7 @@ pub fn duplicates(lib: &crate::library::Library) -> Value {
                 lufs: f.lufs,
                 version: crate::text::split_version(&t.title).1,
                 marks: recording_marks(&t.title),
+                parts: part_numbers(&t.title),
                 main: paths::normcase(&t.path).starts_with(&main_folder),
             });
         });
@@ -765,7 +812,11 @@ pub fn duplicates(lib: &crate::library::Library) -> Value {
             let loud_apart = matches!((songs[i].lufs, songs[j].lufs), (Some(x), Some(y)) if (x - y).abs() > 2.0);
             // and titles that name different versions (an instrumental, an acoustic version, a
             // remix) are different recordings, however alike their music is
-            let other_version = !crate::text::same_version(&songs[i].version, &songs[j].version) || songs[i].marks != songs[j].marks;
+            // or different numbered parts of one work
+            let (pi, pj) = (&songs[i].parts, &songs[j].parts);
+            let other_version = !crate::text::same_version(&songs[i].version, &songs[j].version)
+                || songs[i].marks != songs[j].marks
+                || (!pi.is_empty() && !pj.is_empty() && pi != pj);
             if !loud_apart && !other_version && same_audio(&songs[i].fp, &songs[j].fp) {
                 let (a, b) = (root(&mut parent, i), root(&mut parent, j));
                 if a != b {
@@ -818,6 +869,19 @@ pub fn duplicates(lib: &crate::library::Library) -> Value {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn browsing_folders_one_level_at_a_time() {
+        let rel = "Shiv/Nine Inch Nails/The Fragile/01 Somewhat Damaged.flac";
+        assert_eq!(folder_step(rel, &[]), Some("Shiv"));
+        assert_eq!(folder_step(rel, &["Shiv"]), Some("Nine Inch Nails"));
+        assert_eq!(folder_step(rel, &["Shiv", "Nine Inch Nails", "The Fragile"]), Some(""), "right in it");
+        assert_eq!(folder_step(rel, &["Karine"]), None);
+        assert_eq!(folder_step(rel, &["Shiv", "Nine Inch Nails", "The Fragile", "More"]), None);
+        assert_eq!(folder_step("loose song.mp3", &[]), Some(""), "a song right in the music folder");
+        assert_eq!(folder_step("Shared\\Robyn\\Honey.mp3", &["Shared"]), Some("Robyn"), "Windows paths");
+    }
+
     use super::*;
 
     #[test]
@@ -849,6 +913,11 @@ mod tests {
         assert!(recording_marks("I Choose (from the film)").is_empty());
         assert_eq!(recording_marks("TOY (Instrumental)"), ["instrumental"]);
         assert!(recording_marks("Song (Remastered 2011)").is_empty());
+        assert_eq!(recording_marks("KAGOSHIMA Instrumental"), ["instrumental"], "outside brackets too");
+        assert_eq!(part_numbers("Route One 046"), [46]);
+        assert_eq!(part_numbers("Kingdom of Heaven, Prt. 3 – The Antediluvian Universe"), [3]);
+        assert_eq!(part_numbers("Part 2 [Live 1999]"), [2]);
+        assert!(part_numbers("Song (2011 Remaster)").is_empty(), "a year in brackets is the same song");
     }
 
     #[test]

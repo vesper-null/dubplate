@@ -367,7 +367,8 @@ bytes a song, until a file changes. **Settings → Analysis → Analyse new song
 (off unless you turn it on) does new and changed songs by themselves.
 
 - **Browse** (the column on the left) by artist, album, genre, folder, key or colour, with
-  counts; choosing one narrows the table. The genre is Traktor's or Mixxx's where they have
+  counts; choosing one narrows the table. Folders open one level at a time, with a trail back
+  up. The genre is Traktor's or Mixxx's where they have
   one, else the file's tag.
 - **The table** can be searched, sorted by BPM, key, hype, loudness or length, and filtered by
   a BPM range, a key and a hype; **Differs from Traktor** shows songs where Traktor heard
@@ -379,7 +380,7 @@ bytes a song, until a file changes. **Settings → Analysis → Analyse new song
 - **A song's drawer** shows dubplate's values next to Traktor's, its loudness range and file,
   and **Songs that fit after this one**.
 - **Keys** show in Camelot (8A), Open Key (1m, as Traktor shows them) or musical names (Am),
-  as chosen in **Settings → Analysis**; hover one to see all three.
+  as chosen in **Settings → Display**; hover one to see all three.
 - **Charts** of your library's BPMs and most common keys.
 
 Key detection isn't perfect for any tool (the best agree with people about 70–75% of the
@@ -471,8 +472,9 @@ settings file, and is never shown again after saving.
   [Traktor and Mixxx](#traktor-and-mixxx).
 - **Soulseek:** slskd's address and API key, and whether finished downloads move into your
   music folder; see [above](#finding-missing-songs-on-soulseek).
-- **Analysis:** whether new songs are analysed by themselves, and how keys are shown; see
+- **Analysis:** whether new songs are analysed by themselves; see
   [Library](#library-bpm-key-and-loudness).
+- **Display:** light, dark or automatic, and how keys are shown (kept in each browser).
 - **Updates:** the version, checking for updates, and going back.
 
 Settings can only be changed on the computer dubplate runs on, not from another device. The
@@ -633,7 +635,7 @@ cargo build --release  # target/release/dubplate
   updater shows them), then:
 
   ```
-  git tag v1.0.0-alpha.2 && git push origin v1.0.0-alpha.2
+  git tag v1.0.0-beta.1 && git push origin v1.0.0-beta.1
   ```
 
   The release gets both programs and a `SHA256SUMS` file the updater checks downloads against.
