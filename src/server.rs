@@ -1191,7 +1191,11 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
         Some(m) => {
             let m = paths::abspath(&paths::expanduser(m.trim()));
             if !paths::isdir(&m) {
-                return Err(format!("The music folder {m} doesn't exist."));
+                return Err(if m.starts_with(r"\\") || m.starts_with("//") {
+                    format!("Can't open {m}. If it's a shared folder on another computer, open it once in File Explorer so Windows signs you in, then save again.")
+                } else {
+                    format!("The music folder {m} doesn't exist.")
+                });
             }
             Some(m)
         }

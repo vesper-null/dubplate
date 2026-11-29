@@ -95,6 +95,7 @@ pre.yaml{background:var(--bg);border:1px solid var(--line);border-radius:9px;pad
 #soulbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;padding:10px 12px;border-radius:10px;background:var(--bg)}
 .legend{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:0}
 .err{color:var(--bad);margin-top:8px}
+#nomusic{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--warn-bg);border:1px solid var(--line);font-size:14px}
 
 main{margin:0 auto;padding:18px 18px 80px}
 /* ---- layout: a bar of views across the top (as in puppi3's DJ tools), one view at a time */
@@ -254,6 +255,7 @@ button.keytip{cursor:pointer}
   </div>
   <div id="loaderr" class="err"></div>
   <input type="file" id="file" class="hidden" accept=".csv,.tsv,.txt,.xlsx,.m3u,.m3u8,.nml">
+  <div id="nomusic" class="hidden"></div>
   <section class="card" id="listcard">
     <div class="drop" id="drop"><strong>Drop a file here</strong> or click to choose<br>
     <span class="small">Spreadsheet (.csv, .xlsx), text file (one song per line), playlist (.m3u), or Traktor playlist (.nml)</span></div>
@@ -619,6 +621,9 @@ async function info(){const i=await api('/api/info');$('#root').textContent=i.ro
  if(!i.ready){$('#libinfo').textContent=`(reading your library for the first time… ${i.progress.toLocaleString()} songs so far)`;$('#rescan').disabled=true}
  else{$('#libinfo').textContent=`(${i.count.toLocaleString()} songs, checked ${i.scanned}${i.scanning?' · looking for new songs…':''})`;$('#rescan').disabled=!!i.scanning}
  $('#navlib').textContent=i.ready?i.count.toLocaleString():'…';
+ // no songs where it looked (a new install, or music elsewhere): say where to choose the folder
+ const none=i.ready&&!i.scanning&&i.count===0;$('#nomusic').classList.toggle('hidden',!none);
+ if(none)$('#nomusic').innerHTML=`<b>No songs found in ${esc(i.root)}.</b> Choose where your music is in <a href="#settings" data-goto="music">Settings → Music folders</a>: a folder on this computer, another drive, or a shared folder on another computer (like <code>${i.windows?'\\\\myserver\\music':'/mnt/music'}</code>).`;
  window.INFO=i;remoteLimits();if(!DEST.files&&i.dest){DEST.files=i.dest;if(MODE==='files')$('#dest').value=i.dest}if(MODE==='files')$('#dest').placeholder=i.example;
  if(i.appdir)$('#appdir').textContent=i.appdir;
  if(stickMode()&&!$('#dest').value)$('#dest').placeholder=STICKEG();

@@ -63,6 +63,13 @@ no longer trip over each other.
   counts in Songs that fit; and rekordbox sticks get the colour, stars, genre and comment.
 - **Keys in Camelot, Open Key or musical names.** Hover any key to see all three
   (8A · 1m · A minor); **Settings → Analysis → Show keys as** chooses the one shown.
+- **No more looking for a music server on Windows.** When it started, dubplate on Windows
+  scanned your network for a server and asked for its address: left over from when it was
+  made for one setup. Now it starts with your Music folder, as on Linux and the Mac, and a
+  shared folder on another computer (`\\myserver\music`) is chosen in **Settings → Music
+  folders** like any folder. If an earlier version found your server, that shared folder
+  becomes your music folder setting, so nothing changes for you. When the music folder has no
+  songs, the page says so and links to the setting.
 - Fixed: **▶** plays on the first press, shows … while the song loads, and stops on the next
   press. Menus, ticks and typing in Set are no longer lost while Soulseek searches (the list
   was drawn again every 1.5 s). All four Library tiles are filters now, the one in use

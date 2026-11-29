@@ -43,7 +43,7 @@ use std::io::{IsTerminal, Write};
     about = "Copy a list of songs out of your music library (never moves or deletes)."
 )]
 struct Cli {
-    /// music library folder (default: ~/Music; on Windows: the music server's share, found automatically)
+    /// music library folder (default: the one chosen in Settings, else your Music folder)
     #[arg(long, global = true)]
     music: Option<String>,
     #[command(subcommand)]
@@ -205,18 +205,15 @@ fn colours() -> C {
 }
 
 /// every library folder: the main one and the "also look in" folders from Settings
-/// (only folders already known: no looking for a server)
 fn library_folders(music: Option<String>) -> Vec<String> {
     let mut v: Vec<String> = music.or_else(|| discover::setting_str("music")).into_iter().collect();
-    if !WINDOWS {
-        v.push(paths::join(&paths::home(), "Music"));
-    }
+    v.push(paths::join(&paths::home(), "Music"));
     v.extend(discover::setting_list("extra_folders"));
     v
 }
 
-/// the main music folder: --music, else the one chosen in Settings, else (Windows) the music
-/// server's share, else ~/Music
+/// the main music folder: --music, else the one chosen in Settings, else your Music folder
+/// (nothing is looked for on the network: a share is chosen in Settings like any folder)
 fn resolve_music(arg: Option<String>) -> String {
     if let Some(m) = arg {
         return m;
@@ -224,15 +221,14 @@ fn resolve_music(arg: Option<String>) -> String {
     if let Some(m) = discover::setting_str("music").filter(|m| paths::isdir(m)) {
         return m;
     }
-    if WINDOWS {
-        discover::windows_music_folder()
-    } else {
-        paths::join(&paths::home(), "Music")
-    }
+    paths::join(&paths::home(), "Music")
 }
 
 fn main() {
     update::remember_exe();
+    if WINDOWS {
+        discover::migrate_old_server();
+    }
     if WINDOWS && std::io::stdout().is_terminal() {
         // turn on colours in the old Windows console
         let _ = std::process::Command::new("cmd").args(["/C", ""]).status();

@@ -76,15 +76,14 @@ The last line tells macOS you trust it. dubplate isn't signed by a paid Apple de
 <div class="note tip"><strong>Already running?</strong>Running dubplate again while it's open just opens the page again. You can't start it twice by accident.</div>
 
 <h2 id="where-it-looks-for-your-music">Where it looks for your music</h2>
-<p>On Linux and the Mac dubplate starts with your <code>Music</code> folder. On Windows it looks for music on your home server first (see below) and otherwise asks. You can change this, and add more folders, any time in <a href="settings.html">Settings</a>.</p>
+<p>dubplate starts with your <code>Music</code> folder. You can change this, and add more folders, any time in <a href="settings.html">Settings</a>. If there are no songs there, the page says so and links to the setting.</p>
 <p>The first time, dubplate reads your whole library. That takes about a second for 25,000 songs on a local drive, longer over a network. After that it opens instantly and checks for new songs in the background.</p>
 
-<h3>Music on a home server (Windows)</h3>
-<p>If your music lives on a server and you copy to your Windows PC, dubplate finds the server by itself:</p>
+<h3>Music on another computer</h3>
+<p>If your music is on a home server or a NAS, choose its shared folder in <a href="settings.html">Settings → Music folders</a>, like <code>\\myserver\music</code> on Windows (or a drive letter mapped to it), or the folder it's mounted at on Linux and the Mac. dubplate never searches your network for it.</p>
 <ul>
-<li>It tries the server that worked last time, then scans your network for about a second, then asks you. Type the server's name (like <code>myserver.local</code>) and it keeps working even when the server's address changes.</li>
-<li>Windows asks you to sign in to the shared folder once, and remembers it.</li>
-<li>It expects the music at <code>\\server\home\Music</code>. If yours is somewhere else, pick it in <a href="settings.html">Settings</a>.</li>
+<li>On Windows, if dubplate can't open the shared folder, open it once in File Explorer so Windows signs you in (it can remember the password), then save the setting again.</li>
+<li>Use the computer's name (like <code>myserver.local</code>) rather than its address, and it keeps working when the address changes.</li>
 </ul>
 
 <h2 id="updates">Updates</h2>

@@ -32,7 +32,7 @@ step, for DJs of every level.
 [Rekordbox USB sticks](#rekordbox-usb-sticks) · [Traktor and Mixxx](#traktor-and-mixxx) ·
 [Library: BPM, key and loudness](#library-bpm-key-and-loudness) · [Duplicates](#duplicates) ·
 [Missing songs on Soulseek](#finding-missing-songs-on-soulseek) · [Settings](#settings) ·
-[What it remembers](#what-it-remembers) · [Windows](#windows-music-on-a-home-server) ·
+[What it remembers](#what-it-remembers) · [Windows](#windows-music-on-another-computer) ·
 [How matching works](#how-matching-works) · [Troubleshooting](#troubleshooting) ·
 [Development](#development)
 
@@ -462,8 +462,8 @@ settings file, and is never shown again after saving.
 
 **Settings** is in the bar at the top, one section at a time:
 
-- **Music folders:** the **main music folder** (on Windows the default is the music server's
-  share, found automatically) and folders to **also look in**, such as a second drive or the
+- **Music folders:** the **main music folder** (your Music folder until you choose another,
+  which can be a shared folder on another computer) and folders to **also look in**, such as a second drive or the
   folder your downloader saves to. Songs from them show the folder's name in front of their
   path.
 - **DJ apps:** the folders with Traktor's `collection.nml` and Mixxx's library (automatic when
@@ -504,27 +504,22 @@ folder on a stick.
 - Settings and memory from **songcopy** (dubplate's old name) are brought over the first time
   dubplate runs; the old folder is left in place.
 
-## Windows: music on a home server
+## Windows: music on another computer
 
-The music stays on the server; songs are copied over the network into a folder on the
-Windows PC. Double-click `dubplate-windows-x86_64.exe` (see [Install](#install)). It:
+dubplate starts with your **Music** folder, on Windows as on Linux and the Mac, and never
+looks around your network. If your music is on another computer (a home server or a NAS),
+choose its shared folder in **Settings → Music folders**, like `\\myserver\music`, or a
+drive letter you've mapped to it. Songs are copied over the network into the folder you
+copy to.
 
-- finds the server by itself on whatever network you're on: the name or address that worked
-  last time, then a ~1 second scan of the network, then asks you. Type the server's
-  name (like `myserver.local`) when asked, and it keeps working when the address changes,
-- has you sign in to the share once (`net use`, remembered),
-- opens the page. The folder picker shows the Windows drives.
-
-It expects the music at `\\<server>\home\Music` (Samba share `home` = the server user's home
-folder). Settings live in `%LOCALAPPDATA%\dubplate\settings.json`: `"server"` (name or
-address to try first) and `"share_music"` (e.g. `"music"` for `\\<server>\music`). You can
-always point it somewhere else with `dubplate.exe --music D:\Music`.
+If Windows hasn't signed in to that shared folder yet, dubplate can't open it: open it once in
+File Explorer (it asks for the other computer's username and password and can remember
+them), then save the setting again. Use the computer's name rather than its address (like
+`\\myserver.local\music`) and it keeps working when the address changes. `dubplate.exe
+--music D:\Music` points one run somewhere else.
 
 Windows may warn that the app is from an "unknown publisher" (it isn't code-signed):
 click **More info → Run anyway**.
-
-Moved the server to a new network? Make sure Samba (`hosts allow`) and the firewall allow
-the new network's addresses. dubplate finds the new address by itself.
 
 ## Opening the page from another device
 
