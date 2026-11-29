@@ -1,0 +1,41 @@
+# Developing dubplate
+
+You need [Rust](https://rustup.rs). Then:
+
+```
+cargo test             # unit tests, on a fake library in a temp folder (never real music)
+cargo build --release  # target/release/dubplate
+```
+
+- **Code layout** (`src/`):
+  - `library.rs`: reading the library and matching.
+  - `text.rs`: name normalisation, version tags, and a port of Python's difflib.
+  - `lists.rs`: reading lists.
+  - `copy.rs`: copying, USB conversion, the copy memory.
+  - `server.rs` and `page.html`: the web page.
+  - `discover.rs`: dubplate's settings file.
+  - `slskd.rs`: Soulseek through slskd (search, ranking, downloads), with a fake slskd for tests.
+  - `update.rs`: the updater.
+  - `rekordbox.rs`: rekordbox sticks (analysis, export, backups, restore) with rbxport's engine.
+  - `sticks.rs`: the sticks plugged in and what's on them; a folder's songs.
+  - `traktor.rs` / `mixxx.rs`: reading Traktor's collection and Mixxx's library.
+  - `playlists.rs`: .m3u8, Traktor .nml and rekordbox .xml playlist files.
+  - `analysis.rs`: BPM, key, loudness and fingerprints for the library; songs that fit;
+    duplicates.
+- **Builds.** Every push builds and tests the Windows, Linux and macOS programs on GitHub's machines
+  (`.github/workflows/build.yml`), including a smoke test of each built program
+  (`tests/smoke_exe.py`, with a path over Windows' 260-character limit).
+- **The guides** (`docs/`) are the website at https://vesper-null.github.io/dubplate/ (GitHub Pages, from `docs/` on `main`). Plain HTML and one stylesheet, no build step.
+- **Releases.** Bump the version in `Cargo.toml`, add its notes to `CHANGELOG.md` (the
+  updater shows them), then:
+
+  ```
+  git tag v1.0.0-beta.1 && git push origin v1.0.0-beta.1
+  ```
+
+  The release gets both programs and a `SHA256SUMS` file the updater checks downloads against.
+  Alpha/beta tags (anything with a `-`) are published as **pre-releases**: only alpha/beta
+  copies of dubplate are offered them. A plain tag (`v1.0.0`) is a regular release, offered
+  to everyone.
+
+Versions before 2.0 were a single Python script; it's in the git history.
