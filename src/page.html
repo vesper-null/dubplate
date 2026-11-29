@@ -98,7 +98,8 @@ pre.yaml{background:var(--bg);border:1px solid var(--line);border-radius:9px;pad
 #nomusic{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--warn-bg);border:1px solid var(--line);font-size:14px}
 
 main{margin:0 auto;padding:18px 18px 80px}
-/* ---- layout: a bar of views across the top (as in puppi3's DJ tools), one view at a time */
+/* ---- layout: a bar of views across the top, one view at a time; the layout and look are
+   modeled on puppi3's DJ tools (https://github.com/puppi3-music/puppi3s-dj-tools) */
 body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--card);border-bottom:1px solid var(--line)}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:31;background:var(--card)}
@@ -517,6 +518,7 @@ button.keytip{cursor:pointer}
         <p style="margin:0 0 8px"><span id="ver"></span> · <a href="#" id="updcheck">Check for updates</a><span id="updback"></span></p>
         <label style="cursor:pointer"><input type="checkbox" id="updauto"> Check automatically</label><button type="button" class="tip" data-tip="At most every 6 hours dubplate asks GitHub whether a new version is out, and shows what's new before you install it. Nothing else is sent. Updates are checked against the release's checksum, and “Go back” returns to the version you had.">?</button>
         <p class="small" id="updstatus" style="margin:8px 0 0"></p>
+        <p class="small" style="margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line)">Credits: the page's layout and look are modeled on <a href="https://github.com/puppi3-music/puppi3s-dj-tools" target="_blank" rel="noopener">puppi3's DJ tools</a> by DJ Puppi3. Rekordbox sticks are made with <a href="https://github.com/chrisle/rbxport" target="_blank" rel="noopener">rbxport</a> by Chris Le. dubplate is free software (AGPL-3.0).</p>
       </div>
       <div class="row savebar" id="savebar"><button class="primary" id="setsave">Save settings</button><span id="setmsg" class="small"></span></div>
     </section>

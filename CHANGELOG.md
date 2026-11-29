@@ -70,6 +70,8 @@ no longer trip over each other.
   folders** like any folder. If an earlier version found your server, that shared folder
   becomes your music folder setting, so nothing changes for you. When the music folder has no
   songs, the page says so and links to the setting.
+- **Credits** for puppi3's DJ tools, which dubplate's layout and look are modeled on, in
+  **Settings → Updates** and the README.
 - Fixed: **▶** plays on the first press, shows … while the song loads, and stops on the next
   press. Menus, ticks and typing in Set are no longer lost while Soulseek searches (the list
   was drawn again every 1.5 s). All four Library tiles are filters now, the one in use

@@ -34,7 +34,7 @@ step, for DJs of every level.
 [Missing songs on Soulseek](#finding-missing-songs-on-soulseek) · [Settings](#settings) ·
 [What it remembers](#what-it-remembers) · [Windows](#windows-music-on-another-computer) ·
 [How matching works](#how-matching-works) · [Troubleshooting](#troubleshooting) ·
-[Development](#development)
+[Development](#development) · [Credits](#credits)
 
 ## Install
 
@@ -642,6 +642,16 @@ cargo build --release  # target/release/dubplate
   to everyone.
 
 Versions before 2.0 were a single Python script; it's in the git history.
+
+## Credits
+
+- **The page's layout and look** are modeled on [puppi3's DJ tools](https://github.com/puppi3-music/puppi3s-dj-tools) by
+  DJ Puppi3 (puppi3-music, AGPL-3.0): a bar of views across the top, counts that are also
+  filters, a drawer for each song. No code is copied from them. dubplate also reads what
+  Puppi3's track analyzer writes into Traktor (hype, colours, genres) and puts it on rekordbox
+  sticks.
+- **The rekordbox stick engine** is [rbxport](https://github.com/chrisle/rbxport) by Chris Le
+  (see [License](#license)).
 
 ## License
 
