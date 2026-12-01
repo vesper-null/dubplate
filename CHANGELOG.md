@@ -51,6 +51,10 @@ list is loaded again.
   folder is mapped as drive D:). Songs copied outside your music folder can't be named that
   way: the copy report says so. `.m3u8` playlists already worked
   everywhere: they name songs relative to themselves.
+- **A playlist file lists the whole set, also songs copied before.** Songs already copied to
+  the folder on an earlier run go into the playlist where they are, without being copied
+  again, and when nothing is new **Make the playlist** just writes it. Before, the playlist
+  held only the songs copied that time. Same for `dubplate copy --playlist`.
 
 ## 1.0.0-beta.1
 

@@ -46,6 +46,8 @@ struct Job {
     /// songs the playlist lists at a path only this computer has (Traktor/rekordbox elsewhere
     /// won't find them)
     playlist_away: Vec<String>,
+    /// songs copied there on an earlier run that went into the playlist as they are
+    kept: usize,
     done_srcs: Vec<String>,
 }
 
@@ -1744,7 +1746,8 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             .map(|(k, src)| json!({"src": src, "rel": paths::relpath(&src, &f), "n": k + 1}))
             .collect()
     });
-    let items: Vec<Item> = folder_items
+    // each song, and whether it's only for the playlist ("keep": copied there on an earlier run)
+    let listed: Vec<(Item, bool)> = folder_items
         .as_ref()
         .or(b.get("items").and_then(Value::as_array))
         .map(|a| {
@@ -1753,22 +1756,23 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
                     let src = it.get("src")?.as_str()?.to_string();
                     // reachable from the network: only songs from the library can be copied
                     let ok = paths::isfile(&src) && (ctx.local_only || in_library(ctx, &src));
-                    ok.then(|| Item {
-                        src,
-                        rel: it
-                            .get("rel")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_string(),
-                        n: it.get("n").and_then(Value::as_u64).map(|n| n as usize),
+                    let keep = it.get("keep").and_then(Value::as_bool).unwrap_or(false);
+                    ok.then(|| {
+                        let item = Item {
+                            src,
+                            rel: it
+                                .get("rel")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                            n: it.get("n").and_then(Value::as_u64).map(|n| n as usize),
+                        };
+                        (item, keep)
                     })
                 })
                 .collect()
         })
         .unwrap_or_default();
-    if items.is_empty() {
-        return json!({"error": if folder_items.is_some() { "There are no songs in that folder (or they aren't in your library)." } else { "Nothing selected to copy." }});
-    }
     // artist / title / album of each song, for a playlist file
     let meta: HashMap<String, [String; 3]> = b
         .get("items")
@@ -1786,6 +1790,31 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             return json!({"error": "Unknown USB format."});
         }
     }
+    let playlist = if usb_format.is_none() && b.get("playlist").and_then(Value::as_bool).unwrap_or(false) {
+        match crate::playlists::Format::parse(s(b, "playlist_format")) {
+            Some(f) => Some(f),
+            None => return json!({"error": "Unknown playlist type."}),
+        }
+    } else {
+        None
+    };
+    // songs copied there on an earlier run go into the playlist as they are, without copying
+    // them again; one whose copy is gone is copied (without a playlist they're left out)
+    let have = match playlist {
+        Some(_) => Ledger::copied(&dest, &listed.iter().filter(|(_, k)| *k).map(|(it, _)| it.src.clone()).collect::<Vec<_>>()),
+        None => HashMap::new(),
+    };
+    // the list's order, for the playlist
+    let order: HashMap<String, usize> = listed.iter().enumerate().map(|(k, (it, _))| (it.src.clone(), k)).collect();
+    let items: Vec<Item> = listed
+        .into_iter()
+        .filter(|(it, keep)| !keep || (playlist.is_some() && !have.contains_key(&it.src)))
+        .map(|(it, _)| it)
+        .collect();
+    let kept: Vec<(String, String)> = have.into_iter().collect();
+    if items.is_empty() && kept.is_empty() {
+        return json!({"error": if folder_items.is_some() { "There are no songs in that folder (or they aren't in your library)." } else { "Nothing selected to copy." }});
+    }
     let (target, plan) = match &usb_format {
         // USB for decks: one playlist folder, numbered in list order
         Some(_) => {
@@ -1800,14 +1829,6 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
                 copy::plan_copies(&items, &dest, flag("folders"), flag("number")),
             )
         }
-    };
-    let playlist = if usb_format.is_none() && b.get("playlist").and_then(Value::as_bool).unwrap_or(false) {
-        match crate::playlists::Format::parse(s(b, "playlist_format")) {
-            Some(f) => Some(f),
-            None => return json!({"error": "Unknown playlist type."}),
-        }
-    } else {
-        None
     };
     let list_name = s(b, "list_name").to_string();
     let total = copy::estimate_size(&plan, usb_format.as_deref());
@@ -1848,11 +1869,17 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
                 j.current = paths::basename(src).to_string();
             }
         });
-        let pl = match playlist.filter(|_| !r.pairs.is_empty()) {
-            Some(f) => crate::playlists::write(&target, &list_name, crate::playlists::songs(&r.pairs, &meta), f, &music).map_err(|e| e.to_string()),
+        // the songs copied now and those already there, in the list's order
+        let kept_n = kept.len();
+        let mut pairs = r.pairs.clone();
+        pairs.extend(kept);
+        pairs.sort_by_key(|(s, _)| order.get(s).copied().unwrap_or(usize::MAX));
+        let pl = match playlist.filter(|_| !pairs.is_empty()) {
+            Some(f) => crate::playlists::write(&target, &list_name, crate::playlists::songs(&pairs, &meta), f, &music).map_err(|e| e.to_string()),
             None => Err(String::new()),
         };
         if let Some(j) = JOBS.lock().unwrap().get_mut(&jid) {
+            j.kept = kept_n;
             j.copied = r.copied;
             j.converted = r.converted;
             j.skipped = r.skipped;
@@ -1977,6 +2004,61 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_playlist_lists_songs_copied_before_without_copying_them_again() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var("LOCALAPPDATA", tmp.path().join("app"));
+        let root = tmp.path().join("Music");
+        std::fs::create_dir_all(&root).unwrap();
+        for n in ["a", "b", "c"] {
+            std::fs::write(root.join(format!("{n}.mp3")), n).unwrap();
+        }
+        let ctx = Ctx {
+            lib: Arc::new(Library::new(&root.to_string_lossy())),
+            dest: None,
+            local_only: true,
+            allow_hosts: vec![],
+            music_from_cli: true,
+            port: 8765,
+        };
+        let dest = tmp.path().join("Set");
+        let dest_s = dest.to_string_lossy().into_owned();
+        let item = |n: &str, k: u64, keep: bool| json!({"src": root.join(format!("{n}.mp3")).to_string_lossy(), "rel": format!("{n}.mp3"), "n": k, "keep": keep});
+        let run = |items: Vec<Value>| -> Job {
+            let r = start_copy(&ctx, &json!({"dest": dest_s, "items": items, "playlist": true, "playlist_format": "m3u"}));
+            let id = r["job"].as_str().unwrap_or_else(|| panic!("{r}")).to_string();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if let Some(j) = JOBS.lock().unwrap().get(&id).filter(|j| j.finished) {
+                    break j.clone();
+                }
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        };
+        let lines = |file: &Option<String>| -> Vec<String> {
+            std::fs::read_to_string(file.as_ref().unwrap()).unwrap().lines().skip(1).map(str::to_string).collect()
+        };
+        // the first time, a and c
+        let j = run(vec![item("a", 1, false), item("c", 3, false)]);
+        assert_eq!((j.copied, j.kept), (2, 0));
+        // then b is new: a and c are listed where they are, in the list's order, not copied again
+        std::fs::write(dest.join("a.mp3"), "changed so a second copy would be noticed").unwrap();
+        let j = run(vec![item("a", 1, true), item("b", 2, false), item("c", 3, true)]);
+        assert_eq!((j.copied, j.kept), (1, 2));
+        assert_eq!(lines(&j.playlist), ["a.mp3", "b.mp3", "c.mp3"]);
+        assert!(!dest.join("a (2).mp3").exists());
+        // nothing new: only the playlist is written
+        let j = run(vec![item("a", 1, true), item("b", 2, true), item("c", 3, true)]);
+        assert_eq!((j.copied, j.skipped, j.kept), (0, 0, 3));
+        assert_eq!(lines(&j.playlist), ["a.mp3", "b.mp3", "c.mp3"]);
+        // without a playlist, songs only for the playlist aren't copied
+        let r = start_copy(&ctx, &json!({"dest": dest_s, "items": [item("a", 1, true)], "playlist": false}));
+        assert_eq!(r["error"], "Nothing selected to copy.");
+        std::env::remove_var("LOCALAPPDATA");
+    }
 
     #[test]
     fn soulseek_searches_go_one_at_a_time_in_list_order() {

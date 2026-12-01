@@ -134,8 +134,9 @@ struct CopyArgs {
     /// prefix list order: "001 - "
     #[arg(long)]
     number: bool,
-    /// also write a playlist file in list order: --playlist (playlist.m3u8, for any app),
-    /// --playlist=traktor (NAME.nml: Traktor's Import Playlist) or --playlist=rekordbox (NAME.xml)
+    /// also write a playlist file in list order, with the songs copied there before: --playlist
+    /// (playlist.m3u8, for any app), --playlist=traktor (NAME.nml: Traktor's Import Playlist) or
+    /// --playlist=rekordbox (NAME.xml)
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "m3u", value_parser = ["m3u", "traktor", "rekordbox"])]
     playlist: Option<String>,
     /// leave out songs your Traktor collection already has (the same file, or the same artist
@@ -782,6 +783,11 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
             }
         }
     }
+    // the list's order, for a playlist of the songs copied now and before
+    let order: HashMap<String, usize> = items.iter().enumerate().map(|(k, i)| (i.src.clone(), k)).collect();
+    let playlist = a.playlist.as_deref().and_then(playlists::Format::parse);
+    // songs copied there on an earlier run: in the playlist as they are, not copied again
+    let mut kept: Vec<(String, String)> = Vec::new();
     if !a.recopy {
         let srcs: Vec<String> = items.iter().map(|i| i.src.clone()).collect();
         let before = match &usb_target {
@@ -791,17 +797,23 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
         if !before.is_empty() {
             items.retain(|i| !before.contains_key(&i.src));
             println!(
-                "{}{} already copied to {} on an earlier run - skipped{} {}(--recopy to copy them again){}",
+                "{}{} already copied to {} on an earlier run - {}{} {}(--recopy to copy them again){}",
                 c.g,
                 before.len(),
                 usb_target.as_deref().unwrap_or(&dest),
+                if playlist.is_some() { "not copied again, but in the playlist" } else { "skipped" },
                 c.x,
                 c.d,
                 c.x
             );
+            if playlist.is_some() {
+                kept = before.into_iter().collect();
+            }
             if items.is_empty() {
                 println!("{}{}Nothing new to copy.{}", c.g, c.b, c.x);
-                return incomplete;
+                if kept.is_empty() {
+                    return incomplete;
+                }
             }
         }
     }
@@ -832,13 +844,15 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
             ))
             .unwrap_or_default()
     );
-    println!(
-        "\n{verb} {} files (about {}) to {}{target}{}",
-        plan.len(),
-        human(total),
-        c.b,
-        c.x
-    );
+    if !plan.is_empty() {
+        println!(
+            "\n{verb} {} files (about {}) to {}{target}{}",
+            plan.len(),
+            human(total),
+            c.b,
+            c.x
+        );
+    }
     let free = server::free_space(&paths::nearest_existing(&dest));
     if total > free {
         eprintln!(
@@ -871,10 +885,15 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
     if c.on {
         print!("\r{}\r", " ".repeat(80));
     }
-    if let Some(fmt) = a.playlist.as_deref().and_then(playlists::Format::parse).filter(|_| !r.pairs.is_empty()) {
+    // the songs copied now and those already there, in the list's order
+    let kept_n = kept.len();
+    let mut pairs = r.pairs.clone();
+    pairs.extend(kept);
+    pairs.sort_by_key(|(s, _)| order.get(s).copied().unwrap_or(usize::MAX));
+    if let Some(fmt) = playlist.filter(|_| !pairs.is_empty()) {
         let meta: HashMap<String, [String; 3]> =
             to_copy.iter().filter_map(|r| r.file.as_ref()).map(|f| (f.path.clone(), [f.artist.clone(), f.title.clone(), f.album.clone()])).collect();
-        match playlists::write(&target, &list_name, playlists::songs(&r.pairs, &meta), fmt, &lib.root()) {
+        match playlists::write(&target, &list_name, playlists::songs(&pairs, &meta), fmt, &lib.root()) {
             Ok(p) => {
                 println!("Playlist: {}", p.file);
                 if let Some(first) = p.away.first() {
@@ -895,7 +914,7 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
         }
     }
     println!(
-        "{}{}Done: {} copied{}{}{}",
+        "{}{}Done: {} copied{}{}{}{}",
         c.g,
         c.b,
         r.copied + r.converted,
@@ -907,6 +926,11 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
         },
         if r.skipped > 0 {
             format!(", {} already there (skipped)", r.skipped)
+        } else {
+            String::new()
+        },
+        if kept_n > 0 {
+            format!(", {kept_n} copied before (in the playlist as they are)")
         } else {
             String::new()
         }

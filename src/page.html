@@ -644,7 +644,7 @@ function showMode(){
   ?'Every ticked song goes into the playlist. Songs already on the stick (from earlier sets) aren\'t copied again.'
   :usbMode()
   ?'Songs already in this set\'s folder on the stick are marked “already there” and left unticked. The stick has its own memory, so songs you copied to your DJ folder still go on it.'
-  :'Songs already copied to this folder are marked “already there” and left unticked, so after you add missing songs to your library you can load the same list again and copy only the new ones.';
+  :'Songs already copied to this folder are marked “already there” and left unticked, so after you add missing songs to your library you can load the same list again and copy only the new ones. A playlist file still lists them, where they are.';
  if(rbMode())rbBackups();
  $('#browser').style.display='none';if(RESULTS.length){render();checkCopied()}}
 $$('#copycard .dest').forEach(t=>t.addEventListener('click',()=>{if(MODE===t.dataset.mode)return;MODE=t.dataset.mode;showMode();remember()}));
@@ -1062,7 +1062,9 @@ function render(){outDraw();
  if(!rows.length&&!FILTER&&hiddenNow)$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already ${PLACE()} or in ${appsTxt}. 🎉`:`${appsTxt} already has everything found. 🎉`):`Everything found is already ${PLACE()}. 🎉`;
  patchRows($('#tbody'),rows.map(([r,i])=>[String(i),`<tr data-i="${i}" class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small">${r.row==='s'?'<span title="Suggested: not in your library">↗</span>':r.row??''}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`]));
  const sel=RESULTS.filter(r=>r.checked&&r.file);const bytes=sel.reduce((a,r)=>a+(r.file.size||0),0);
- $('#go').textContent=`${rbMode()?'Make the rekordbox playlist with':usbMode()?'Put on the stick:':'Copy'} ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length;$('#gohint').textContent=sel.length?kb(bytes):'';
+ const keep=keepForPlaylist();
+ $('#go').textContent=!sel.length&&keep.length?`Make the playlist (${plural(keep.length,'song')} already there)`:`${rbMode()?'Make the rekordbox playlist with':usbMode()?'Put on the stick:':'Copy'} ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length&&!keep.length;
+ $('#gohint').textContent=sel.length?kb(bytes)+(keep.length?` · the playlist also lists ${plural(keep.length,'song')} already there`:''):'';
  renderSoul();syncPlay()}
 // draw a table body again, replacing only the rows that changed, and none while the mouse is down,
 // a menu is open or words are typed in it: the Set table is drawn again every 1.5 s while Soulseek
@@ -1135,6 +1137,9 @@ $('#browser').onclick=e=>{const d=e.target.closest('div');if(!d)return;if(d.data
 function plHint(){const I=window.INFO||{},f=$('#playlist_format').value,away=f!=='m3u'&&$('#playlist').checked&&!I.windows&&!I.mac&&!I.dj_music;
  $('#plhint').classList.toggle('hidden',!away);if(away)$('#plhint').textContent=`${f==='traktor'?'Traktor':'rekordbox'} runs on another computer: in Settings → DJ apps, say where it finds your music folder (like D:\\), or it will find none of these songs.`}
 ['playlist','playlist_format'].forEach(k=>$('#'+k).addEventListener('change',plHint));
+// with a playlist file, songs already copied there go into it as they are (not copied again)
+function keepForPlaylist(){return !rbMode()&&!usbMode()&&$('#playlist').checked?RESULTS.filter(r=>r.copied&&!r.checked&&r.file):[]}
+$('#playlist').addEventListener('change',render);
 // the box belongs to the destination that's chosen: only typing / browsing changes its folder
 $('#dest').addEventListener('input',()=>{DEST[MODE]=$('#dest').value});
 $('#dest').addEventListener('change',()=>{DEST[MODE]=$('#dest').value;remember();if(rbMode())rbBackups()});
@@ -1142,7 +1147,8 @@ $('#go').onclick=async()=>{const dest=$('#dest').value.trim();if(!dest){$('#dest
  $('#gohint').textContent='';
  if(rbMode())return makeRekordbox(dest);
  const jobMode=MODE;
- const items=RESULTS.map((r,i)=>[r,i+1]).filter(([r])=>r.checked&&r.file).sort((a,b)=>a[1]-b[1]).map(([r,n])=>({src:r.file.path,rel:r.file.rel,n,artist:r.file.artist,title:r.file.title,album:r.file.album}));
+ const keep=new Set(keepForPlaylist());
+ const items=RESULTS.map((r,i)=>[r,i+1]).filter(([r])=>r.checked&&r.file||keep.has(r)).sort((a,b)=>a[1]-b[1]).map(([r,n])=>({src:r.file.path,rel:r.file.rel,n,artist:r.file.artist,title:r.file.title,album:r.file.album,keep:keep.has(r)}));
  remember();$('#go').disabled=true;$('#done').innerHTML='';
  const res=await api('/api/copy',{dest,items,folders:$('#folders').checked,number:$('#number').checked,playlist:!usbMode()&&$('#playlist').checked,playlist_format:$('#playlist_format').value,list_name:LISTNAME,
   mode:usbMode()?'usb':'files',usb_format:$('#usb_format').value,usb_name:$('#usb_name').value});
@@ -1161,9 +1167,9 @@ function followCopy(job,P,usb,onEnd){P.wrap.classList.remove('hidden');P.bar.sty
   P.bar.style.width=(100*j.n/Math.max(1,j.total))+'%';
   P.text.textContent=`${j.n} of ${j.total} songs${j.current?' · '+(usb?'checking / converting ':'')+j.current:''}`;
   if(!j.finished)return setTimeout(tick,400);onEnd&&onEnd(j)};tick()}
-function copyReport(j){let h=`<div class="banner ${j.errors.length?'bad':'ok'}"><b>Done.</b> ${j.copied+j.converted} copied to <b>${esc(j.dest)}</b>`+(j.converted?` (${j.converted} converted so the decks can play them)`:'')+(j.skipped?`, ${j.skipped} were already there (left alone)`:'')+'.'+(j.unchecked?`<br><span class="small">${j.unchecked} WAV/AIFF file${j.unchecked>1?'s were':' was'} copied without checking (ffprobe isn't installed): older decks only play them at 44.1/48 kHz, 16/24-bit.</span>`:'')+(j.playlist?`<br>Playlist: ${esc(j.playlist)}`:'')+'</div>';
- const away=j.playlist_away||[];if(away.length)h+=`<div class="banner bad">⚠ <b>${away.length===j.copied+j.converted+j.skipped?'All the songs':plural(away.length,'song')}</b> in the playlist ${away.length===1?'is':'are'} named where only this computer has ${away.length===1?'it':'them'} (like <span class="small">${esc(away[0])}</span>), so Traktor or rekordbox on another computer won't find ${away.length===1?'it':'them'}. `+
-  ((window.INFO||{}).dj_music?`Only songs inside your music folder are named where the DJ computer has them: copy the set into it.`:`In Settings → DJ apps, say where your music folder is on the DJ computer (like D:\\), then copy again.`)+'</div>';
+function copyReport(j){const kept=j.kept||0,n=j.copied+j.converted+j.skipped;let h=`<div class="banner ${j.errors.length?'bad':'ok'}"><b>Done.</b> `+(!n&&kept?`Nothing new to copy to <b>${esc(j.dest)}</b>: the playlist lists the ${plural(kept,'song')} already there`:`${j.copied+j.converted} copied to <b>${esc(j.dest)}</b>`+(j.converted?` (${j.converted} converted so the decks can play them)`:'')+(j.skipped?`, ${j.skipped} were already there (left alone)`:'')+(kept?`; the playlist also lists ${plural(kept,'song')} copied there before`:''))+'.'+(j.unchecked?`<br><span class="small">${j.unchecked} WAV/AIFF file${j.unchecked>1?'s were':' was'} copied without checking (ffprobe isn't installed): older decks only play them at 44.1/48 kHz, 16/24-bit.</span>`:'')+(j.playlist?`<br>Playlist: ${esc(j.playlist)}`:'')+'</div>';
+ const away=j.playlist_away||[];if(away.length)h+=`<div class="banner bad">⚠ <b>${away.length===j.copied+j.converted+j.skipped+(j.kept||0)?'All the songs':plural(away.length,'song')}</b> in the playlist ${away.length===1?'is':'are'} named where only this computer has ${away.length===1?'it':'them'} (like <span class="small">${esc(away[0])}</span>), so Traktor or rekordbox on another computer won't find ${away.length===1?'it':'them'}. `+
+  ((window.INFO||{}).dj_music?`Only songs inside your music folder are named where the DJ computer has them: copy the set into it.`:`In Settings → DJ apps, say where your music folder is on the DJ computer (like D:\\), then make the playlist again.`)+'</div>';
  if(j.errors.length)h+=`<div class="banner bad"><b>${j.errors.length} couldn't be copied:</b><br>`+j.errors.map(e=>esc(e.src)+'<br><span class="small">'+esc(e.msg)+'</span>').join('<br>')+'</div>';return h}
 const STAGES={starting:'Starting',recovering:'Finishing an export that was interrupted',planning:'Planning',converting:'Converting songs for older decks',analysing:'Analysing songs (tempo, key, waveforms)',checking:'Checking the stick',copying:'Copying / converting songs',database:'Writing the stick\'s library',verifying:'Checking what was written',publishing:'Finishing',done:'Done'};
 async function makeRekordbox(stick){
