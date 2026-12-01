@@ -358,7 +358,8 @@ button.keytip{cursor:pointer}
         <label><input type="checkbox" id="folders"> Keep Artist / Album folders<button type="button" class="tip" data-tip="Recreate your library's Artist/Album folders inside the destination. Off: all songs go into one folder.">?</button></label>
         <label><input type="checkbox" id="number"> Number files in list order (001, 002…)<button type="button" class="tip" data-tip="Put each song's position in your list in front of its name (“007 - …”), so the folder sorts in your list's order. Songs you add to the list later slot into their own place.">?</button></label>
         <label><input type="checkbox" id="playlist"> Also make a playlist file</label>
-        <span class="indent"><select id="playlist_format" aria-label="Playlist type"><option value="m3u">for any app (.m3u8)</option><option value="traktor">for Traktor (.nml)</option><option value="rekordbox">for rekordbox (.xml)</option></select><button type="button" class="tip" data-tip="Write a playlist of the copied songs, in your list's order, into the folder. .m3u8 works in most DJ and music apps. Traktor (.nml): in Traktor right-click Playlists → Import Playlist; it keeps artist, title and album. rekordbox (.xml): in rekordbox Preferences → Advanced → rekordbox xml, choose the file; the playlist appears under rekordbox xml. The files are listed where they were copied to: if you move them, or open the playlist on another computer, let Traktor or rekordbox relocate them.">?</button></span>
+        <span class="indent"><select id="playlist_format" aria-label="Playlist type"><option value="m3u">for any app (.m3u8)</option><option value="traktor">for Traktor (.nml)</option><option value="rekordbox">for rekordbox (.xml)</option></select><button type="button" class="tip" data-tip="Write a playlist of the copied songs, in your list's order, into the folder. .m3u8 works in most DJ and music apps. Traktor (.nml): in Traktor right-click Playlists → Import Playlist; it keeps artist, title and album. rekordbox (.xml): in rekordbox Preferences → Advanced → rekordbox xml, choose the file; the playlist appears under rekordbox xml. The .m3u8 lists the songs relative to itself, so it works wherever the folder is opened. Traktor and rekordbox need full paths on the computer they run on: songs in your music folder are listed where Settings → DJ apps says that computer has it, and songs in your Traktor collection where Traktor has them (unless the set goes outside your music folder for Traktor on this computer, like a stick for another laptop: then the copies).">?</button></span>
+        <span class="small indent hidden" id="plhint" style="color:var(--bad)"></span>
       </div>
       <div class="opts col hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> Leave out songs <span id="skipapps">Traktor</span> already has<button type="button" class="tip" data-tip="Your Traktor collection and Mixxx library (Settings → DJ apps) are checked for each song: the same file, or the same artist and title. Those are unticked and marked “in Traktor” or “in Mixxx”, so only new songs are copied. Tick one to copy it anyway.">?</button></label></div>
       <div id="usbopts" class="hidden">
@@ -523,6 +524,11 @@ button.keytip{cursor:pointer}
       <p class="small" id="mixxxinfo" style="margin:4px 0 0"></p>
       <div id="preferbox" class="hidden" style="margin-top:16px"><label class="fieldlabel" for="set_prefer">When both know a song, use grids, keys and cues from</label>
         <select id="set_prefer"><option value="traktor">Traktor</option><option value="mixxx">Mixxx</option></select></div>
+      <h3 class="subh" style="margin-top:22px">Playlist files</h3>
+      <p class="small" style="margin-top:-4px">Traktor and rekordbox playlists name each song by its full path. When they run on another computer that opens your music folder over the network, the paths have to be the ones that computer uses. Songs in your Traktor collection are named the way Traktor names them, so they keep their beat grids and cue points.</p>
+      <label class="fieldlabel" for="set_djmusic">On the DJ computer, your music folder is at<button type="button" class="tip" data-tip="Where the computer with Traktor or rekordbox finds this music folder: the drive letter the shared folder is mapped to, like D:\ (or D:\Music if the drive is a folder above it). Use a drive letter: Traktor may not find songs on a \\server\… path. On a Mac: /Volumes/Music. Leave it empty when Traktor and rekordbox run on this computer.">?</button></label>
+      <input type="text" id="set_djmusic" spellcheck="false" placeholder="this computer (e.g. D:\ on another one)" style="width:100%">
+      <p class="small" style="margin:4px 0 0">Only songs inside your music folder can be renamed this way: copy sets into it (e.g. a Sets folder) when you make Traktor or rekordbox playlists for another computer.</p>
       </div>
       <div class="setsec hidden" data-sec="soul"><h2 class="panelh">Soulseek (slskd)</h2>
   <p class="small" style="margin-top:-4px">Connect your own <a href="https://github.com/slskd/slskd" target="_blank" rel="noopener">slskd</a> to look for missing songs on Soulseek. dubplate searches and shows you what it found; nothing downloads until you confirm.</p>
@@ -687,7 +693,7 @@ async function info(){const i=await api('/api/info');$('#root').textContent=i.ro
  const none=i.ready&&!i.scanning&&i.count===0;$('#nomusic').classList.toggle('hidden',!none&&!i.music_away);
  if(i.music_away)$('#nomusic').innerHTML=`<b>Your music folder ${esc(i.music_away)} can't be opened right now.</b> If it's on another computer, is that computer on, and on this network? Until it is, dubplate uses ${esc(i.root)}. Once it's back, restart dubplate. To use another folder, go to <a href="#settings" data-goto="music">Settings → Music folders</a>.`;
  else if(none)$('#nomusic').innerHTML=`<b>No songs found in ${esc(i.root)}.</b> Choose where your music is in <a href="#settings" data-goto="music">Settings → Music folders</a>: a folder on this computer, another drive, or a shared folder on another computer (like <code>${i.windows?'\\\\myserver\\music':'/mnt/music'}</code>).`;
- window.INFO=i;remoteLimits();if(!DEST.files&&i.dest){DEST.files=i.dest;if(MODE==='files')$('#dest').value=i.dest}if(MODE==='files')$('#dest').placeholder=i.example;
+ window.INFO=i;remoteLimits();plHint();if(!DEST.files&&i.dest){DEST.files=i.dest;if(MODE==='files')$('#dest').value=i.dest}if(MODE==='files')$('#dest').placeholder=i.example;
  if(i.appdir)$('#appdir').textContent=i.appdir;
  if(stickMode()&&!$('#dest').value)$('#dest').placeholder=STICKEG();
  $('#noffmpeg').classList.toggle('hidden',!!i.ffmpeg);
@@ -1125,6 +1131,10 @@ async function ls(p){const r=await api('/api/ls?path='+encodeURIComponent(p));co
 $('#browse').onclick=()=>{const b=$('#browser');if(b.style.display==='block'){b.style.display='none';return}ls($('#dest').value||'~')};
 $('#browser').onclick=e=>{const d=e.target.closest('div');if(!d)return;if(d.dataset.use){$('#dest').value=DEST[MODE]=d.dataset.use;$('#browser').style.display='none';remember();checkCopied();if(rbMode())rbBackups()}else if(d.dataset.p!=null){if(d.dataset.p)$('#dest').value=DEST[MODE]=d.dataset.p;ls(d.dataset.p);if(rbMode())rbBackups()}};
 ['dest','folders','number','playlist','playlist_format'].forEach(k=>$('#'+k).addEventListener('change',remember));
+// Traktor and rekordbox don't run on Linux: without the DJ computer's music folder, their playlists name paths nothing can open
+function plHint(){const I=window.INFO||{},f=$('#playlist_format').value,away=f!=='m3u'&&$('#playlist').checked&&!I.windows&&!I.mac&&!I.dj_music;
+ $('#plhint').classList.toggle('hidden',!away);if(away)$('#plhint').textContent=`${f==='traktor'?'Traktor':'rekordbox'} runs on another computer: in Settings → DJ apps, say where it finds your music folder (like D:\\), or it will find none of these songs.`}
+['playlist','playlist_format'].forEach(k=>$('#'+k).addEventListener('change',plHint));
 // the box belongs to the destination that's chosen: only typing / browsing changes its folder
 $('#dest').addEventListener('input',()=>{DEST[MODE]=$('#dest').value});
 $('#dest').addEventListener('change',()=>{DEST[MODE]=$('#dest').value;remember();if(rbMode())rbBackups()});
@@ -1152,6 +1162,8 @@ function followCopy(job,P,usb,onEnd){P.wrap.classList.remove('hidden');P.bar.sty
   P.text.textContent=`${j.n} of ${j.total} songs${j.current?' · '+(usb?'checking / converting ':'')+j.current:''}`;
   if(!j.finished)return setTimeout(tick,400);onEnd&&onEnd(j)};tick()}
 function copyReport(j){let h=`<div class="banner ${j.errors.length?'bad':'ok'}"><b>Done.</b> ${j.copied+j.converted} copied to <b>${esc(j.dest)}</b>`+(j.converted?` (${j.converted} converted so the decks can play them)`:'')+(j.skipped?`, ${j.skipped} were already there (left alone)`:'')+'.'+(j.unchecked?`<br><span class="small">${j.unchecked} WAV/AIFF file${j.unchecked>1?'s were':' was'} copied without checking (ffprobe isn't installed): older decks only play them at 44.1/48 kHz, 16/24-bit.</span>`:'')+(j.playlist?`<br>Playlist: ${esc(j.playlist)}`:'')+'</div>';
+ const away=j.playlist_away||[];if(away.length)h+=`<div class="banner bad">⚠ <b>${away.length===j.copied+j.converted+j.skipped?'All the songs':plural(away.length,'song')}</b> in the playlist ${away.length===1?'is':'are'} named where only this computer has ${away.length===1?'it':'them'} (like <span class="small">${esc(away[0])}</span>), so Traktor or rekordbox on another computer won't find ${away.length===1?'it':'them'}. `+
+  ((window.INFO||{}).dj_music?`Only songs inside your music folder are named where the DJ computer has them: copy the set into it.`:`In Settings → DJ apps, say where your music folder is on the DJ computer (like D:\\), then copy again.`)+'</div>';
  if(j.errors.length)h+=`<div class="banner bad"><b>${j.errors.length} couldn't be copied:</b><br>`+j.errors.map(e=>esc(e.src)+'<br><span class="small">'+esc(e.msg)+'</span>').join('<br>')+'</div>';return h}
 const STAGES={starting:'Starting',recovering:'Finishing an export that was interrupted',planning:'Planning',converting:'Converting songs for older decks',analysing:'Analysing songs (tempo, key, waveforms)',checking:'Checking the stick',copying:'Copying / converting songs',database:'Writing the stick\'s library',verifying:'Checking what was written',publishing:'Finishing',done:'Done'};
 async function makeRekordbox(stick){
@@ -1445,7 +1457,7 @@ async function openSettings(msg){SET=await api('/api/settings');$('#set_music').
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
  $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true)}
-function traktorView(){const T=SET.traktor||{};$('#traktor_off').checked=!!T.off;$('#set_traktor').value=T.off?'':(T.folder||'');$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=!!T.off;
+function traktorView(){const T=SET.traktor||{};$('#set_djmusic').value=SET.dj_music||'';$('#traktor_off').checked=!!T.off;$('#set_traktor').value=T.off?'':(T.folder||'');$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=!!T.off;
  $('#traktorinfo').innerHTML=T.off?'Not used.':T.error?`<span style="color:var(--bad)">${esc(T.error)}</span>`:T.file?`<span style="color:var(--ok)">✓ ${T.songs.toLocaleString()} songs</span> in ${esc(T.file)}${T.folder?'':' (found automatically)'}`:'No Traktor collection found on this computer. Choose its folder if you use Traktor.'}
 $('#traktor_off').onchange=e=>{$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=e.target.checked};
 function mixxxView(){const M=SET.mixxx||{};$('#mixxx_off').checked=!!M.off;$('#set_mixxx').value=M.off?'':(M.folder||'');$('#set_mixxx').disabled=$('[data-browse=set_mixxx]').disabled=!!M.off;
@@ -1485,6 +1497,7 @@ $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body=
  const ex=EXTRAS.map(f=>f.path);if(JSON.stringify(ex)!==JSON.stringify(SET.extra_folders.map(f=>f.path)))body.extra_folders=ex;
  const u=$('#set_url').value.trim();if(u!==SET.slskd.url)body.slskd_url=u;
  const tf=$('#traktor_off').checked?'off':$('#set_traktor').value.trim(),T=SET.traktor||{};if(tf!==(T.off?'off':(T.folder||'')))body.traktor_folder=tf;
+ const dm=$('#set_djmusic').value.trim();if(dm!==(SET.dj_music||''))body.dj_music=dm;
  const k=$('#set_key').value.trim();if(k)body.slskd_key=k;
  if($('#set_auto').checked!==!!SET.analysis_auto)body.analysis_auto=$('#set_auto').checked;
  if($('#set_gmb').checked!==!!(SET.genres||{}).mb)body.genre_mb=$('#set_gmb').checked;

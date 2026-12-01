@@ -43,6 +43,9 @@ struct Job {
     finished: bool,
     dest: String,
     playlist: Option<String>,
+    /// songs the playlist lists at a path only this computer has (Traktor/rekordbox elsewhere
+    /// won't find them)
+    playlist_away: Vec<String>,
     done_srcs: Vec<String>,
 }
 
@@ -451,7 +454,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(), "music_away": music_away,
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -1174,6 +1177,8 @@ fn settings_view(ctx: &Ctx) -> Value {
         "traktor": traktor_view(),
         "mixxx": mixxx_view(),
         "dj_prefer": if crate::mixxx::prefer_mixxx() { "mixxx" } else { "traktor" },
+        // where Traktor's / rekordbox's computer has the music folder, for playlist files
+        "dj_music": discover::setting_str("dj_music"),
         "analysis_auto": crate::analysis::auto_on(),
         "move_downloads": slskd::move_folder(),
         "slskd": {
@@ -1305,6 +1310,12 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
         }
         Some(f) => Some(Some(f.to_string())),
     };
+    // where the DJ computer has the music folder: "" = Traktor and rekordbox run here
+    let dj_music: Option<Option<String>> = match b.get("dj_music").and_then(Value::as_str).map(str::trim) {
+        None => None,
+        Some("") => Some(None),
+        Some(f) => Some(Some(crate::playlists::dj_folder(f)?)),
+    };
     let prefer = match b.get("dj_prefer").and_then(Value::as_str) {
         None => None,
         Some(p @ ("traktor" | "mixxx")) => Some(p.to_string()),
@@ -1430,6 +1441,11 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     }
     if let Some(p) = prefer {
         discover::save_setting("dj_prefer", Value::from(p));
+    }
+    match dj_music {
+        Some(Some(f)) => discover::save_setting("dj_music", Value::from(f)),
+        Some(None) => discover::remove_setting("dj_music"),
+        None => {}
     }
     match move_downloads {
         Some(Some(f)) => discover::save_setting("move_downloads", Value::from(f)),
@@ -1817,6 +1833,8 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
     );
     let jid = id.clone();
     let count = plan.len();
+    // the music folder chosen in Settings, also while it's away (the library then reads another)
+    let music = discover::setting_str("music").filter(|_| !ctx.music_from_cli).unwrap_or_else(|| ctx.lib.root());
     std::thread::spawn(move || {
         // what was copied is remembered per destination: the folder, or the stick's playlist folder
         let key = if usb_format.is_some() {
@@ -1831,7 +1849,7 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             }
         });
         let pl = match playlist.filter(|_| !r.pairs.is_empty()) {
-            Some(f) => crate::playlists::write(&target, &list_name, &crate::playlists::songs(&r.pairs, &meta), f).map_err(|e| e.to_string()),
+            Some(f) => crate::playlists::write(&target, &list_name, crate::playlists::songs(&r.pairs, &meta), f, &music).map_err(|e| e.to_string()),
             None => Err(String::new()),
         };
         if let Some(j) = JOBS.lock().unwrap().get_mut(&jid) {
@@ -1842,7 +1860,10 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             j.errors = r.errors.clone();
             j.done_srcs = r.pairs.iter().map(|(s, _)| s.clone()).collect();
             match pl {
-                Ok(p) => j.playlist = Some(p),
+                Ok(p) => {
+                    j.playlist = Some(p.file);
+                    j.playlist_away = p.away;
+                }
                 Err(e) if !e.is_empty() => j.errors.push(copy::CopyError {
                     src: "the playlist file".into(),
                     msg: e,

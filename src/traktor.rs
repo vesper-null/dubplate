@@ -21,6 +21,23 @@ pub struct Cue {
     pub hotcue: Option<u8>,
 }
 
+/// a file as Traktor names it: LOCATION's VOLUME ("C:", "Macintosh HD"), DIR ("/:Music/:Burial/:"),
+/// FILE and VOLUMEID. A playlist refers to it by VOLUME + DIR + FILE.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Loc {
+    pub volume: String,
+    pub dir: String,
+    pub file: String,
+    pub volume_id: String,
+}
+
+impl Loc {
+    /// the key a Traktor playlist uses for the file
+    pub fn key(&self) -> String {
+        format!("{}{}{}", self.volume, self.dir, self.file)
+    }
+}
+
 /// one song in a Traktor collection
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entry {
@@ -29,6 +46,8 @@ pub struct Entry {
     pub album: String,
     /// where Traktor has the file, as a normal path ("C:/Users/me/Music/x.mp3", "/Users/me/x.mp3")
     pub path: String,
+    /// and exactly as Traktor wrote it, for a playlist to name the same file
+    pub loc: Loc,
     /// file size in KB as Traktor recorded it (0 = unknown)
     pub size_kb: u64,
     pub bpm: Option<f64>,
@@ -157,11 +176,13 @@ pub fn parse(text: &str) -> Result<Nml, String> {
             if file.is_empty() {
                 continue;
             }
-            let key = format!("{vol}{dir}{file}");
+            let loc = Loc { volume: vol.into(), dir: dir.into(), file: file.into(), volume_id: attr(loc, "VOLUMEID").into() };
+            let key = loc.key();
             let mut en = Entry {
                 artist: attr(e, "ARTIST").trim().to_string(),
                 title: attr(e, "TITLE").trim().to_string(),
                 path: traktor_path(vol, &format!("{dir}{file}")),
+                loc,
                 ..Default::default()
             };
             if let Some(a) = child(e, "ALBUM") {
@@ -395,12 +416,18 @@ pub fn collection() -> Result<Option<Arc<Collection>>, String> {
 // ---------------------------------------------------------------------------- writing
 
 /// a song for a playlist file
+#[derive(Clone, Debug, Default)]
 pub struct Song {
+    /// where the playlist says it is
     pub path: String,
+    /// the library file it was copied from (to find it in the Traktor collection)
+    pub src: String,
     pub artist: String,
     pub title: String,
     pub album: String,
     pub size: u64,
+    /// where Traktor's collection has it: a Traktor playlist names that file instead of `path`
+    pub loc: Option<Loc>,
 }
 
 /// text for an XML attribute: escaped, and without the control characters XML can't hold
@@ -431,7 +458,7 @@ pub fn plain_path(path: &str) -> String {
 }
 
 /// where Traktor would say a file is: (VOLUME, DIR, FILE). `mac_disk` is the name of the Mac's
-/// startup disk, on a Mac (files under /Volumes/NAME are on the disk NAME).
+/// startup disk, for a Mac (files under /Volumes/NAME are on the disk NAME).
 pub fn location(path: &str, mac_disk: Option<&str>) -> (String, String, String) {
     let p = plain_path(path);
     let b = p.as_bytes();
@@ -469,16 +496,19 @@ pub fn playlist_nml(name: &str, songs: &[Song], mac_disk: Option<&str>) -> Strin
     let mut seen = HashSet::new();
     let mut entries = String::new();
     for s in songs {
-        let (vol, dir, file) = location(&s.path, mac_disk);
-        let key = format!("{vol}{dir}{file}");
+        let l = s.loc.clone().unwrap_or_else(|| {
+            let (volume, dir, file) = location(&s.path, mac_disk);
+            Loc { volume, dir, file, volume_id: String::new() }
+        });
+        let key = l.key();
         keys.push(key.clone());
         if !seen.insert(key) {
             continue;
         }
         let _ = writeln!(
             entries,
-            "<ENTRY TITLE=\"{}\" ARTIST=\"{}\"><LOCATION DIR=\"{}\" FILE=\"{}\" VOLUME=\"{}\" VOLUMEID=\"\"></LOCATION><ALBUM TITLE=\"{}\"></ALBUM><INFO FILESIZE=\"{}\"></INFO></ENTRY>",
-            xml_attr(&s.title), xml_attr(&s.artist), xml_attr(&dir), xml_attr(&file), xml_attr(&vol), xml_attr(&s.album), s.size.div_ceil(1024)
+            "<ENTRY TITLE=\"{}\" ARTIST=\"{}\"><LOCATION DIR=\"{}\" FILE=\"{}\" VOLUME=\"{}\" VOLUMEID=\"{}\"></LOCATION><ALBUM TITLE=\"{}\"></ALBUM><INFO FILESIZE=\"{}\"></INFO></ENTRY>",
+            xml_attr(&s.title), xml_attr(&s.artist), xml_attr(&l.dir), xml_attr(&l.file), xml_attr(&l.volume), xml_attr(&l.volume_id), xml_attr(&s.album), s.size.div_ceil(1024)
         );
     }
     let _ = write!(o, "<COLLECTION ENTRIES=\"{}\">\n{entries}</COLLECTION>\n<SETS ENTRIES=\"0\"></SETS>\n", seen.len());

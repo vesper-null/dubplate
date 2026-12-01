@@ -874,8 +874,23 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
     if let Some(fmt) = a.playlist.as_deref().and_then(playlists::Format::parse).filter(|_| !r.pairs.is_empty()) {
         let meta: HashMap<String, [String; 3]> =
             to_copy.iter().filter_map(|r| r.file.as_ref()).map(|f| (f.path.clone(), [f.artist.clone(), f.title.clone(), f.album.clone()])).collect();
-        match playlists::write(&target, &list_name, &playlists::songs(&r.pairs, &meta), fmt) {
-            Ok(p) => println!("Playlist: {p}"),
+        match playlists::write(&target, &list_name, playlists::songs(&r.pairs, &meta), fmt, &lib.root()) {
+            Ok(p) => {
+                println!("Playlist: {}", p.file);
+                if let Some(first) = p.away.first() {
+                    eprintln!(
+                        "{}{} of its songs are listed where only this computer has them (like {first}): Traktor and rekordbox on another computer won't find them. {}{}",
+                        c.y,
+                        p.away.len(),
+                        if discover::setting_str("dj_music").is_some() {
+                            "Only songs inside your music folder are listed where the DJ computer has them: copy the set into it."
+                        } else {
+                            "Say where your music folder is on that computer in the app's Settings → DJ apps."
+                        },
+                        c.x
+                    );
+                }
+            }
             Err(e) => eprintln!("{}The playlist file couldn't be written: {e}{}", c.r, c.x),
         }
     }

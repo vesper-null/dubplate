@@ -41,6 +41,16 @@ list is loaded again.
   "Psytrance"; "Goa" and "Goa Trance"; "DnB" and "Drum & Bass".
 - **Look a song up**: its details have links that search Beatport, Bandcamp, Discogs, Rate
   Your Music and Chosic for it.
+- **Traktor and rekordbox playlists work on another computer.** When dubplate runs on one
+  computer (say a music server) and Traktor on another, Traktor imported dubplate's playlists
+  empty: they named the songs by paths only the first computer has. Now songs in your Traktor
+  collection are named the way Traktor names them, so they also keep their beat grids and cue
+  points (a set copied outside your music folder for Traktor on the same computer, like a stick
+  for another laptop, still names its copies). For the rest, say where the DJ computer finds your music folder in **Settings → DJ
+  apps → On the DJ computer, your music folder is at** (for example `D:\` when the shared
+  folder is mapped as drive D:). Songs copied outside your music folder can't be named that
+  way: the copy report says so. `.m3u8` playlists already worked
+  everywhere: they name songs relative to themselves.
 
 ## 1.0.0-beta.1
 

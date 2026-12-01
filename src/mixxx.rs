@@ -161,6 +161,7 @@ pub fn load(file: &str) -> Result<Nml, String> {
                 title: title.trim().to_string(),
                 album: album.trim().to_string(),
                 path: location.clone(),
+                loc: Default::default(), // Traktor's own; a Mixxx song isn't put in Traktor playlists by it
                 size_kb: (size.max(0) as u64).div_ceil(1024),
                 // with a grid, its BPM (the one the beats follow); else Mixxx's figure
                 bpm: grid.map(|g| g.0).or(Some(bpm)).filter(|b| *b > 20.0 && *b < 400.0),

@@ -1,10 +1,16 @@
 //! Playlist files written next to copied songs: .m3u8 (any app), a Traktor .nml, or a rekordbox
 //! collection .xml. Each lists the songs where they were copied to, in the list's order.
+//!
+//! The .m3u8 names each song relative to itself, so it works from any computer that opens the
+//! folder. Traktor and rekordbox want full paths, as the computer they run on sees them: songs in
+//! the Traktor collection are listed where Traktor has them, songs in the music folder where the
+//! DJ computer has that folder (Settings → DJ apps), and anything else where it is here.
 
 use crate::paths::{self, join};
-use crate::traktor::{xml_attr, Song};
+use crate::traktor::{plain_path, xml_attr, Collection, Song};
 use std::collections::HashMap;
 use std::io::Write;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Format {
@@ -24,13 +30,135 @@ impl Format {
     }
 }
 
+/// how the computer with Traktor or rekordbox finds the songs
+#[derive(Default)]
+pub struct There {
+    /// this computer's music folder
+    pub music: String,
+    /// the same folder on the DJ computer ("D:\\", "/Volumes/Music"): Settings → DJ apps;
+    /// None = the DJ app runs here
+    pub at: Option<String>,
+    /// the Traktor collection: a Traktor playlist names its songs the way it does
+    pub traktor: Option<Arc<Collection>>,
+}
+
+impl There {
+    /// from the settings, for a playlist of this kind
+    pub fn load(music: &str, fmt: Format) -> There {
+        There {
+            music: music.to_string(),
+            at: crate::discover::setting_str("dj_music"),
+            traktor: if fmt == Format::Traktor { crate::traktor::collection().ok().flatten() } else { None },
+        }
+    }
+
+    /// `path` as the DJ computer has it, when it's inside the music folder
+    fn moved(&self, path: &str) -> Option<String> {
+        let at = self.at.as_deref()?;
+        let rest = under(path, &self.music)?;
+        let sep = if mac_path(at) { "/" } else { "\\" };
+        Some(format!("{}{sep}{}", at.trim_end_matches(['/', '\\']), rest.replace('/', sep)))
+    }
+
+    /// the DJ computer is a Mac (its paths start with /)
+    fn mac(&self) -> bool {
+        self.at.as_deref().map_or(cfg!(target_os = "macos"), mac_path)
+    }
+}
+
+/// /Volumes/Music, not //server/Music
+fn mac_path(p: &str) -> bool {
+    p.starts_with('/') && !p.starts_with("//")
+}
+
+/// what's left of `path` inside `folder` ("Sets/Fri/x.mp3"), if it's in there; a Windows folder
+/// matches whatever the case
+fn under(path: &str, folder: &str) -> Option<String> {
+    let (p, f) = (plain_path(path), plain_path(folder));
+    let f = f.trim_end_matches('/');
+    let head = p.get(..f.len())?;
+    let windows = f.starts_with("//") || f.as_bytes().get(1) == Some(&b':');
+    let same = if windows { head.eq_ignore_ascii_case(f) } else { head == f };
+    let rest = p[f.len()..].strip_prefix('/')?;
+    (same && !f.is_empty() && !rest.is_empty()).then(|| rest.to_string())
+}
+
+/// a full path Traktor or rekordbox can open, on some computer: a drive (D:\…), a network folder
+/// (\\server\…), or a Mac's /… — neither runs on Linux, so a Linux path can't work anywhere
+fn usable(path: &str, mac: bool) -> bool {
+    let p = plain_path(path);
+    let b = p.as_bytes();
+    (b.len() > 2 && b[1] == b':' && b[0].is_ascii_alphabetic()) || p.starts_with("//") || (mac && p.starts_with('/'))
+}
+
+/// the folder for "On the DJ computer, your music folder is at" (Settings → DJ apps), tidied:
+/// a drive (D: or D:\Music), a network folder (\\server\Music) or a Mac folder (/Volumes/Music)
+pub fn dj_folder(s: &str) -> Result<String, String> {
+    let s = s.trim();
+    let t = s.trim_end_matches(['/', '\\']);
+    let b = s.as_bytes();
+    if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() && (b.len() == 2 || b[2] == b'\\' || b[2] == b'/') {
+        // as Traktor writes it: D:\Music
+        let t = format!("{}{}", t[..1].to_ascii_uppercase(), t[1..].replace('/', "\\"));
+        Ok(if t.len() == 2 { format!("{t}\\") } else { t })
+    } else if (s.starts_with(r"\\") || s.starts_with("//")) && t.len() > 2 {
+        Ok(t.replace('/', "\\"))
+    } else if mac_path(s) {
+        Ok(if t.is_empty() { "/".to_string() } else { t.to_string() })
+    } else {
+        Err("Write the folder as the DJ computer shows it: the drive the shared folder is mapped to, like D:\\ (or D:\\Music), or on a Mac /Volumes/Music.".into())
+    }
+}
+
+/// point each song where the DJ computer finds it (see the top of this file) -> the songs that
+/// stay at a path the DJ computer doesn't have
+pub fn place(songs: &mut [Song], fmt: Format, there: &There) -> Vec<String> {
+    let mut away = Vec::new();
+    if fmt == Format::M3u {
+        return away; // relative paths
+    }
+    for s in songs.iter_mut() {
+        // Traktor's own file (with its grid and cues) when the set goes into the library, or
+        // Traktor is elsewhere; a set copied out for Traktor here (a stick for another laptop)
+        // names its copies
+        let own = there.traktor.as_ref().filter(|_| fmt == Format::Traktor && (there.at.is_some() || under(&s.path, &there.music).is_some()));
+        // a converted copy has another size than the library file Traktor knows
+        let size = std::fs::metadata(paths::longp(&s.src)).map_or(s.size, |m| m.len());
+        if let Some(e) = own.and_then(|c| c.find(&s.src, size)) {
+            s.loc = Some(e.loc.clone());
+        } else if let Some(p) = there.moved(&s.path) {
+            s.path = p;
+        } else if there.at.is_some() || !usable(&s.path, cfg!(target_os = "macos")) {
+            away.push(s.path.clone());
+        }
+    }
+    away
+}
+
+/// a playlist file written
+pub struct Written {
+    pub file: String,
+    /// songs listed at a path only this computer has: Traktor or rekordbox won't find them
+    pub away: Vec<String>,
+}
+
 /// write the playlist into `dest` without replacing anything: "playlist.m3u8" (or "NAME.nml",
-/// "NAME.xml"), then " (2)" and so on. -> the file written
-pub fn write(dest: &str, name: &str, songs: &[Song], fmt: Format) -> std::io::Result<String> {
+/// "NAME.xml"), then " (2)" and so on. `music` is this computer's music folder.
+pub fn write(dest: &str, name: &str, songs: Vec<Song>, fmt: Format, music: &str) -> std::io::Result<Written> {
+    write_to(dest, name, songs, fmt, &There::load(music, fmt))
+}
+
+fn write_to(dest: &str, name: &str, mut songs: Vec<Song>, fmt: Format, there: &There) -> std::io::Result<Written> {
+    let away = place(&mut songs, fmt, there);
+    let songs = &songs[..];
     let name = if name.trim().is_empty() { "playlist" } else { name.trim() };
     let (stem, ext, body) = match fmt {
         Format::M3u => ("playlist".to_string(), "m3u8", m3u(dest, songs)),
-        Format::Traktor => (crate::copy::safe(name), "nml", crate::traktor::playlist_nml(name, songs, crate::traktor::mac_startup_disk().as_deref())),
+        Format::Traktor => {
+            // paths moved to a Mac name its startup disk "Macintosh HD", as Traktor does
+            let disk = crate::traktor::mac_startup_disk().or_else(|| there.mac().then(|| "Macintosh HD".to_string()));
+            (crate::copy::safe(name), "nml", crate::traktor::playlist_nml(name, songs, disk.as_deref()))
+        }
         Format::Rekordbox => (crate::copy::safe(name), "xml", rekordbox_xml(name, songs)),
     };
     let mut k = 1;
@@ -40,7 +168,7 @@ pub fn write(dest: &str, name: &str, songs: &[Song], fmt: Format) -> std::io::Re
         match std::fs::OpenOptions::new().write(true).create_new(true).open(paths::longp(&path)) {
             Ok(mut f) => {
                 f.write_all(body.as_bytes())?;
-                return Ok(path);
+                return Ok(Written { file: path, away });
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && k < 1000 => k += 1,
             Err(e) => return Err(e),
@@ -138,7 +266,8 @@ pub fn songs(pairs: &[(String, String)], meta: &HashMap<String, [String; 3]>) ->
         .map(|(src, dst)| {
             let [artist, title, album] = meta.get(src).cloned().unwrap_or_default();
             let title = if title.is_empty() { paths::splitext(paths::basename(dst)).0.to_string() } else { title };
-            Song { path: dst.clone(), artist, title, album, size: std::fs::metadata(paths::longp(dst)).map_or(0, |m| m.len()) }
+            let size = std::fs::metadata(paths::longp(dst)).map_or(0, |m| m.len());
+            Song { path: dst.clone(), src: src.clone(), artist, title, album, size, loc: None }
         })
         .collect()
 }
@@ -148,7 +277,7 @@ mod tests {
     use super::*;
 
     fn song(path: &str, artist: &str, title: &str) -> Song {
-        Song { path: path.into(), artist: artist.into(), title: title.into(), album: "Al & Co".into(), size: 5000 }
+        Song { path: path.into(), src: path.into(), artist: artist.into(), title: title.into(), album: "Al & Co".into(), size: 5000, loc: None }
     }
 
     #[test]
@@ -207,11 +336,93 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let d = tmp.path().to_string_lossy().into_owned();
         let songs = [song(&join(&d, "x.mp3"), "a", "b")];
-        let a = write(&d, "Fri", &songs, Format::Traktor).unwrap();
-        let b = write(&d, "Fri", &songs, Format::Traktor).unwrap();
+        let w = |f| write_to(&d, "Fri", songs.to_vec(), f, &There::default()).unwrap().file;
+        let (a, b) = (w(Format::Traktor), w(Format::Traktor));
         assert!(a.ends_with("Fri.nml") && b.ends_with("Fri (2).nml"));
-        let m = write(&d, "Fri", &songs, Format::M3u).unwrap();
-        assert_eq!(std::fs::read_to_string(m).unwrap(), "#EXTM3U\nx.mp3\n");
-        assert!(write(&d, "Fri", &songs, Format::Rekordbox).unwrap().ends_with("Fri.xml"));
+        assert_eq!(std::fs::read_to_string(w(Format::M3u)).unwrap(), "#EXTM3U\nx.mp3\n");
+        assert!(w(Format::Rekordbox).ends_with("Fri.xml"));
+    }
+
+    /// the bug: dubplate on a Linux server, Traktor on a PC with the music share as D:. The
+    /// playlist named /home/… paths and Traktor imported it empty.
+    #[test]
+    fn songs_are_named_where_the_dj_computer_has_them() {
+        let nml = r#"<NML VERSION="19"><COLLECTION ENTRIES="1">
+<ENTRY TITLE="One" ARTIST="A"><LOCATION DIR="/:A/:" FILE="a.mp3" VOLUME="D:" VOLUMEID="5e2a"></LOCATION><INFO FILESIZE="5"></INFO></ENTRY>
+</COLLECTION></NML>"#;
+        let there = There {
+            music: "/home/me/Music/".into(),
+            at: Some("D:\\".into()),
+            traktor: Some(Arc::new(Collection::new(crate::traktor::parse(nml).unwrap()))),
+        };
+        let copied = |dst: &str, src: &str| Song { src: src.into(), ..song(dst, "x", "y") };
+        let set = vec![
+            copied("/home/me/Music/Sets/Fri/001 - a.mp3", "/home/me/Music/A/a.mp3"), // in Traktor
+            copied("/home/me/Music/Sets/Fri/002 - b é.flac", "/home/me/Music/B/b é.flac"), // only in the music folder
+            copied("/srv/other/c.mp3", "/srv/other/c.mp3"), // outside it: nothing to go by
+            copied("/home/me/Musicals/d.mp3", "/home/me/Musicals/d.mp3"), // a folder that only starts the same
+        ];
+        let mut songs = set.clone();
+        let away = place(&mut songs, Format::Traktor, &there);
+        assert_eq!(away, ["/srv/other/c.mp3", "/home/me/Musicals/d.mp3"]);
+        let text = crate::traktor::playlist_nml("Fri", &songs, None);
+        let back = crate::traktor::parse(&text).unwrap();
+        let first = &back.entries["D:/:A/:a.mp3"]; // Traktor's own file, so its grid and cues come along
+        assert_eq!(first.loc.volume_id, "5e2a");
+        assert_eq!(back.entries["D:/:Sets/:Fri/:002 - b é.flac"].path, "D:/Sets/Fri/002 - b é.flac");
+        assert_eq!(back.playlists[0].keys[..2], ["D:/:A/:a.mp3", "D:/:Sets/:Fri/:002 - b é.flac"]);
+
+        // rekordbox: the copies, at D:
+        let mut songs = set.clone();
+        assert_eq!(place(&mut songs, Format::Rekordbox, &there).len(), 2);
+        let xml = rekordbox_xml("Fri", &songs);
+        assert!(xml.contains("Location=\"file://localhost/D:/Sets/Fri/001%20-%20a.mp3\""), "{xml}");
+        assert!(xml.contains("Location=\"file://localhost/D:/Sets/Fri/002%20-%20b%20%C3%A9.flac\""));
+
+        // the .m3u8 stays relative
+        let mut songs = set.clone();
+        assert!(place(&mut songs, Format::M3u, &there).is_empty());
+        assert_eq!(songs[0].path, set[0].path);
+
+        // a Mac with the share mounted: the volume is the share's name
+        let mac = There { music: "/home/me/Music".into(), at: Some("/Volumes/Music".into()), traktor: None };
+        let mut songs = set[1..2].to_vec();
+        assert!(place(&mut songs, Format::Traktor, &mac).is_empty() && mac.mac());
+        assert_eq!(songs[0].path, "/Volumes/Music/Sets/Fri/002 - b é.flac");
+        let text = crate::traktor::playlist_nml("Fri", &songs, Some("Macintosh HD"));
+        assert!(text.contains("DIR=\"/:Sets/:Fri/:\" FILE=\"002 - b é.flac\" VOLUME=\"Music\""), "{text}");
+
+        // nothing set (Traktor runs here): Linux paths are reported, and a set copied out of the
+        // music folder (a stick for another laptop) names its copies, even of Traktor's songs
+        let here = There { music: "/home/me/Music".into(), at: None, traktor: there.traktor.clone() };
+        let mut songs = set.clone();
+        if !cfg!(target_os = "macos") {
+            assert_eq!(place(&mut songs, Format::Traktor, &here).len(), 3); // the first is Traktor's
+        }
+        let mut stick = vec![Song { src: "/home/me/Music/A/a.mp3".into(), ..song("E:\\Gig\\001 - a.mp3", "x", "y") }];
+        assert!(place(&mut stick, Format::Traktor, &here).is_empty());
+        assert!(stick[0].loc.is_none() && stick[0].path == "E:\\Gig\\001 - a.mp3");
+        // with the DJ computer elsewhere, a drive path here isn't one there
+        assert_eq!(place(&mut stick, Format::Rekordbox, &there), ["E:\\Gig\\001 - a.mp3"]);
+    }
+
+    #[test]
+    fn music_folder_on_the_dj_computer() {
+        assert_eq!(under("\\\\?\\UNC\\SERVER\\music\\A\\x.mp3", "\\\\server\\Music").as_deref(), Some("A/x.mp3"));
+        assert_eq!(under("C:\\Music\\x.mp3", "c:/music/").as_deref(), Some("x.mp3"));
+        assert_eq!(under("/home/me/music/x.mp3", "/home/me/Music"), None); // Linux minds the case
+        assert_eq!(under("/home/me/Music", "/home/me/Music"), None);
+        let ok = |s: &str| dj_folder(s).unwrap();
+        assert_eq!(ok("D:"), "D:\\");
+        assert_eq!(ok(" D:\\ "), "D:\\");
+        assert_eq!(ok("d:/Music/"), "D:\\Music");
+        assert_eq!(ok("\\\\192.168.0.26\\Music\\"), "\\\\192.168.0.26\\Music");
+        assert_eq!(ok("//nas/Music/"), "\\\\nas\\Music"); // a network folder, not a Mac's
+        assert_eq!(ok("/Volumes/Music/"), "/Volumes/Music");
+        for bad in ["", "Music", "D:x", "\\\\", "//", "~/Music"] {
+            assert!(dj_folder(bad).is_err(), "{bad}");
+        }
+        let t = There { music: "/m".into(), at: Some("\\\\nas\\Music".into()), traktor: None };
+        assert_eq!(t.moved("/m/A/x.mp3").as_deref(), Some("\\\\nas\\Music\\A\\x.mp3"));
     }
 }
