@@ -2,6 +2,21 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
+## 1.0.0-beta.2
+
+**Your choices stick.** Songs no longer go back to yellow after a Soulseek download or when the
+list is loaded again.
+
+- **dubplate remembers which file is which song.** A suggestion you click, another version
+  you pick from the menu, or **That's the one** on a best guess is kept: when the library is
+  read again, when you load the list again, in other lists with the same song, and in the
+  terminal. **Forget my choice** goes back to dubplate's own match.
+- **A Soulseek download becomes its song's file.** The first file that finishes for a song is
+  used for it, even when its name or tags are a mess (say "PSY-TRANCE ◉ Eminem - Without Me").
+  This works whether or not downloads are moved into your music folder.
+- **↻ Look again** in Set reads your library folders again and looks for the whole list once
+  more, so you don't have to go to the Library view for that.
+
 ## 1.0.0-beta.1
 
 **Beta: everything planned for 1.0.** A new layout, sticks you can manage on their own, BPM,

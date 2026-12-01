@@ -2,7 +2,7 @@
 
 use crate::copy::{self, Item, Ledger, Transfer};
 use crate::discover;
-use crate::library::Library;
+use crate::library::{self, Library};
 use crate::lists;
 use crate::paths::{self, human, is_audio, join, nearest_existing, WINDOWS};
 use crate::rekordbox;
@@ -10,7 +10,7 @@ use crate::slskd;
 use crate::update;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -899,6 +899,25 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                 }
             }
         }
+        // remember (or forget, with no path) which library file a song of the list is
+        "/api/pick" => {
+            let ask: library::Ask = b.get("ask").cloned().and_then(|a| serde_json::from_value(a).ok()).unwrap_or_default();
+            let path = s(b, "path");
+            let r = if path.is_empty() {
+                crate::picks::set(&ask.artist, &ask.title, None)
+            } else {
+                lib.wait_ready();
+                let known = lib.view().file(path).map(|f| f.path.clone());
+                match known {
+                    None => Err("That file isn't in your library folders.".to_string()),
+                    Some(p) => crate::picks::set(&ask.artist, &ask.title, Some(crate::picks::Pick { path: p, how: "pick".into() })),
+                }
+            };
+            match r {
+                Ok(()) => json!({"ok": true}),
+                Err(e) => json!({"error": e}),
+            }
+        }
         "/api/search" => {
             lib.wait_ready();
             let prefer = Some(s(b, "prefer"))
@@ -985,6 +1004,32 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                 })
                 .collect();
             json!({"moved": moved, "folder": folder})
+        }
+        // finished downloads, after the library was read again: which library file each one is
+        // ("path" where it was moved to, else by its Soulseek name and size). The first one found
+        // for a song (items with "pin") becomes that song's file, unless the user chose one.
+        "/api/slskd/found" => {
+            let view = lib.view();
+            let mut pinned = HashSet::new();
+            let items: Vec<Value> = b
+                .get("items")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|it| {
+                    let g = |k: &str| it.get(k).and_then(Value::as_str).unwrap_or("");
+                    let size = it.get("size").and_then(Value::as_u64).unwrap_or(0);
+                    let f = if g("path").is_empty() { view.download(g("filename"), size) } else { view.file(g("path")) };
+                    let Some(f) = f else { return json!({"in_library": false}) };
+                    let (a, t) = (g("artist"), g("title"));
+                    let pin = it.get("pin").and_then(Value::as_bool).unwrap_or(false)
+                        && crate::picks::key(a, t).is_some_and(|k| pinned.insert(k))
+                        && crate::picks::get(a, t).is_none_or(|p| p.how != "pick")
+                        && crate::picks::set(a, t, Some(crate::picks::Pick { path: f.path.clone(), how: "download".into() })).is_ok();
+                    json!({"in_library": true, "path": f.path, "pinned": pin})
+                })
+                .collect();
+            json!({"items": items})
         }
         "/api/rekordbox" => start_rekordbox(ctx, b),
         "/api/stick/restore" => {

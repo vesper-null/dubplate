@@ -18,6 +18,7 @@ mod library;
 mod lists;
 mod mixxx;
 mod paths;
+mod picks;
 mod playlists;
 mod rekordbox;
 mod server;

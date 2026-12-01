@@ -49,9 +49,11 @@
 <ul>
 <li><span class="chip bad">Not found</span> songs show <strong>Did you mean</strong> suggestions. If one is right, click it and the song turns green.</li>
 <li><strong>Search the library myself…</strong> under a song opens a search box: type a few words of the artist or title.</li>
-<li>Added the song to your library just now? In the <strong>Library</strong> view, click <strong>Look for new songs</strong>.</li>
+<li>Added the song to your library just now? Click <span class="btn">↻ Look again</span> above the list: dubplate reads your library folders again and looks for every song once more.</li>
 <li><span class="chip alt">Other version only</span> means you own a different version (say the radio edit instead of the extended mix). Tick it to copy what you have, or pick another version from its menu.</li>
+<li><span class="chip warn">Best guess</span> or other version, and it's the right file? Click <strong>That's the one</strong>.</li>
 </ul>
+<p><strong>dubplate remembers your choices.</strong> Whatever you pick for a song (a suggestion, another version from the menu, <strong>That's the one</strong>) is used from then on: when you load the list again, in other lists with the same song, and in the terminal. <strong>Forget my choice</strong> under the song goes back to dubplate's own match.</p>
 
 <h2 id="keep-a-shopping-list">Keep a shopping list</h2>
 <p>Click <span class="btn">⬇ Download the missing songs as a CSV</span>. You get a spreadsheet of every missing and other-version song, with the closest thing your library has next to each. Take it to your record store, Bandcamp or Beatport.</p>
@@ -83,7 +85,7 @@ The key needs <code>role: readwrite</code>: a read-only key can't search or down
 <li><b>Click 🔎 Find on Soulseek</b>Above the list (for all missing songs) or under one song. Songs are searched one at a time, in list order, because slskd takes one search at a time: each waiting song shows its place in line, so a long list takes a few minutes. If slskd is busy, dubplate waits and tries again by itself.</li>
 <li><b>Check the picks</b>For each song dubplate shows its best find, ticked if it's an exact match. It uses the same rules as for your library, so it won't pick a radio edit when you asked for the extended mix. It prefers lossless files, then MP3 320, skips anything under 192 kbps, and prefers people who can send it now. <span class="btn">All N files ▾</span> shows the others, each with its own tick. If none is right, click <strong>None of these is right</strong> (nothing is downloaded for that song) or <strong>Search with other words…</strong>.</li>
 <li><b>Click ⬇ Download N files from Soulseek</b>It downloads every ticked file; <span class="btn">⬇</span> on one file downloads just that one straight away. Nothing downloads until you do.</li>
-<li><b>Wait for the songs to turn green</b>Progress shows under each song ("waiting in queue", "downloading 45%"). When downloads finish, dubplate reads your library again and the songs are ready to copy.</li>
+<li><b>Wait for the songs to turn green</b>Progress shows under each song ("waiting in queue", "downloading 45%"). When downloads finish, dubplate reads your library again and the songs are ready to copy. The file you downloaded becomes that song's file, even if its name or tags look nothing like your list (the first one, if you downloaded several), and dubplate remembers it like a choice of yours.</li>
 </ol>
 <p><strong>Keep downloads with your music:</strong> tick <strong>Move finished downloads into my music folder</strong> in Settings → Soulseek. Each download dubplate asked for then moves from slskd's folder into a folder inside your main music folder (<code>Singles</code> unless you name another), named "Artist - Title" from its tags. Nothing is overwritten, and files dubplate didn't ask for are left alone.</p>
 <p>slskd does the downloading, with its own settings and limits. Your API key stays on your computer and isn't shown again after you save it.</p>

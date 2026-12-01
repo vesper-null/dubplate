@@ -405,7 +405,11 @@ pub fn find_download(remote: &str, size: u64, own: &[String], extra: &[String]) 
     let look = |roots: &[String], parent: Option<&str>| roots.iter().find_map(|r| walk(std::path::Path::new(&paths::longp(r)), base, size, parent, 3));
     look(own, None).or_else(|| parent.and_then(|p| look(extra, Some(p)))).map(|p| {
         let p = p.to_string_lossy().into_owned();
-        p.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(p)
+        // (the long-path form back to the usual one: \\?\UNC\nas\x is \\nas\x)
+        match p.strip_prefix(r"\\?\UNC\") {
+            Some(unc) => format!(r"\\{unc}"),
+            None => p.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(p),
+        }
     })
 }
 

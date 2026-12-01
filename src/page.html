@@ -56,6 +56,8 @@ td{overflow-wrap:break-word}
 td select{width:100%}
 .fmt{font-size:11px;border:1px solid var(--line);border-radius:5px;padding:0 5px;color:var(--mute);margin-left:4px}
 .note{font-size:12.5px;color:var(--warn)}
+.note.mine{color:var(--mute)}
+.note a.act{color:var(--acc);cursor:pointer;text-decoration:underline;margin-left:10px;white-space:nowrap}
 .sugg{font-size:12.5px;margin-top:4px}
 .sugg a{color:var(--acc);cursor:pointer;text-decoration:underline;display:block}
 .play{border:none;background:none;padding:0 4px;color:var(--acc);font-size:15px;cursor:pointer}
@@ -324,7 +326,7 @@ button.keytip{cursor:pointer}
     <div class="setmain">
       <div class="tiles" id="summary"></div>
       <div class="fchips" id="fchips"></div>
-      <div class="row" style="margin-bottom:10px"><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes; the Soulseek view shows the queue. Nothing downloads until you click Download.">?</button>
+      <div class="row" style="margin-bottom:10px"><button id="lookagain" title="Read your library folders again (new songs, finished downloads) and look for every song of the list once more. Your choices are kept.">↻ Look again</button><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes; the Soulseek view shows the queue. Nothing downloads until you click Download.">?</button>
         <button id="dlmissing" class="hidden">⬇ Download the missing songs as a CSV</button>
         <button type="button" class="tip" id="dltip" data-tip="A spreadsheet of the red (not found) and purple (other version only) songs, with the closest thing your library has. A shopping list for what to get next.">?</button>
         <span class="small" id="filterinfo"></span></div>
@@ -856,18 +858,35 @@ async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';if(l
    res.choose.map((p,k)=>`<option value="${k}">${esc(p.name)} (${p.songs} song${p.songs===1?'':'s'})</option>`).join('')+'</select>';
   $('#nmlpick').onchange=e=>{const p=res.choose[+e.target.value];if(!p)return;LISTNAME=p.name.split(' / ').pop();$('#usb_name').value=$('#rb_name').value=LISTNAME;match({...req,playlist:p.name},keep)};return}
  if(res.error){$('#loaderr').textContent=res.error;setHead();if(!RESULTS.length)$('#setsub').textContent='Load a list of songs: dubplate finds them in your library.';return}
- if(!keep&&req!==window.PREV){for(const k in SOUL)delete SOUL[k];for(const k in WORDS)delete WORDS[k]}window.PREV=req;
- RESULTS=res.results.map(r=>({...r,checked:r.status==='found'||r.status==='guess'}));FACTS=res.facts||{};DJ=res.dj||{};FILTER=null;resetFits();PASTEOPEN=false;$('#pastebox').classList.add('hidden');skipTraktor();setHead();render();
- $('#done').innerHTML='';$('#progress').classList.add('hidden');showMode();checkCopied()}
+ if(!keep&&req!==window.PREV){for(const k in SOUL)delete SOUL[k];for(const k in WORDS)delete WORDS[k]}
+ // the same list looked for again (Look again, downloads, a choice forgotten): ticks stay where the
+ // file is the same, and songs added to the set stay
+ const again=keep&&req===window.PREV,old=again?RESULTS:[];window.PREV=req;
+ RESULTS=res.results.map((r,i)=>{const o=old[i],same=o&&o.label===r.label&&o.file&&r.file&&o.file.path===r.file.path;return {...r,checked:same?o.checked:r.status==='found'||r.status==='guess'}});
+ FACTS=res.facts||{};DJ=res.dj||{};
+ if(again){for(const o of old)if(o.row==='+'&&!RESULTS.some(r=>r.file&&r.file.path===o.file.path)){RESULTS.push(o);if(o.fact)FACTS[o.file.path]=o.fact;if(o.dj)DJ[o.file.path]=o.dj}}
+ else{FILTER=null;resetFits()}
+ PASTEOPEN=false;$('#pastebox').classList.add('hidden');if(!again)skipTraktor();setHead();render();
+ if(!again){$('#done').innerHTML='';$('#progress').classList.add('hidden')}showMode();checkCopied()}
 
 // ---- Set: the song list
+// a choice can be remembered for rows dubplate read an artist and a title from
+const canPick=r=>!!(r.ask&&r.ask.artist&&r.ask.title)&&r.row!=='+';
+// choices are saved one after another, so the last one made is the one kept
+let PICKQ=Promise.resolve();
+const savePick=(ask,path)=>PICKQ=PICKQ.catch(()=>{}).then(()=>api('/api/pick',{ask,path})).catch(()=>({error:'dubplate didn\'t answer.'}));
+// the user chose this file for the row: use it now, and remember it for every later match
+async function choose(r,f){r.file=f;r.alternatives=r.alternatives.filter(a=>a.path!==f.path);r.status='found';r.checked=true;r.picked=canPick(r);r.note=r.picked?'your choice':'you picked this';render();
+ if(!r.picked)return;const res=await savePick(r.ask,f.path);
+ if(res.error&&r.file===f){r.picked=false;r.note='you picked this (not remembered: '+res.error+')';render()}}
 function fileCell(r,i){
  if(!r.file){let h=`<span class="tag missing">NOT FOUND</span>`;
   if(r.suggestions.length){h+=`<div class="sugg"><span class="small">Did you mean:</span>`+r.suggestions.map((s,k)=>`<a data-i="${i}" data-s="${k}">${esc(s.rel)}</a>`).join('')+`</div>`}
   h+=`<div class="sugg"><a data-search="${i}">Search the library myself…</a></div>`;return h+soulBlock(i)}
  const f=r.file;let h=(r.copied?`<span class="tag there">already ${PLACE()}</span> `:inTraktor(r)?`<span class="tag intk">in ${esc(r.in_app||'Traktor')}</span> `:'')+`<span class="tag ${r.status}">${{found:'FOUND',guess:'BEST GUESS',version:'OTHER VERSION ONLY'}[r.status]}</span> <b>${esc(f.title)}</b> <span class="small">by ${esc(f.artist)}</span><span class="fmt">${esc(f.ext.toUpperCase())}</span>${factChip(f.path)}${djChip(f.path)}`
  +` <button class="play" data-play="${esc(f.path)}" title="Listen">▶</button><div class="path">${esc(f.rel)}</div>`;
- if(r.note)h+=`<div class="note">${esc(r.note)}</div>`;
+ const ok=canPick(r)&&!r.picked&&(r.status==='guess'||r.status==='version');
+ if(r.note||r.picked||ok)h+=`<div class="note ${r.picked?'mine':''}">${esc(r.note)}${ok?` <a class="act" data-keep="${i}">That's the one</a>`:''}${r.picked&&canPick(r)?` <a class="act" data-forget="${i}">Forget my choice</a>`:''}</div>`;
  if(r.alternatives.length){h+=`<div class="sugg"><select data-alt="${i}"><option value="">${r.alternatives.length} other version${r.alternatives.length>1?'s':''} in your library…</option>`+r.alternatives.map((a,k)=>`<option value="${k}">${esc(a.rel)}</option>`).join('')+`</select></div>`}
  return h+(r.status==='version'||r.status==='guess'?soulBlock(i):'')}
 // BPM and key of an analysed song; colour, hype and genre from the DJ app
@@ -884,7 +903,7 @@ $('#fitslist').addEventListener('click',async e=>{const t=e.target;
  if(t.dataset.play){playToggle(t);return}
  if(t.dataset.addfit){const f=FITS.find(x=>x.path===t.dataset.addfit);if(!f||RESULTS.some(r=>r.file&&r.file.path===f.path))return;
   RESULTS.push({row:'+',label:`${f.artist} - ${f.title}`,status:'found',file:{path:f.path,rel:f.rel,name:f.name,ext:f.ext,artist:f.artist,album:f.album,title:f.title,size:f.size,score:1},alternatives:[],suggestions:[],note:'added: fits the set',ask:{artist:f.artist,title:f.title,album:f.album},checked:true});
-  FACTS[f.path]={bpm:f.bpm,key:f.key,camelot:f.camelot,lufs:f.lufs,secs:f.secs};if(f.hype)DJ[f.path]={hype:f.hype};t.textContent='Added';t.disabled=true;setHead();render();checkCopied()}});
+  const R=RESULTS[RESULTS.length-1];FACTS[f.path]=R.fact={bpm:f.bpm,key:f.key,camelot:f.camelot,lufs:f.lufs,secs:f.secs};if(f.hype)DJ[f.path]=R.dj={hype:f.hype};t.textContent='Added';t.disabled=true;setHead();render();checkCopied()}});
 // songs Traktor already has, when leaving those out is asked for (not on a rekordbox stick: a playlist holds every song)
 const inTraktor=r=>!rbMode()&&$('#skip_traktor').checked&&r.in_traktor&&!r.copied;
 const there=r=>r.copied||inTraktor(r);
@@ -943,7 +962,7 @@ $('#skip_traktor').onchange=()=>{remember();skipTraktor();render()};
 $('#tbody').onchange=e=>{const t=e.target;
  if(t.dataset.soulsel!=null){const [i,k]=t.dataset.soulsel.split(':').map(Number),S=SOUL[i];if(!S)return;S.sel=S.sel.filter(x=>x!==k);if(t.checked)S.sel.push(k);render();return}
  if(t.dataset.c!=null){RESULTS[t.dataset.c].checked=t.checked;render()}
- if(t.dataset.alt!=null&&t.value!==''){const r=RESULTS[t.dataset.alt];const a=r.alternatives.splice(+t.value,1)[0];r.alternatives.unshift(r.file);r.file=a;r.status='found';r.note='';r.checked=true;t.blur();render()}};
+ if(t.dataset.alt!=null&&t.value!==''){const r=RESULTS[t.dataset.alt];const a=r.alternatives.splice(+t.value,1)[0];r.alternatives.unshift(r.file);t.blur();choose(r,a)}};
 // the words for another Soulseek search are kept as they're typed (the row isn't drawn again meanwhile)
 $('#tbody').addEventListener('input',e=>{const t=e.target;if(t.dataset.soulq!=null&&WORDS[t.dataset.soulq])WORDS[t.dataset.soulq].q=t.value});
 $('#tbody').addEventListener('keydown',e=>{const t=e.target;if(e.key==='Enter'&&t.dataset.soulq!=null){e.preventDefault();searchWords(+t.dataset.soulq)}});
@@ -961,7 +980,10 @@ $('#tbody').onclick=async e=>{const t=e.target,d=t.dataset;
    S.failed=D&&D.gone?'slskd no longer lists that download.':'That download didn\'t work.';S.none=false;S.sel=S.sel.filter(k=>!S.cands[k].failed);if(!S.sel.length)S.sel=defaultSel(RESULTS[i],S.cands)}
   else findOnSoulseek([i]);render();return}
  if(d.play){playToggle(t);return}
- if(d.s!=null){const r=RESULTS[d.i];r.file=r.suggestions[d.s];r.alternatives=r.suggestions.filter((_,k)=>k!=d.s);r.status='found';r.note='you picked this';r.checked=true;render();return}
+ if(d.s!=null){const r=RESULTS[d.i];r.alternatives=r.suggestions.filter((_,k)=>k!=d.s);choose(r,r.suggestions[d.s]);return}
+ if(d.keep!=null){const r=RESULTS[d.keep];if(r&&r.file)choose(r,r.file);return}
+ if(d.forget!=null){const r=RESULTS[d.forget];if(!r)return;t.textContent='Forgetting…';
+  const res=await savePick(r.ask,'');if(res.error){t.textContent=res.error;return}await match(window.LAST,true);return}
  if(d.search!=null){const r=RESULTS[d.search];
   const cell=t.closest('td');cell.insertAdjacentHTML('beforeend',`<div class="row" style="margin-top:6px"><input type="text" placeholder="type artist or song words" value="${esc(r.label)}"><button>Search</button></div><div class="sugg"></div>`);
   t.remove();const inp=cell.querySelector('input[type=text]'),out=cell.querySelector('.sugg:last-child');
@@ -1143,7 +1165,7 @@ function candList(r,i,S){const n=S.cands.length,ks=S.cands.map((c,k)=>k).filter(
  return h+`<div class="soulacts">${n>1?`<a data-soulopen="${i}">${S.open?'Show fewer ▴':`All ${n} files ▾`}</a>`:''}<a data-soulnone="${i}">${S.none?'Show them again':'None of these is right'}</a><a data-soulwords="${i}">Search with other words…</a><a data-soul="${i}">Search again</a></div>`}
 // one download: where it's at (bare: without the file's name or links, for the Soulseek view)
 function downLine(D,i,bare){const st=D.state||'',file=bare?'':` <span class="small">· ${esc(baseName(D.filename))}</span>`,again=bare?'':` <a data-soulretry="${i}:${DOWNS.indexOf(D)}">Choose another file</a>`;
- if(st.includes('Succeeded'))return '✓ Downloaded'+(D.moved?` and moved into ${esc(D.moved)}`:'')+(D.found?' · in your library':D.looked?' · <span style="color:var(--warn)">not found in your library folders</span>':' · looking for it in your library…')+file;
+ if(st.includes('Succeeded'))return '✓ Downloaded'+(D.moved?` and moved into ${esc(D.moved)}`:'')+(D.found?' · in your library':D.inlib?' · in your library, not matched to this song':D.looked?' · <span style="color:var(--warn)">not found in your library folders</span>':' · looking for it in your library…')+file;
  if(D.gone)return `<span style="color:var(--bad)">✕ slskd no longer lists this download.</span>${file}${again}`;
  if(st.startsWith('Completed'))return `<span style="color:var(--bad)">✕ Download ${esc((st.split(',')[1]||'failed').trim().toLowerCase())}.</span>${file}${again}`;
  if(st.includes('InProgress'))return `⬇ Downloading… ${Math.round(D.percent||0)}%${file}`;
@@ -1222,20 +1244,35 @@ async function watchTransfers(){clearTimeout(WATCH);const active=DOWNS.filter(D=
  render();
  // as soon as some have finished, look for them (don't wait for one stuck in someone's queue)
  const fresh=DOWNS.filter(D=>(D.state||'').includes('Succeeded')&&!D.looked);
- if(fresh.length&&!LOOKING){LOOKING=true;fresh.forEach(D=>D.looked=true);try{await afterDownloads(fresh)}finally{LOOKING=false}}
+ if(fresh.length&&!LOOKING){LOOKING=true;fresh.forEach(D=>D.looked=true);try{await afterDownloads(fresh)}catch(e){$('#soulmsg').textContent='dubplate didn\'t answer while looking for the downloads: click ↻ Look again.'}finally{LOOKING=false}}
  if(DOWNS.some(D=>!D.done))WATCH=setTimeout(watchTransfers,2000)}
-// downloads finished: move them into the music folder (when Settings asks for it), read the library
-// again, then look for the list's songs once more
+// read the library folders again
+async function rescan(){await api('/api/rescan',{}); // the "scanning" flag is set before this answers
+ for(;;){const i=await api('/api/info');if(!i.scanning)break;await new Promise(ok=>setTimeout(ok,1000))}}
+// ... and look for the list's songs once more (choices are kept)
+$('#lookagain').onclick=async()=>{const b=$('#lookagain');b.disabled=true;b.textContent='Reading your library…';
+ try{await rescan();if(window.LAST)await match(window.LAST,true)}catch(e){$('#loaderr').textContent='dubplate didn\'t answer.'}finally{b.disabled=false;b.textContent='↻ Look again'}};
+// songs that already got their downloaded file as their own (the first one finished for them)
+const PINNED=new Set();
+const samePath=(a,b)=>!!a&&!!b&&a.replace(/\\/g,'/').toLowerCase()===b.replace(/\\/g,'/').toLowerCase();
+// downloads finished: moved into the music folder (when Settings asks for it), the library read
+// again, then which library file each one is; the first one for a song becomes its file (unless
+// a file was chosen for it), and the list is looked for again
 async function afterDownloads(fresh){$('#soulmsg').textContent='Downloads finished.';
  let mv=null;try{mv=await api('/api/slskd/collect',{items:fresh.map(D=>({filename:D.filename,size:D.size||0,artist:D.artist||'',title:D.title||''}))})}catch(e){}
- const notMoved=[];let moved=0;if(mv&&mv.moved)fresh.forEach((D,k)=>{const m=mv.moved[k];if(!m)return;if(m.to){D.moved=mv.folder;moved++}else notMoved.push(m.error)});
+ const notMoved=[];let moved=0;if(mv&&mv.moved)fresh.forEach((D,k)=>{const m=mv.moved[k];if(!m)return;if(m.to){D.moved=mv.folder;D.movedTo=m.to;moved++}else notMoved.push(m.error)});
  $('#soulmsg').textContent=(moved?`Moved ${plural(moved,'download')} into ${mv.folder}. `:'')+'Reading your library again…';
- await api('/api/rescan',{}); // the "scanning" flag is set before this answers
- for(;;){const i=await api('/api/info');if(!i.scanning)break;await new Promise(ok=>setTimeout(ok,1000))}
+ await rescan();
+ const rowOf=D=>RESULTS.find(r=>songKey(r)===D.song);
+ let fd=null;try{fd=await api('/api/slskd/found',{items:fresh.map(D=>{const r=rowOf(D);return {filename:D.filename,size:D.size||0,path:D.movedTo||'',artist:D.artist||'',title:D.title||'',pin:!!r&&canPick(r)&&!PINNED.has(D.song)}})})}catch(e){}
+ if(fd&&fd.items)fresh.forEach((D,k)=>{const m=fd.items[k]||{};D.inlib=!!m.in_library;if(m.path)D.path=m.path;if(m.pinned)PINNED.add(D.song)});
  if(window.LAST)await match(window.LAST,true);
- let found=0,still=0,stillMoved=0;for(const D of fresh){const r=RESULTS.find(r=>songKey(r)===D.song);
-  if(r&&(r.status==='found'||r.status==='guess')&&!(D.guess&&r.file.path===D.guess)){D.found=true;found++}else if(D.moved)stillMoved++;else still++}
- $('#soulmsg').innerHTML=(found?`✓ ${found} downloaded song${found>1?'s are':' is'} now in your library and ready to copy.`:'')+
+ let found=0,still=0,stillMoved=0;for(const D of fresh){const r=rowOf(D);
+  // in the library and the row's (its file, another version, or the song already got another
+  // download as its file); without an answer from dubplate: the row at least found something new
+  const got=!!(r&&r.file)&&(fd?(!!D.path&&[r.file,...r.alternatives].some(f=>samePath(f.path,D.path))||D.inlib&&PINNED.has(D.song)):(r.status==='found'||r.status==='guess')&&!(D.guess&&r.file.path===D.guess));
+  if(got){D.found=true;found++}else if(D.inlib||D.moved)stillMoved++;else still++}
+ $('#soulmsg').innerHTML=(found?`✓ ${found} download${found>1?'s are':' is'} now in your library and ready to copy.`:'')+
   (moved?` ${plural(moved,'download')} moved into “${esc(mv.folder)}” in your main music folder.`:'')+
   (notMoved.length?` <span style="color:var(--warn)">${plural(notMoved.length,'download')} couldn't be moved (${esc(notMoved[0])}), so ${notMoved.length===1?'it stays':'they stay'} in slskd's folder.</span>`:'')+
   (stillMoved?` <span style="color:var(--warn)">${stillMoved} downloaded but still not matched to your list: use “Search the library myself…” under the song.</span>`:'')+

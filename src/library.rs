@@ -191,11 +191,15 @@ pub struct MatchResult {
     /// which app: "Traktor" or "Mixxx"
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_app: Option<String>,
+    /// the file is one the user chose for this song (crate::picks), not the best match
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub picked: bool,
     #[serde(skip)]
     pub n: usize,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, Default)]
+#[serde(default)]
 pub struct Ask {
     pub artist: String,
     pub title: String,
@@ -229,6 +233,8 @@ type Scored<'a> = Vec<(f64, &'a Track, u32)>;
 pub struct View<'a> {
     d: std::sync::RwLockReadGuard<'a, Data>,
     root: String,
+    /// the user's choices, read when the first song is matched
+    picks: std::cell::OnceCell<crate::picks::Picks>,
 }
 
 impl Library {
@@ -309,6 +315,7 @@ impl Library {
         View {
             d: self.data.read().unwrap(),
             root: self.root(),
+            picks: std::cell::OnceCell::new(),
         }
     }
 
@@ -803,7 +810,60 @@ impl View<'_> {
         res.note = note.to_string();
     }
 
+    /// the file for one song of a list: the one the user chose for it, else the best match
     pub fn match_one(&self, req: &Request, prefer: &str) -> MatchResult {
+        let mut res = self.best_match(req, prefer);
+        self.apply_pick(&mut res);
+        res
+    }
+
+    /// a library file by its full path
+    pub fn file(&self, path: &str) -> Option<&Track> {
+        let want = paths::normcase(path);
+        self.d
+            .by_name
+            .get(&basename(path).to_lowercase())?
+            .iter()
+            .map(|&i| &self.d.files[i as usize])
+            .find(|f| paths::normcase(&f.path) == want)
+    }
+
+    /// a finished Soulseek download, once the library has read it: a file with the name it had
+    /// on Soulseek and its size (the newest, if there are several)
+    pub fn download(&self, remote: &str, size: u64) -> Option<&Track> {
+        let base = remote.rsplit(['\\', '/']).next().unwrap_or(remote).to_lowercase();
+        self.d
+            .by_name
+            .get(&base)?
+            .iter()
+            .map(|&i| &self.d.files[i as usize])
+            .filter(|f| size == 0 || f.size == size)
+            .max_by_key(|f| f.mtime)
+    }
+
+    /// the user chose a file for this song (crate::picks): use it, while it's in the library, and
+    /// keep what was matched as other versions to switch back to
+    fn apply_pick(&self, res: &mut MatchResult) {
+        let Some(k) = crate::picks::key(&res.ask.artist, &res.ask.title) else { return };
+        let Some(p) = self.picks.get_or_init(crate::picks::load).get(&k) else { return };
+        let Some(f) = self.file(&p.path) else { return }; // moved or deleted since: matched as usual
+        let mut others: Vec<PubFile> = res
+            .file
+            .take()
+            .into_iter()
+            .chain(res.alternatives.drain(..))
+            .filter(|x| x.path != f.path)
+            .collect();
+        others.truncate(24);
+        res.suggestions.clear(); // (near misses for a song that wasn't found: not versions of it)
+        res.file = Some(publish(f, 1.0));
+        res.alternatives = others;
+        res.status = "found".into();
+        res.note = if p.how == "download" { "the file you downloaded for this song" } else { "your choice" }.into();
+        res.picked = true;
+    }
+
+    fn best_match(&self, req: &Request, prefer: &str) -> MatchResult {
         let mut artist = req.artist.trim().to_string();
         let mut title = req.title.trim().to_string();
         let mut album = req.album.trim().to_string();
@@ -833,6 +893,7 @@ impl View<'_> {
             ask: Ask::default(),
             in_traktor: false,
             in_app: None,
+            picked: false,
             n: 0,
         };
 
@@ -1095,7 +1156,7 @@ impl View<'_> {
                 .map(|(s, f, _)| publish(f, *s))
                 .collect()
         } else {
-            let r = self.match_one(
+            let r = self.best_match(
                 &Request {
                     raw: q.to_string(),
                     ..Default::default()

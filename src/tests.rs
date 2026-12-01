@@ -686,3 +686,67 @@ fn ffmpeg_complaints_are_readable() {
     let s = super::copy::tests_reason(e);
     assert_eq!(s, "invalid sync code");
 }
+
+#[test]
+fn a_choice_is_remembered_and_used_by_every_match() {
+    use crate::picks::{self, Pick};
+    let f = fixture();
+    // nothing in the library has these words: not found, until a file is chosen for it
+    let r = m(&f, "Eminem", "Without Me (PLUGGED Remix)");
+    assert_eq!(r.status, "missing", "{r:?}");
+    assert!(!r.picked);
+    let chosen = join(&f.root, &"Me/Silent Servant - Harm In Hand - Techno Cartel.mp3".replace('/', &paths::SEP.to_string()));
+    picks::set("Eminem", "Without Me (PLUGGED Remix)", Some(Pick { path: chosen.clone(), how: "download".into() })).unwrap();
+    // in any case and punctuation, with an album or without one
+    let r = f.lib.view().match_one(
+        &Request { artist: "EMINEM".into(), title: "Without me - (Plugged remix)".into(), album: "Whatever".into(), ..Default::default() },
+        "flac",
+    );
+    assert_eq!(r.status, "found", "{r:?}");
+    assert!(r.picked);
+    assert_eq!(r.file.as_ref().unwrap().path, chosen);
+    assert_eq!(r.note, "the file you downloaded for this song");
+    // a free-text line of a pasted list reads the same artist and title
+    let r = f.lib.view().match_one(&Request { raw: "Eminem - Without Me (PLUGGED Remix)".into(), ..Default::default() }, "flac");
+    assert!(r.picked, "{r:?}");
+
+    // a guess the user says is right: what was matched stays as another version
+    let g = m(&f, "Depeche Mode", "Enjoy the Silence (Hands & Feet mix)");
+    let other = join(&f.root, &"Me/Depeche Mode/Violator (1990)/Depeche Mode - Violator - 06 - Enjoy the Silence.mp3".replace('/', &paths::SEP.to_string()));
+    picks::set("Depeche Mode", "Enjoy the Silence (Hands & Feet mix)", Some(Pick { path: other.clone(), how: "pick".into() })).unwrap();
+    let r = m(&f, "Depeche Mode", "Enjoy the Silence (Hands & Feet mix)");
+    assert_eq!((r.status.as_str(), r.note.as_str()), ("found", "your choice"));
+    assert_eq!(r.file.as_ref().unwrap().path, other);
+    assert!(r.alternatives.iter().any(|a| a.path == g.file.as_ref().unwrap().path), "the matched file stays as an alternative");
+    assert!(r.alternatives.iter().all(|a| a.path != other));
+
+    // forgotten: matched as usual again
+    picks::set("depeche mode", "enjoy the silence (hands and feet mix)", None).unwrap();
+    let r = m(&f, "Depeche Mode", "Enjoy the Silence (Hands & Feet mix)");
+    assert!(!r.picked);
+    assert_eq!(r.file.as_ref().unwrap().path, g.file.as_ref().unwrap().path);
+
+    // the chosen file is gone: matched as usual, the choice is left alone
+    std::fs::remove_file(&chosen).unwrap();
+    f.lib.scan(|_| {});
+    let r = m(&f, "Eminem", "Without Me (PLUGGED Remix)");
+    assert_eq!(r.status, "missing", "{r:?}");
+    assert!(picks::load().len() == 1);
+    // a row without an artist and a title has nothing to remember a choice by
+    assert!(picks::set("Someone", "  ", None).is_err());
+    assert!(picks::key("", "Intro").is_none());
+
+    // a finished Soulseek download is found by its name there and its size
+    let v = f.lib.view();
+    let d = v.download(r"@@peer\music\Robyn - Robyn Is Here - 08 - Don't Want You Back.flac", 0).unwrap();
+    assert!(d.path.ends_with("Don't Want You Back.flac"));
+    assert!(v.download("x/Robyn - Robyn Is Here - 08 - Don't Want You Back.flac", 1).is_none(), "another size");
+    drop(v);
+
+    // a picks file that can't be read is never written over (that would lose every choice)
+    let pf = join(&paths::app_dir(), "picks.json");
+    std::fs::write(&pf, b"{not json").unwrap();
+    assert!(picks::set("A", "B", Some(Pick { path: "x".into(), how: "pick".into() })).is_err());
+    assert_eq!(std::fs::read(&pf).unwrap(), b"{not json");
+    assert_eq!(m(&f, "Depeche Mode", "Enjoy the Slience").status, "guess", "matching still works without picks");
+}
