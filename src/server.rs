@@ -451,7 +451,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(), "music_away": music_away,
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -471,6 +471,8 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             }
         }
         "/api/settings" => settings_view(ctx),
+        "/api/genres/job" => json!(crate::genres::job()),
+        "/api/outside/job" => json!(crate::outside::job()),
         "/api/slskd/transfers" => match slskd::Conn::from_settings().and_then(|c| c.transfers()) {
             Ok(t) => json!({"transfers": t}),
             Err(e) => json!({"error": e}),
@@ -825,6 +827,17 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     return (json!({"choose": pls.iter().map(|(name, k)| json!({"name": name, "songs": k})).collect::<Vec<_>>(), "app": "Mixxx"}), false);
                 }
                 r
+            } else if let Some(list) = b.get("songs").and_then(Value::as_array) {
+                // songs added to the set by name (found outside the library), looked for again
+                Ok(list
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| {
+                        let g = |k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+                        let (artist, title) = (g("artist"), g("title"));
+                        library::Request { row: json!(i + 1), label: Some(format!("{artist} - {title}")), artist, title, album: g("album"), ..Default::default() }
+                    })
+                    .collect())
             } else if let Some(t) = b.get("text").and_then(Value::as_str) {
                 let f = Some(s(b, "filename"))
                     .filter(|f| !f.is_empty())
@@ -971,6 +984,16 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             crate::analysis::fits(lib, &set, limit)
         }
         "/api/slskd/search/stop" => stop_searches(),
+        "/api/genres/check" => check_genres(lib, b),
+        "/api/outside/start" => start_outside(ctx, b),
+        "/api/outside/stop" => {
+            crate::outside::stop();
+            json!({"ok": true})
+        }
+        "/api/genres/stop" => {
+            crate::genres::stop();
+            json!({"ok": true})
+        }
         // finished downloads into the main music folder (Settings → Soulseek), before the
         // library is read again
         "/api/slskd/collect" => {
@@ -1157,7 +1180,60 @@ fn settings_view(ctx: &Ctx) -> Value {
             "url": discover::setting_str("slskd_url").unwrap_or_else(|| slskd::DEFAULT_URL.into()),
             "key_set": discover::setting_str("slskd_key").is_some(), // the key itself never leaves
         },
+        // where genres are checked online; the token and key never leave either
+        "genres": {
+            "mb": discover::load_settings().get("genre_mb").and_then(Value::as_bool).unwrap_or(false),
+            "dc": discover::setting_str("discogs_token").is_some(),
+            "lf": discover::setting_str("lastfm_key").is_some(),
+        },
+        // songs that fit from outside the library (ListenBrainz, then Last.fm)
+        "outside": crate::outside::on(),
     })
+}
+
+/// looks for songs that fit the set outside the library (Settings → Genres → Songs you don't
+/// have): the set is `paths`, its songs in the library
+fn start_outside(ctx: &Ctx, b: &Value) -> Value {
+    let set: Vec<String> = b.get("paths").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+    let mut names: HashMap<&str, (String, String)> = set.iter().map(|p| (p.as_str(), Default::default())).collect();
+    ctx.lib.each(|t| {
+        if let Some(n) = names.get_mut(t.path.as_str()) {
+            *n = (t.artist.clone(), t.title.clone());
+        }
+    });
+    let songs = set.iter().filter_map(|p| names.remove(p.as_str())).filter(|n| !n.1.is_empty()).collect();
+    let genres = crate::analysis::set_genres(&ctx.lib, &set);
+    crate::outside::start(ctx.lib.clone(), crate::outside::Set { songs, genres }).unwrap_or_else(|e| json!({"error": e}))
+}
+
+/// checks the genres of some songs online (Settings → Genres): `paths`, or the songs the Library
+/// view shows with `filter` (its search, filters and browsing); `again` looks up what was looked
+/// up before too
+fn check_genres(lib: &Library, b: &Value) -> Value {
+    let pairs: Vec<(String, String)> = if let Some(list) = b.get("paths").and_then(Value::as_array) {
+        let want: std::collections::HashSet<&str> = list.iter().filter_map(Value::as_str).collect();
+        let mut pairs = Vec::new();
+        lib.each(|t| {
+            if want.contains(t.path.as_str()) {
+                pairs.push((t.artist.clone(), t.album.clone()));
+            }
+        });
+        pairs
+    } else {
+        let mut filter = b.get("filter").cloned().unwrap_or_else(|| json!({}));
+        if let Some(o) = filter.as_object_mut() {
+            o.insert("pairs".into(), json!(true));
+        }
+        let shown = crate::analysis::library(lib, &filter);
+        shown["pairs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| (p[0].as_str().unwrap_or("").to_string(), p[1].as_str().unwrap_or("").to_string()))
+            .collect()
+    };
+    let again = b.get("again").and_then(Value::as_bool).unwrap_or(false);
+    crate::genres::start(&pairs, again).unwrap_or_else(|e| json!({"error": e}))
 }
 
 /// the Mixxx library in use, for the Settings panel
@@ -1297,6 +1373,19 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
                 .into(),
         ),
     };
+    // where genres are checked online: "" removes a token / key
+    let discogs = match b.get("discogs_token").and_then(Value::as_str).map(str::trim) {
+        None => None,
+        Some("") => Some(None),
+        Some(t) if crate::genres::token_ok(t) => Some(Some(t.to_string())),
+        Some(_) => return Err("That doesn't look like a Discogs token: copy the whole “Personal access token” from Discogs → Settings → Developers.".into()),
+    };
+    let lastfm = match b.get("lastfm_key").and_then(Value::as_str).map(str::trim) {
+        None => None,
+        Some("") => Some(None),
+        Some(k) if crate::genres::lastfm_key_ok(k) => Some(Some(k.to_string())),
+        Some(_) => return Err("A Last.fm API key is 32 letters and digits: copy the “API key” (not the shared secret) from your Last.fm API account.".into()),
+    };
     let key = match b.get("slskd_key").and_then(Value::as_str).map(str::trim) {
         None => None,
         Some("") => Some(None), // disconnect
@@ -1349,6 +1438,19 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     }
     if let Some(on) = b.get("analysis_auto").and_then(Value::as_bool) {
         discover::save_setting("analysis_auto", Value::from(on));
+    }
+    if let Some(on) = b.get("genre_mb").and_then(Value::as_bool) {
+        discover::save_setting("genre_mb", Value::from(on));
+    }
+    if let Some(on) = b.get("outside_on").and_then(Value::as_bool) {
+        discover::save_setting("outside_on", Value::from(on));
+    }
+    for (name, v) in [("discogs_token", discogs), ("lastfm_key", lastfm)] {
+        match v {
+            Some(Some(t)) => discover::save_setting(name, Value::from(t)),
+            Some(None) => discover::remove_setting(name),
+            None => {}
+        }
     }
     if rescan {
         lib.start_scan(); // also fine if a scan is running: it goes round once more

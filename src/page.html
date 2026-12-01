@@ -219,6 +219,9 @@ button.keytip{cursor:pointer}
 .fitrow{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
 .fitrow span.t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fitrow span.g{display:block;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.outrow{padding:6px 0;border-bottom:1px solid var(--line)}
+.outrow .g{display:block;font-size:12px;color:var(--mute)}
+.outrow a[data-outsoul]{white-space:nowrap}
 #libres table tbody tr{cursor:pointer}
 #libres table tbody tr.sel td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
 #libres th[data-sort]{cursor:pointer}#libres th[data-sort].on{color:var(--acc)}
@@ -378,6 +381,7 @@ button.keytip{cursor:pointer}
       <div id="fitsbox" class="fitsbox">
         <h3 class="subh">Songs that fit this set <button type="button" class="tip" data-tip="From your analysed library: songs at a BPM close to the set's, in keys next to the set's on the Camelot wheel, and about as loud. Add one to put it at the end of the list.">?</button></h3>
         <div id="fitslist" class="small"><button id="fitsgo">Find songs that fit</button></div>
+        <div id="outbox" class="small"></div>
       </div>
     </aside>
   </div>
@@ -399,6 +403,15 @@ button.keytip{cursor:pointer}
     </div>
     <div class="browser" id="br_ana"></div>
     <div id="anaprog" class="hidden"><div class="bar"><i id="anabar"></i></div><div class="small" id="anatext"></div></div>
+  </section>
+  <section class="card" id="gencard">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div class="vtitle"><b>Genres online</b><span class="small" id="gensub"></span></div>
+      <div class="row" id="genctl"><select id="genscope" aria-label="Whose genres to check"><option value="shown">The songs shown</option><option value="all">The whole library</option></select>
+        <label class="small" title="Look up artists and albums that were looked up before too"><input type="checkbox" id="genagain"> again</label>
+        <button id="gengo">Check genres</button><button id="genstop" class="hidden">Stop</button></div>
+    </div>
+    <div id="genprog" class="hidden"><div class="bar"><i id="genbar"></i></div><div class="small" id="gentext"></div></div>
   </section>
   <div class="libgrid">
     <section class="card browse" aria-label="Browse the library">
@@ -477,6 +490,7 @@ button.keytip{cursor:pointer}
       <a href="#settings" data-sec="dj">DJ apps</a>
       <a href="#settings" data-sec="soul">Soulseek</a>
       <a href="#settings" data-sec="analysis">Analysis</a>
+      <a href="#settings" data-sec="genres">Genres</a>
       <a href="#settings" data-sec="display">Display</a>
       <a href="#settings" data-sec="updates">Updates</a>
     </nav>
@@ -537,6 +551,19 @@ button.keytip{cursor:pointer}
       <div class="setsec hidden" data-sec="analysis"><h2 class="panelh">Analysis</h2>
         <label style="cursor:pointer;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="set_auto" style="margin-top:4px"> <span>Analyse new songs automatically<br><span class="small">When dubplate finds new or changed songs in your library (for example ones you downloaded), it works out their BPM, key and loudness in the background. Off: only when you click <b>Analyse</b> in the Library view.</span></span></label>
         <p class="small" style="margin:12px 0 0">Up to 8 songs are analysed at once, depending on your computer; a first full run takes about an hour and a half for 25,000 songs and can be paused. Only the results are kept (a few hundred bytes a song). Where your Traktor collection has a BPM, key or cue points for a song, rekordbox sticks get Traktor's.</p>
+      </div>
+      <div class="setsec hidden" data-sec="genres"><h2 class="panelh">Genres</h2>
+        <p class="small" style="margin-top:-4px">dubplate can check your songs' genres online, per artist and per album, when you click <b>Check genres</b> in the Library. What it finds helps <b>Songs that fit</b> (a song tagged only “Psychedelic” is psytrance there when that's what's found), shows with each song, and <b>Genre differs</b> lists songs whose own genre says something else. It's kept in dubplate's own folder and never written into your files. Only artist and album names are sent, and only to the places turned on here.</p>
+        <label style="cursor:pointer;display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="set_gmb" style="margin-top:4px"> <span>MusicBrainz<br><span class="small">Free, no account needed. The genres people voted for on artists and albums. About one artist or album a second (MusicBrainz's limit).</span></span></label>
+        <label class="fieldlabel" for="set_dc" style="margin-top:16px">Discogs token<button type="button" class="tip" data-tip="Discogs' styles (Psy-Trance, Goa Trance, Darkwave…) are the most exact for dance music. With a free Discogs account, open Settings → Developers on discogs.com and click “Generate new token”. It's stored only on this computer.">?</button></label>
+        <div class="row"><input type="password" id="set_dc" spellcheck="false" autocomplete="off"><button id="rmdc" class="hidden" title="Remove the saved token from dubplate">Remove</button></div>
+        <p class="small" style="margin:4px 0 0">Make one at <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">discogs.com → Settings → Developers</a> (“Generate new token”).</p>
+        <label class="fieldlabel" for="set_lf" style="margin-top:16px">Last.fm API key<button type="button" class="tip" data-tip="The tags Last.fm listeners gave artists and albums; only the ones that are genres count (not “seen live”). Get a key by creating a free API account on last.fm (any name and description will do) and copy its “API key”, not the shared secret. It's stored only on this computer.">?</button></label>
+        <div class="row"><input type="password" id="set_lf" spellcheck="false" autocomplete="off"><button id="rmlf" class="hidden" title="Remove the saved key from dubplate">Remove</button></div>
+        <p class="small" style="margin:4px 0 0">Get one at <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">last.fm/api/account/create</a> and copy its “API key”.</p>
+        <h3 class="subh" style="margin-top:22px">Songs you don't have</h3>
+        <label style="cursor:pointer;display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="set_out" style="margin-top:4px"> <span>Suggest songs from outside your library<br><span class="small">Under <b>Songs that fit this set</b> in the Set view: songs by the artists ListenBrainz listeners play next to the set's artists, kept to the set's genres, that your library doesn't have, each with <b>🔎 Find on Soulseek</b> and links to look it up. Free, no account needed (MusicBrainz tells which artist is which). When ListenBrainz finds few and you've saved a Last.fm API key above, Last.fm's similar songs too. Only the names of the set's main artists and songs are sent. What's found is kept in dubplate's own folder for a month.</span></span></label>
+        <p class="small" id="gkmsg" style="margin:10px 0 0"></p>
       </div>
       <div class="setsec hidden" data-sec="display"><h2 class="panelh">Display</h2>
         <label class="fieldlabel" for="set_theme">Theme</label>
@@ -721,7 +748,7 @@ const fmtLufs=l=>l==null?'':l.toFixed(1)+' LUFS';
 // 120, 122.5: a decimal only where there is one
 const fmtBpm=b=>{if(!b)return '';const r=Math.round(b*10)/10;return r%1?r.toFixed(1):String(r)};
 const GROUPS={artist:['artist','artists'],album:['album','albums'],genre:['genre','genres'],folder:['folder','folders'],key:['key','keys'],color:['colour','colours']};
-let LIB=null,LIBROWS=[],LIBSEL=null,LIBPOLL=null,LIBN=0;
+let LIB=null,LIBROWS=[],LIBSEL=null,LIBPOLL=null,LIBN=0,GENON=null,GENPOLL=null;
 const LIBQ={show:'',sort:'title',desc:false,group:GROUPS[store.get('libgroup')]?store.get('libgroup'):'',in:null};
 $('#libgroup').value=LIBQ.group;
 $('#hypef').innerHTML='<option value="">any</option>'+[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n} or more</option>`).join('');
@@ -730,6 +757,7 @@ async function libView(fromInfo){const i=window.INFO;if(!i)return;
  if(fromInfo&&LIB){drawLibHead();return} // (opened straight at Library: the first info loads it)
  libLoad(false);
  let S;try{S=await api('/api/settings')}catch(e){return}
+ GENON=S.genres||{};genCard();genPoll();
  const f=[{path:S.music,exists:true,main:true},...(S.extra_folders||[])];
  $('#libfolders').innerHTML=f.map(x=>`<div class="extra ${x.exists===false?'missing':''}"><span>📁 ${esc(x.path)}${x.main?' <span class="small">(main)</span>':''}${x.exists===false?' (not found on this computer)':''}</span></div>`).join('')}
 function libBody(append){const b={q:$('#libq').value,show:LIBQ.show,sort:LIBQ.sort,desc:LIBQ.desc,offset:append?LIBROWS.length:0,limit:100};
@@ -745,6 +773,7 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
  $('#libtiles').innerHTML=tile('','ok',r.total,'songs','Every song in your music folders')+
   tile('analysed','acc',r.analysed,`analysed${r.pending?` · ${r.pending.toLocaleString()} to go`:''}`,'Only the songs dubplate has analysed')+
   tile('differs','warn',r.differs,r.traktor?`differ from ${esc(app)}`:'no DJ app collection',r.traktor?`Songs where ${app}'s BPM or key isn't what dubplate heard. Rekordbox sticks get ${app}'s.`:'No Traktor collection or Mixxx library found: see Settings.')+
+  (r.genre_checked?tile('genre','warn',r.genre_differs,'genre differs',`Songs whose own genre says something else than the genres found online (${r.genre_checked.toLocaleString()} songs have some)`):'')+
   tile('errors','bad',r.errors,'couldn\'t be read','Songs dubplate couldn\'t read: open one to see why');
  const running=!!j.running;$('#anago').classList.toggle('hidden',running);$('#anascope').classList.toggle('hidden',running);
  $('#anapause').classList.toggle('hidden',!running);$('#anastop').classList.toggle('hidden',!running);$('#anapause').textContent=j.paused?'Go on':'Pause';
@@ -760,7 +789,7 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
    `<div style="margin-top:14px"><b>Most common keys</b> <span class="small">(click one to show its songs)</span></div><div class="kbars">${r.keys.slice(0,8).map(([k,n])=>`<span><button type="button" class="cam keytip" data-key="${esc(k)}" data-tip="${esc(keyTip(k))}">${esc(keyText(k))}</button></span><i style="width:${100*n/r.keys[0][1]}%"></i><span>${n.toLocaleString()}</span>`).join('')}</div>`}
  else $('#chartbody').textContent='Analyse your library to see its BPMs and keys here.';
  $('#hypebox').classList.toggle('hidden',!r.hyped&&!$('#hypef').value);
- $('#libchips').innerHTML=[['','All'],['analysed','Analysed'],['todo','Not analysed'],['differs',`Differs from ${app}`],['errors','Couldn\'t be read']].filter(([k])=>k!=='differs'||r.traktor)
+ $('#libchips').innerHTML=[['','All'],['analysed','Analysed'],['todo','Not analysed'],['differs',`Differs from ${app}`],['genre','Genre differs'],['errors','Couldn\'t be read']].filter(([k])=>(k!=='differs'||r.traktor)&&(k!=='genre'||r.genre_checked||LIBQ.show==='genre'))
   .map(([k,t])=>`<button type="button" class="fc ${LIBQ.show===k?'on':''}" data-show="${k}">${esc(t)}</button>`).join('')}
 // the browse column: what the songs (under the other filters) are filed under, with counts
 function drawGroups(){const box=$('#grouplist'),G=GROUPS[LIBQ.group];
@@ -777,7 +806,7 @@ function drawGroups(){const box=$('#grouplist'),G=GROUPS[LIBQ.group];
   (list.length>MAX?`<p class="small" style="margin:6px 2px">${(list.length-MAX).toLocaleString()} more: type above to find one.</p>`:'')+(g.length&&!list.length?'<p class="small" style="margin:6px 2px">None match.</p>':'')}
 function drawLibTable(){const r=LIB,hy=r.hyped>0||!!$('#hypef').value,col=(k,t,c)=>`<th data-sort="${k}" class="${LIBQ.sort===k?'on':''} ${c||''}">${t}${LIBQ.sort===k?(LIBQ.desc?' ↓':' ↑'):''}</th>`;
  $('#libres').innerHTML=LIBROWS.length?`<table class="plain"><thead><tr><th></th>${col('title','Song')}${col('bpm','BPM')}${col('key','Key')}${hy?col('hype','Hype'):''}${col('lufs','Loudness','c-lufs')}${col('secs','Length','c-len')}</tr></thead><tbody>`+
-  LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td>${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
+  LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td>${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.genre_differs?` <span class="tag intk" title="${esc('Found online: '+x.online.genres.join(', '))}">genre differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
    `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs">${fmtLufs(x.lufs)}</td><td class="small c-len">${fmtSecs(x.secs)}</td></tr>`).join('')+'</tbody></table>'
   :`<p class="small">${r.total?'No songs match.':'Your library is empty, or still being read.'}</p>`;
  $('#libcount').textContent=r.matched?`${LIBROWS.length.toLocaleString()} of ${r.matched.toLocaleString()} songs`:'';
@@ -791,15 +820,20 @@ function drawDrawer(x){const d=$('#drawer');LIBSEL=x;if(!x){d.classList.add('hid
   <dt>Loudness</dt><dd>${x.lufs!=null?fmtLufs(x.lufs)+(x.lra!=null?` <span class="small">· range ${x.lra.toFixed(1)} LU</span>`:''):'–'}</dd>
   <dt>Length</dt><dd>${fmtSecs(x.secs)||'–'}</dd>
   ${x.genre_shown?`<dt>Genre</dt><dd>${esc(x.genre_shown)}</dd>`:''}
+  ${x.online?`<dt>Online</dt><dd>${x.online.genres.length?`${esc(x.online.genres.join(', '))} <span class="small">· ${esc(x.online.from.join(', '))}, for its ${x.online.level}</span>`:'<span class="small">nothing found</span>'}</dd>`:''}
   ${x.app&&(x.tk_color||x.tk_hype||x.tk_rating)?`<dt>${app}</dt><dd>${x.tk_color?cdot(x.tk_color)+COLORS[x.tk_color]+' ':''}${x.tk_hype?`${hypeChip(x.tk_hype)} hype `:''}${stars(x.tk_rating)}</dd>`:''}
   <dt>File</dt><dd><span class="fmt" style="margin:0">${esc(x.ext.toUpperCase())}</span> ${kb(x.size)}<div class="path">${esc(x.rel)}</div></dd>
   ${x.tk_cues?`<dt>Cues</dt><dd>${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
   ${x.error?`<dt>Problem</dt><dd style="color:var(--bad)">${esc(x.error)}</dd>`:''}
  </dl>
+ ${x.genre_differs?`<p class="small">Its genre${x.app&&x.genre_shown?` (from ${app})`:''} says something else than the genres found online.</p>`:''}
  ${x.differs?`<p class="small">${app} has another BPM or key for this song. Rekordbox sticks get ${app}'s, with its beat grid and cue points.</p>`:''}
  ${x.app&&(x.tk_color||x.tk_rating||x.genre_shown)?`<p class="small">${app}'s colour, stars, genre and comment go on rekordbox sticks too.</p>`:''}
  <div class="row" style="margin-top:10px"><button type="button" class="play big" data-play="${esc(x.path)}" data-label="Listen">▶ Listen</button>${x.camelot?'<button type="button" id="drfits">Songs that fit after this one</button>':''}</div>
- <div id="drfitslist" class="small" style="margin-top:8px"></div>`;
+ <div id="drfitslist" class="small" style="margin-top:8px"></div>
+ <p class="small" style="margin:12px 0 0">Look it up: ${lookLinks(x)}${genOn()?` · <a href="#" id="drgen">check its genre online</a>`:''}</p>`;
+ const dg=$('#drgen');if(dg)dg.onclick=async e=>{e.preventDefault();if(dg.textContent!=='check its genre online')return;dg.textContent='checking…';
+  const err=await genCheck({paths:[x.path],again:true},x.path);if(err){dg.textContent='check its genre online';dg.title=err;$('#drfitslist').innerHTML=`<p style="color:var(--bad)">${esc(err)}</p>`}};
  $('#drclose').onclick=()=>{drawDrawer(null);drawLibTable()};
  const df=$('#drfits');if(df)df.onclick=async()=>{$('#drfitslist').textContent='Looking…';const r=await api('/api/analysis/fits',{paths:[x.path],limit:12});
   const g=fitsGenres(r);
@@ -809,6 +843,37 @@ $('#libres').onclick=e=>{const t=e.target;if(t.dataset.play){playToggle(t);retur
  const th=t.closest('th[data-sort]');if(th){const k=th.dataset.sort;LIBQ.desc=LIBQ.sort===k?!LIBQ.desc:false;LIBQ.sort=k;libLoad(false);return}
  const tr=t.closest('tr[data-k]');if(tr){drawDrawer(LIBROWS[+tr.dataset.k]);drawLibTable();if(innerWidth<1180)$('#drawer').scrollIntoView({behavior:'smooth'})}};
 $('#drawer').addEventListener('click',e=>{const t=e.target;if(t.dataset.play)playToggle(t)});
+// ---- genres online (Settings → Genres)
+const GSRC={mb:'MusicBrainz',dc:'Discogs',lf:'Last.fm'};
+const genOn=()=>GENON&&Object.keys(GSRC).some(k=>GENON[k]);
+// searches for a song elsewhere (links only: nothing is asked of these sites by dubplate)
+function lookLinks(x){const both=`${x.artist||''} ${x.title||''}`.trim(),q=encodeURIComponent(both);
+ const L=[['Beatport',`https://www.beatport.com/search?q=${q}`,'Search Beatport'],['Bandcamp',`https://bandcamp.com/search?q=${q}`,'Search Bandcamp'],['Discogs',`https://www.discogs.com/search/?q=${q}&type=all`,'Search Discogs'],
+  ['RYM',`https://rateyourmusic.com/search?searchterm=${encodeURIComponent(x.artist||x.title||'')}&searchtype=a`,'Look up the artist on Rate Your Music'],['Chosic',`https://duckduckgo.com/?q=${encodeURIComponent('site:chosic.com '+both)}`,'A web search on chosic.com (it has no search of its own to link to)']];
+ return L.map(([n,u,t])=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(t)}">${n}</a>`).join(' · ')}
+function genCard(j){const on=genOn(),names=Object.keys(GSRC).filter(k=>GENON&&GENON[k]).map(k=>GSRC[k]);j=j||{};const running=j.state==='running';
+ $('#genctl').classList.toggle('hidden',!on);$('#gengo').classList.toggle('hidden',running);$('#genstop').classList.toggle('hidden',!running);$('#genscope').disabled=$('#genagain').disabled=running;
+ $('#gensub').innerHTML=on?`Looks up each artist and album on ${esc(names.join(', '))} and keeps what it finds; nothing is written into your files.`
+  :'Check your songs\' genres on MusicBrainz, Discogs or Last.fm: turn them on in <a href="#settings" data-goto="genres">Settings → Genres</a>.';
+ $('#genprog').classList.toggle('hidden',!j.state);if(!j.state)return;
+ $('#genbar').style.width=(100*(j.done||0)/Math.max(1,j.total))+'%';
+ const eta=j.eta!=null&&running?(j.eta>5400?` · about ${Math.round(j.eta/360)/10} hours left`:j.eta>90?` · about ${Math.round(j.eta/60)} min left`:''):'';
+ const n=`${j.done.toLocaleString()} of ${plural(j.total,'artist or album','artists and albums')}`;
+ $('#gentext').innerHTML=(running?`Checking ${n}${eta}${j.now?' · '+esc(j.now):''}`:j.state==='stopped'?`Stopped at ${n}. What was found is kept.`
+  :j.total?`Done: genres found for ${j.found.toLocaleString()} of ${plural(j.total,'artist or album','artists and albums')}.`
+  :j.before?'Every artist and album here was checked before. Tick “again” to look them up again.':'None of these songs has an artist to look up.')+
+  (j.errors&&j.errors.length?`<br><span style="color:var(--bad)">${j.errors.map(esc).join('<br>')}</span>`:'')}
+async function genPoll(open,was){clearTimeout(GENPOLL);let j;try{j=await api('/api/genres/job')}catch(e){return}genCard(j);
+ if(j.state==='running'){if(VIEW==='library')GENPOLL=setTimeout(()=>genPoll(open,true),1500);return}
+ if(!was)return;
+ // finished: show what was found (and the song that was being looked at)
+ await libLoad(false);if(open){const x=LIBROWS.find(r=>r.path===open);if(x&&LIBSEL&&LIBSEL.path===open)drawDrawer(x)}}
+// starts a check: its error, if it couldn't start
+async function genCheck(body,open){$('#gentext').textContent='Starting…';$('#genprog').classList.remove('hidden');
+ let r;try{r=await api('/api/genres/check',body)}catch(e){r={error:'dubplate isn\'t answering.'}}
+ if(r.error){$('#gentext').innerHTML=`<span style="color:var(--bad)">${esc(r.error)}</span>`;return r.error}genPoll(open,true)}
+$('#gengo').onclick=()=>{const all=$('#genscope').value==='all',b=libBody(false);delete b.offset;delete b.limit;genCheck({filter:all?{}:b,again:$('#genagain').checked})};
+$('#genstop').onclick=async()=>{await api('/api/genres/stop',{});genPoll(null,true)};
 $('#libgo').onclick=()=>libLoad(false);$('#libq').onkeydown=e=>{if(e.key==='Enter')libLoad(false)};
 ['#bpmlo','#bpmhi','#keyf','#hypef'].forEach(s=>$(s).addEventListener('change',()=>libLoad(false)));
 $('#libmore').onclick=()=>libLoad(true);
@@ -872,9 +937,17 @@ async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';if(l
  // the same list looked for again (Look again, downloads, a choice forgotten): ticks stay where the
  // file is the same, and songs added to the set stay
  const again=keep&&req===window.PREV,old=again?RESULTS:[];window.PREV=req;
+ // songs added from outside the library aren't on the list: they're looked for by name (a download
+ // can be theirs now)
+ const sug=old.filter(o=>o.row==='s');let sugM={};
+ if(sug.length){try{sugM=await api('/api/match',{songs:sug.map(o=>o.ask),prefer:$('#prefer').value})}catch(e){}}const sugRes=sugM.results||[];
  RESULTS=res.results.map((r,i)=>{const o=old[i],same=o&&o.label===r.label&&o.file&&r.file&&o.file.path===r.file.path;return {...r,checked:same?o.checked:r.status==='found'||r.status==='guess'}});
  FACTS=res.facts||{};DJ=res.dj||{};
- if(again){for(const o of old)if(o.row==='+'&&!RESULTS.some(r=>r.file&&r.file.path===o.file.path)){RESULTS.push(o);if(o.fact)FACTS[o.file.path]=o.fact;if(o.dj)DJ[o.file.path]=o.dj}}
+ if(again){const moved={};old.forEach((o,oi)=>{if(o.row==='+'&&!RESULTS.some(r=>r.file&&r.file.path===o.file.path)){moved[oi]=RESULTS.length;RESULTS.push(o);if(o.fact)FACTS[o.file.path]=o.fact;if(o.dj)DJ[o.file.path]=o.dj}
+  else if(o.row==='s'){const n=sugRes[sug.indexOf(o)];moved[oi]=RESULTS.length;RESULTS.push(n?{...n,row:'s',checked:n.file&&o.file&&n.file.path===o.file.path?o.checked:n.status==='found'||n.status==='guess'}:o)}});
+  Object.assign(FACTS,sugM.facts||{});Object.assign(DJ,sugM.dj||{});
+  // Soulseek searches and typed words follow their rows (added rows move up when one before them is on the list now)
+  for(const M of [SOUL,WORDS]){const was={...M};for(const k in M)if(+k>=res.results.length)delete M[k];for(const [oi,ni] of Object.entries(moved))if(was[oi])M[ni]=was[oi]}}
  else{FILTER=null;resetFits()}
  PASTEOPEN=false;$('#pastebox').classList.add('hidden');if(!again)skipTraktor();setHead();render();
  if(!again){$('#done').innerHTML='';$('#progress').classList.add('hidden')}showMode();checkCopied()}
@@ -903,7 +976,7 @@ function fileCell(r,i){
 function factChip(p){const x=FACTS[p];return x&&x.bpm?` <span class="bpm">${Math.round(x.bpm)} BPM</span>${x.camelot?' '+keyChip(x.camelot):''}`:''}
 function djChip(p){const d=DJ[p];return d?(d.color?' '+cdot(d.color):'')+(d.hype?' '+hypeChip(d.hype):'')+genreChip(d.genre):''}
 // ---- Set: songs that fit it (from the analysed library)
-function resetFits(){FITS=[];$('#fitslist').innerHTML='<button type="button" id="fitsgo">Find songs that fit</button>'}
+function resetFits(){FITS=[];$('#fitslist').innerHTML='<button type="button" id="fitsgo">Find songs that fit</button>';OUT=null;outDraw()}
 $('#fitslist').addEventListener('click',async e=>{const t=e.target;
  if(t.id==='fitsgo'){const paths=RESULTS.filter(r=>r.checked&&r.file).map(r=>r.file.path);if(!paths.length){$('#fitslist').innerHTML='Tick some songs first. <button type="button" id="fitsgo">Find songs that fit</button>';return}
   t.disabled=true;$('#fitslist').innerHTML='Looking…';let r;try{r=await api('/api/analysis/fits',{paths,limit:12})}catch(e){r={rows:[],why:'dubplate didn\'t answer.'}}
@@ -915,12 +988,53 @@ $('#fitslist').addEventListener('click',async e=>{const t=e.target;
  if(t.dataset.addfit){const f=FITS.find(x=>x.path===t.dataset.addfit);if(!f||RESULTS.some(r=>r.file&&r.file.path===f.path))return;
   RESULTS.push({row:'+',label:`${f.artist} - ${f.title}`,status:'found',file:{path:f.path,rel:f.rel,name:f.name,ext:f.ext,artist:f.artist,album:f.album,title:f.title,size:f.size,score:1},alternatives:[],suggestions:[],note:'added: fits the set',ask:{artist:f.artist,title:f.title,album:f.album},checked:true});
   const R=RESULTS[RESULTS.length-1];FACTS[f.path]=R.fact={bpm:f.bpm,key:f.key,camelot:f.camelot,lufs:f.lufs,secs:f.secs};if(f.hype)DJ[f.path]=R.dj={hype:f.hype};t.textContent='Added';t.disabled=true;setHead();render();checkCopied()}});
+// ---- Set: songs that fit from outside the library (Settings → Genres → Songs you don't have)
+let OUT=null,OUTID=0,OUTPOLL=0;
+const outKey=o=>`${o.artist}|${o.title}`.toLowerCase();
+const inSet=o=>RESULTS.some(r=>r.ask&&outKey(r.ask)===outKey(o));
+function outRow(o,k){const g=o.genres&&o.genres.length?`<span class="g">${esc(o.genres.join(', '))}</span>`:'';
+ return `<div class="outrow"><div><span class="tag missing">not in your library</span> <b>${esc(o.artist)} – ${esc(o.title)}</b>${g}</div>`+
+  `<div class="small">${o.like&&o.like.length?`like ${esc(o.like.join(', '))} (${esc(o.from)})`:esc(o.from)} · ${inSet(o)?'in your set ↑':`<a href="#" data-outsoul="${k}">🔎 Find on Soulseek</a>`} · ${lookLinks(o)}</div></div>`}
+function outNote(j){const n=[],k=v=>Number(v).toLocaleString();
+ if(j.have)n.push(`${k(j.have)} more that fit are in your library already`);
+ if(j.other_genre)n.push(`${k(j.other_genre)} more are in other genres`);
+ if(j.no_genre)n.push(`${k(j.no_genre)} more have no genre to go by`);
+ return n.length?`<p class="small" style="margin:6px 0 0">${n.join('. ')}.</p>`:''}
+// drawn whenever the set is (only changed when something changed, so links keep working)
+function outDraw(){const b=$('#outbox');if(!b)return;const j=OUT||{},go=w=>`<p style="margin:8px 0 0"><button type="button" id="outgo">${w}</button></p>`;let h='';
+ if(!RESULTS.length)h='';
+ else if(!window.INFO||!INFO.outside)h=`<p style="margin:12px 0 0">Songs you don't have that would fit: turn on <a href="#settings" data-goto="genres">Settings → Genres → Songs you don't have</a>.</p>`;
+ else if(j.state==='running')h=`<p style="margin:12px 0 0">${esc(j.now||'Starting')}… <button type="button" id="outstop">Stop</button></p>`;
+ else if(j.state==='error')h=`<p style="margin:12px 0 0;color:var(--bad)">${esc(j.error)}</p>`+go('Find songs you don\'t have');
+ else if(j.state==='done'||j.state==='stopped'){const g=(j.genres||[]).map(esc).join(', '),from=esc((j.asked||[]).join(' and ')),rows=j.rows||[];
+  h=`<h3 class="subh" style="margin-top:16px">Songs you don't have</h3>`+(rows.length
+   ?`<p style="margin:0 0 6px">From ${from}${g?`, in the set's genres (${g})`:', not kept to a genre: dubplate found no genres for this set (analyse it in the <a href="#library">Library</a> view)'}:</p>`+rows.map(outRow).join('')
+   :`<p style="margin:0 0 6px">${j.state==='stopped'?'Stopped before anything was found.':`Nothing found on ${from}${g?` in the set's genres (${g})`:''}.`}</p>`)+
+   outNote(j)+(j.errors&&j.errors.length?`<p style="margin:6px 0 0;color:var(--bad)">${j.errors.map(esc).join('<br>')}</p>`:'')+go('Look again');
+ }else h=go('Find songs you don\'t have');
+ if(b._h!==h){b._h=h;b.innerHTML=h}}
+async function outStart(){const paths=RESULTS.filter(r=>r.checked&&r.file).map(r=>r.file.path);
+ if(!paths.length){OUT={state:'error',error:'Tick some songs that are in your library first.'};outDraw();return}
+ OUT={state:'running'};outDraw();let r;try{r=await api('/api/outside/start',{paths})}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(r.error){OUT={state:'error',error:r.error};outDraw();return}OUTID=r.job;outPoll()}
+async function outPoll(){clearTimeout(OUTPOLL);let j;try{j=await api('/api/outside/job')}catch(e){OUT={state:'error',error:'dubplate didn\'t answer.'};outDraw();return}
+ if(j.id!==OUTID)return;OUT=j;outDraw();if(j.state==='running')OUTPOLL=setTimeout(outPoll,1000)}
+// 🔎 Find on Soulseek for a song found outside the library: it joins the set as a song that isn't
+// found (↗), so its search, download and green row work as for any other
+function outAdd(k){const o=OUT&&OUT.rows&&OUT.rows[k];if(!o)return;let i=RESULTS.findIndex(r=>r.ask&&outKey(r.ask)===outKey(o));
+ if(i<0){RESULTS.push({row:'s',label:`${o.artist} - ${o.title}`,status:'missing',file:null,alternatives:[],suggestions:[],note:'',ask:{artist:o.artist,title:o.title,album:o.album||''},checked:false});i=RESULTS.length-1;setHead();render()}
+ if(!soulOn()){goSettings('soul','Connect your slskd below to look for songs on Soulseek.');return}
+ findOnSoulseek([i]);const tr=$(`#tbody tr[data-i="${i}"]`);if(tr)tr.scrollIntoView({behavior:'smooth',block:'center'})}
+$('#outbox').addEventListener('click',e=>{const t=e.target;
+ if(t.id==='outgo'){outStart();return}
+ if(t.id==='outstop'){api('/api/outside/stop',{}).catch(()=>{});return}
+ if(t.dataset.outsoul!=null){e.preventDefault();outAdd(+t.dataset.outsoul)}});
 // songs Traktor already has, when leaving those out is asked for (not on a rekordbox stick: a playlist holds every song)
 const inTraktor=r=>!rbMode()&&$('#skip_traktor').checked&&r.in_traktor&&!r.copied;
 const there=r=>r.copied||inTraktor(r);
 const shown=r=>FILTER==='copied'?r.copied:FILTER==='traktor'?inTraktor(r):FILTER==='look'?r.status!=='found':(!(HIDE&&there(r))&&(!FILTER||r.status===FILTER));
 function skipTraktor(){const on=$('#skip_traktor').checked&&!rbMode();RESULTS.forEach(r=>{if(r.in_traktor&&!r.copied&&r.file)r.checked=!on&&(r.status==='found'||r.status==='guess')});if(FILTER==='traktor'&&!on)FILTER=null}
-function render(){
+function render(){outDraw();
  $('#traktoropt').classList.toggle('hidden',rbMode()||!RESULTS.some(r=>r.in_traktor));
  const apps=[...new Set(RESULTS.filter(r=>r.in_traktor).map(r=>r.in_app||'Traktor'))].sort().reverse();const appsTxt=apps.join(' or ')||'Traktor';$('#skipapps').textContent=appsTxt;
  const c={found:0,guess:0,version:0,missing:0,copied:0,traktor:0};RESULTS.forEach(r=>{c[r.status]++;if(r.copied)c.copied++;else if(inTraktor(r))c.traktor++});
@@ -940,7 +1054,7 @@ function render(){
   (c.missing?'Songs that weren\'t found are shown in red. Click a suggestion to use it instead.':'')+(hiddenNow?` ${plural(hiddenNow,'song')} already there ${hiddenNow===1?'is':'are'} hidden.`:'');
  const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>shown(r));
  if(!rows.length&&!FILTER&&hiddenNow)$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already ${PLACE()} or in ${appsTxt}. 🎉`:`${appsTxt} already has everything found. 🎉`):`Everything found is already ${PLACE()}. 🎉`;
- patchRows($('#tbody'),rows.map(([r,i])=>[String(i),`<tr data-i="${i}" class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small">${r.row??''}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`]));
+ patchRows($('#tbody'),rows.map(([r,i])=>[String(i),`<tr data-i="${i}" class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small">${r.row==='s'?'<span title="Suggested: not in your library">↗</span>':r.row??''}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`]));
  const sel=RESULTS.filter(r=>r.checked&&r.file);const bytes=sel.reduce((a,r)=>a+(r.file.size||0),0);
  $('#go').textContent=`${rbMode()?'Make the rekordbox playlist with':usbMode()?'Put on the stick:':'Copy'} ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length;$('#gohint').textContent=sel.length?kb(bytes):'';
  renderSoul();syncPlay()}
@@ -1219,15 +1333,16 @@ $('#soulall').onclick=()=>{if(!soulOn()){goSettings('soul','Connect your slskd b
 // search Soulseek for these rows of the set; `query`: the user's own words instead of artist and title
 async function findOnSoulseek(rows,query){rows=rows.filter(i=>RESULTS[i]);if(!rows.length)return;
  const songs=rows.map(i=>({key:String(i),...splitLabel(RESULTS[i]),...(query?{query}:{})}));
- rows.forEach(i=>{SOUL[i]={state:'waiting',cands:[],sel:[],query};delete WORDS[i]});render();
+ rows.forEach(i=>{SOUL[i]={state:'waiting',cands:[],sel:[],query,key:String(i)};delete WORDS[i]});render();
  let res;try{res=await api('/api/slskd/search',{songs,prefer:$('#prefer').value})}catch(e){res={error:'dubplate didn\'t answer.'}}
  if(res.error){rows.forEach(i=>SOUL[i]={state:'error',error:res.error,cands:[],sel:[]});render();return}
  rows.forEach(i=>SOUL[i].job=res.job);
  const poll=async()=>{let j;try{j=await api('/api/slskd/search/'+res.job)}catch(e){j={error:'lost'}}
-  if(j.error){for(const i of rows)if(SOUL[i]&&SOUL[i].job===res.job&&SOUL[i].state!=='done')SOUL[i]={state:'error',error:'the search was lost (dubplate restarted?).',cands:[],sel:[]};render();return}
-  for(const [k,it] of Object.entries(j.items)){const S=SOUL[k];if(!S||S.job!==res.job)continue; // an older search: not for this row any more
+  if(j.error){for(const i in SOUL)if(SOUL[i].job===res.job&&SOUL[i].state!=='done')SOUL[i]={state:'error',error:'the search was lost (dubplate restarted?).',cands:[],sel:[]};render();return}
+  // (a row can have moved since: its search goes with it)
+  for(const [k,it] of Object.entries(j.items)){const i=Object.keys(SOUL).find(x=>SOUL[x].job===res.job&&SOUL[x].key===k),S=SOUL[i];if(!S)continue; // an older search: not for this row any more
    S.state=it.state;S.query=it.query;S.error=it.error;S.ahead=it.ahead;S.note=it.note;
-   if(it.state==='done'&&!S.got){S.got=true;S.cands=it.candidates;S.sel=RESULTS[k]?defaultSel(RESULTS[k],S.cands):[]}}
+   if(it.state==='done'&&!S.got){S.got=true;S.cands=it.candidates;S.sel=RESULTS[i]?defaultSel(RESULTS[i],S.cands):[]}}
   render();if(!j.done)setTimeout(poll,1500)};poll()}
 function searchWords(i){const W=WORDS[i],q=W&&W.q.trim();if(!q)return;const a=document.activeElement;if(a&&a.blur)a.blur();findOnSoulseek([i],q)}
 // what to search for: the artist/title dubplate read from the list row
@@ -1326,7 +1441,7 @@ function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<d
  $('#addslskdfolder').classList.toggle('hidden',!dl||has);if(dl)$('#addslskdfolder').textContent='+ Add slskd’s download folder';
  $('#slskdfolderinfo').textContent=SLSKD&&SLSKD.downloads&&!SLSKD.downloads_here?`slskd saves downloads to “${SLSKD.downloads}”, which isn't a folder on this computer (slskd probably runs in Docker, where folders have other names). Use “+ Add a folder…” to pick the same folder as this computer sees it.`:(dl&&!has?`slskd saves downloads to ${dl}. Add it so songs you download are found.`:'')}
 async function openSettings(msg){SET=await api('/api/settings');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
- $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();$('#set_key').value='';keyState();
+ $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();$('#set_key').value='';keyState();gkState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
  $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true)}
@@ -1348,6 +1463,12 @@ function keyYaml(k){$('#keyyaml').textContent=`web:\n  authentication:\n    api_
 $('#set_key').addEventListener('input',()=>keyYaml($('#set_key').value.trim()));
 $('#makekey').onclick=()=>{const a=new Uint8Array(16);crypto.getRandomValues(a);const k=[...a].map(x=>x.toString(16).padStart(2,'0')).join('');$('#set_key').value=k;$('#set_key').type='text';$('#showkey').textContent='Hide';keyYaml(k)};
 $('#copyyaml').onclick=async()=>{try{await navigator.clipboard.writeText($('#keyyaml').textContent);$('#copymsg').textContent='Copied.'}catch(e){$('#copymsg').textContent='Select the lines and copy them by hand.'}};
+// Settings → Genres: what's saved shows as a placeholder (the token and key never come back)
+function gkState(){const G=SET.genres||{};$('#set_gmb').checked=!!G.mb;$('#set_out').checked=!!SET.outside;$('#set_dc').value='';$('#set_lf').value='';
+ $('#set_dc').placeholder=G.dc?'saved - paste a new one to replace it':'paste your token';$('#set_lf').placeholder=G.lf?'saved - paste a new one to replace it':'paste your API key';
+ $('#rmdc').classList.toggle('hidden',!G.dc);$('#rmlf').classList.toggle('hidden',!G.lf);GENON=G}
+for(const [b,k,what] of [['#rmdc','discogs_token','token'],['#rmlf','lastfm_key','API key']])$(b).onclick=async()=>{const r=await api('/api/settings',{[k]:''});
+ if(r.error){$('#gkmsg').textContent=r.error;return}SET=r;gkState();$('#gkmsg').textContent=`Removed: the ${what} is no longer kept by dubplate. Genres found with it stay.`};
 function keyState(){$('#set_key').placeholder=SET.slskd.key_set?'saved - type a new one to replace it':'paste or make a key';$('#disconnect').classList.toggle('hidden',!SET.slskd.key_set)}
 $('#disconnect').onclick=async()=>{const r=await api('/api/settings',{slskd_key:''});if(r.error){$('#setmsg').textContent=r.error;return}SET=r;keyState();SLSKD=null;drawExtras();
  $('#slskdstatus').textContent='Disconnected: the key was removed from dubplate.';await info();if(RESULTS.length)render()};
@@ -1366,13 +1487,16 @@ $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body=
  const tf=$('#traktor_off').checked?'off':$('#set_traktor').value.trim(),T=SET.traktor||{};if(tf!==(T.off?'off':(T.folder||'')))body.traktor_folder=tf;
  const k=$('#set_key').value.trim();if(k)body.slskd_key=k;
  if($('#set_auto').checked!==!!SET.analysis_auto)body.analysis_auto=$('#set_auto').checked;
+ if($('#set_gmb').checked!==!!(SET.genres||{}).mb)body.genre_mb=$('#set_gmb').checked;
+ if($('#set_out').checked!==!!SET.outside)body.outside_on=$('#set_out').checked;
+ const dc=$('#set_dc').value.trim(),lf=$('#set_lf').value.trim();if(dc)body.discogs_token=dc;if(lf)body.lastfm_key=lf;
  const mv=$('#set_move').checked?$('#set_movef').value.trim():'';if($('#set_move').checked&&!mv){$('#setmsg').innerHTML='<span style="color:var(--bad)">Type the name of the folder for downloads (like Singles), or untick moving them.</span>';return}
  if(mv!==(SET.move_downloads||''))body.move_downloads=mv;
  const mf=$('#mixxx_off').checked?'off':$('#set_mixxx').value.trim(),M=SET.mixxx||{};if(mf!==(M.off?'off':(M.folder||'')))body.mixxx_folder=mf;
  if(!$('#preferbox').classList.contains('hidden')&&$('#set_prefer').value!==(SET.dj_prefer||'traktor'))body.dj_prefer=$('#set_prefer').value;
  if(!Object.keys(body).length){$('#setmsg').textContent='Nothing changed.';return}
  const r=await api('/api/settings',body);if(r.error){$('#setmsg').innerHTML=`<span style="color:var(--bad)">${esc(r.error)}</span>`;return}
- SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();mixxxView();$('#set_key').value='';keyState();
+ SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();mixxxView();$('#set_key').value='';keyState();gkState();
  $('#setmsg').innerHTML='<span style="color:var(--ok)">✓ Saved.</span> Reading the library again…';await info();if(RESULTS.length)render();
  const done=async()=>{const i=await api('/api/info');if(i.scanning)return setTimeout(done,1000);info();
   $('#setmsg').innerHTML=`<span style="color:var(--ok)">✓ Saved.</span> ${i.count.toLocaleString()} songs in your library folders.`+(window.LAST?' <a href="#set" id="rematch">Look for your list again</a>':'');

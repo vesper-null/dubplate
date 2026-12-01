@@ -14,9 +14,11 @@
 mod analysis;
 mod copy;
 mod discover;
+mod genres;
 mod library;
 mod lists;
 mod mixxx;
+mod outside;
 mod paths;
 mod picks;
 mod playlists;

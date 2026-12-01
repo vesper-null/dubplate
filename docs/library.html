@@ -30,7 +30,7 @@
 <li><details><summary><a href="usb-sticks.html">USB for decks</a></summary><ul class="secs"><li><a href="usb-sticks.html#get-the-stick-ready">Get the stick ready</a></li><li><a href="usb-sticks.html#make-the-stick">Make the stick</a></li><li><a href="usb-sticks.html#what-gets-converted">What gets converted</a></li><li><a href="usb-sticks.html#at-the-deck">At the deck</a></li><li><a href="usb-sticks.html#good-to-know">Good to know</a></li></ul></details></li>
 <li><details><summary><a href="rekordbox-usb.html">Rekordbox USB</a></summary><ul class="secs"><li><a href="rekordbox-usb.html#what-you-get-on-the-decks">What you get on the decks</a></li><li><a href="rekordbox-usb.html#make-the-stick">Make the stick</a></li><li><a href="rekordbox-usb.html#at-the-deck">At the deck</a></li><li><a href="rekordbox-usb.html#formats">Which format?</a></li><li><a href="rekordbox-usb.html#more-than-one-set">More than one set</a></li><li><a href="rekordbox-usb.html#backups-and-restore">Backups and Restore</a></li><li><a href="rekordbox-usb.html#safe-to-interrupt">Safe to interrupt</a></li><li><a href="rekordbox-usb.html#what-s-on-the-stick">What's on the stick</a></li><li><a href="rekordbox-usb.html#things-to-know">Things to know</a></li></ul></details></li>
 <li><details><summary><a href="missing-songs.html">Missing songs</a></summary><ul class="secs"><li><a href="missing-songs.html#first-check-it-really-is-missing">First, check it really is missing</a></li><li><a href="missing-songs.html#keep-a-shopping-list">Keep a shopping list</a></li><li><a href="missing-songs.html#fetch-them-through-soulseek">Fetch them through Soulseek</a></li></ul></details></li>
-<li><details open><summary><a href="library.html" aria-current="page">Library &amp; duplicates</a></summary><ul class="secs"><li><a href="#bpm-key-and-loudness">BPM, key and loudness</a></li><li><a href="#songs-that-fit">Songs that fit</a></li><li><a href="#duplicates">Duplicates</a></li></ul></details></li>
+<li><details open><summary><a href="library.html" aria-current="page">Library &amp; duplicates</a></summary><ul class="secs"><li><a href="#bpm-key-and-loudness">BPM, key and loudness</a></li><li><a href="#songs-that-fit">Songs that fit</a></li><li><a href="#genres-online">Genres online</a></li><li><a href="#songs-you-dont-have">Songs you don't have</a></li><li><a href="#duplicates">Duplicates</a></li></ul></details></li>
 </ul>
 <h4>Reference</h4><ul class="toc">
 <li><details><summary><a href="settings.html">Settings</a></summary><ul class="secs"><li><a href="settings.html#settings">Settings</a></li><li><a href="settings.html#dj-apps">DJ apps</a></li><li><a href="settings.html#using-the-page-from-your-phone-or-another-computer">Using the page from your phone or another computer</a></li><li><a href="settings.html#what-dubplate-keeps">What dubplate keeps</a></li></ul></details></li>
@@ -44,7 +44,7 @@
 <main>
 <p class="kicker">Guides</p>
 <h1>Library &amp; duplicates</h1>
-<p class="lede">The Library view works out every song's BPM, key and loudness, suggests songs that fit a set, and finds songs you've saved more than once.</p>
+<p class="lede">The Library view works out every song's BPM, key and loudness, suggests songs that fit a set (from your library, and songs you don't have yet), and finds songs you've saved more than once.</p>
 
 <h2 id="bpm-key-and-loudness">BPM, key and loudness</h2>
 <ol class="steps">
@@ -75,6 +75,35 @@
 <li>When a set only has broad genres, those count. A set whose songs have no genre gets suggestions by BPM, key and loudness alone.</li>
 </ul>
 <div class="note">Genres are read when songs are analysed. Songs analysed before 1.0.0-beta.2 have only their first genre, or none: click <span class="btn">Analyse</span> once and dubplate reads them again. It's a quick pass over the tags, not a new analysis.</div>
+<p>Names that mean the same genre count as one: "Psy-Trance", "Psychedelic Trance" and "Psytrance"; "Goa" and "Goa Trance"; "DnB" and "Drum &amp; Bass". A name that can mean two things, like "Psychedelic" (psytrance or rock), stays as it is, unless the genres found online say which (below).</p>
+
+<h2 id="genres-online">Genres online</h2>
+<p>Genre tags are often vague ("Electronic"), missing, or just wrong. dubplate can look up your songs' genres online, if you turn it on in <a href="settings.html#genres">Settings → Genres</a>:</p>
+<dl class="terms">
+<dt>MusicBrainz</dt><dd>Free, no account. The genres people voted for on artists and albums.</dd>
+<dt>Discogs</dt><dd>With your own token (free account). Its styles ("Psy-Trance", "Goa Trance", "Darkwave") are the most exact for dance music.</dd>
+<dt>Last.fm</dt><dd>With your own API key (free). The tags listeners gave, only the ones that are genres ("seen live" isn't).</dd>
+</dl>
+<p>In the Library view, <span class="btn">Check genres</span> looks up the songs shown (what you searched for, filtered or browsed to) or the whole library: each artist once, and each album. The first time, a big library takes hours, since MusicBrainz and Discogs allow about one question a second; it runs in the background, can be stopped, and what's found is kept, so the next check only asks about new artists and albums. Tick <strong>again</strong> to look up ones checked before. A song's details also have <strong>check its genre online</strong>.</p>
+<ul>
+<li>A song's genres online are its album's where that was found, else its artist's. They're shown in its details, with where they came from.</li>
+<li><strong>Genre differs</strong> (a number at the top, and a filter) lists songs whose own genre has nothing in common with the genres found online. A more or less exact name of the same genre isn't a difference: "Rock" and "gothic rock", or "Goa Trance" and "psytrance", agree.</li>
+<li><strong>Songs that fit</strong> uses them too: they're added to the song's own genres. A song tagged only "Psychedelic" fits a psytrance set when psytrance is what was found for it, and songs without a genre get one.</li>
+</ul>
+<p>Only artist and album names are sent, only to the places you turned on, and only when you click a check. What's found is kept in dubplate's own folder (<code>genre-check.json</code>), never written into your files.</p>
+<div class="note tip"><strong>Look it up yourself</strong>Every song's details have links that search for it on Beatport, Bandcamp, Discogs, Rate Your Music (the artist) and Chosic (a web search on chosic.com). They're plain links: dubplate doesn't ask those sites anything.</div>
+
+<h2 id="songs-you-dont-have">Songs you don't have</h2>
+<p>dubplate can also suggest songs that would fit a set but aren't in your library, if you turn on <strong>Songs you don't have</strong> in <a href="settings.html#genres">Settings → Genres</a>. In Set, under <strong>Songs that fit this set</strong>, click <span class="btn">Find songs you don't have</span>. It goes by the ticked songs that are in your library:</p>
+<ul>
+<li><strong>ListenBrainz</strong> first (free, no account): for the set's main artists (up to five, the ones with the most songs in the set), the artists its listeners play next to them, and their songs. MusicBrainz tells dubplate which artist is which.</li>
+<li><strong>Last.fm</strong> when ListenBrainz finds fewer than six and you've saved a Last.fm API key: the songs its listeners play next to the set's songs.</li>
+<li>Only songs in the set's main genres are kept (the genres at least 3 in 10 of its songs have): the same genre, a close one (Goa Trance for psytrance), or a more exact kind of it (Goa Trance for a set of Trance, but not Rock for a set of gothic rock). Songs whose genre isn't known are left out then. A set without genres gets suggestions without that check.</li>
+<li>Songs your library already has are left out (a song you only have in another version, say the radio edit, is still suggested), and at most two by one artist are shown. dubplate says how many it left out, and why.</li>
+</ul>
+<p>Each one has <span class="btn">🔎 Find on Soulseek</span>, which adds it to your set (marked ↗) and searches for it like any song that wasn't found: download it, and its row turns green once it's in your library. It also has links to look it up on Beatport, Bandcamp, Discogs, Rate Your Music and Chosic.</p>
+<p>Only the names of the set's main artists and songs, and MusicBrainz's ids for them, are sent, and only when you click. What's found is kept in dubplate's own folder (<code>outside.json</code>) and asked again after a month.</p>
+<div class="note">ListenBrainz knows what its listeners play, so very new or underground releases can be missing. BPM and key aren't known for songs you don't have: these suggestions go by artist and genre only.</div>
 
 <h2 id="duplicates">Duplicates</h2>
 <p>The <strong>Duplicates</strong> view lists songs saved more than once: the same song as FLAC and MP3, on two releases, or downloaded twice. They're found by their sound, through an audio fingerprint the analysis takes, not by their names.</p>

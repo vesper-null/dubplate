@@ -25,6 +25,22 @@ list is loaded again.
   GENRE=Psytrance) were read as their first genre only. Now all of them are used, in the
   Library view and on rekordbox sticks too. Click **Analyse** once in the Library view to
   read your songs' genres again: a quick pass over the tags, not a new analysis.
+- **Genres online, if you want them.** Turn on MusicBrainz (no account), Discogs (your own
+  token) or Last.fm (your own API key) in **Settings → Genres**, then click **Check genres**
+  in the Library view for the songs shown or the whole library. Genres are looked up per
+  artist and album, kept by dubplate, and never written into your files.
+  - **Genre differs** lists songs whose own genre has nothing in common with what was found.
+  - **Songs that fit** uses them too: a song tagged only "Psychedelic" fits a psytrance set
+    when that's what was found for it.
+- **Songs you don't have.** Turn it on in **Settings → Genres**, then click **Find songs you
+  don't have** under Songs that fit in Set: songs by the artists ListenBrainz listeners play
+  next to the set's artists (no account needed), and Last.fm's similar songs when that finds
+  few (with your key). Only songs in the set's main genres that your library doesn't have, at
+  most two per artist. **🔎 Find on Soulseek** adds one to your set and looks for it.
+- **Names that mean the same genre count as one**: "Psy-Trance", "Psychedelic Trance" and
+  "Psytrance"; "Goa" and "Goa Trance"; "DnB" and "Drum & Bass".
+- **Look a song up**: its details have links that search Beatport, Bandcamp, Discogs, Rate
+  Your Music and Chosic for it.
 
 ## 1.0.0-beta.1
 
