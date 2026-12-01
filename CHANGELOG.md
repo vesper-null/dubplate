@@ -16,6 +16,15 @@ list is loaded again.
   This works whether or not downloads are moved into your music folder.
 - **↻ Look again** in Set reads your library folders again and looks for the whole list once
   more, so you don't have to go to the Library view for that.
+- **Songs that fit go by genre too.** Suggestions have to share a genre with the set, so a
+  psytrance set no longer gets gothic rock. Genres that tell songs apart count the most
+  (Psytrance, Goa Trance), and ones on a big part of your library ("Electronic", "Pop") don't
+  count at all. The set's genres are shown above the suggestions, and beside each song the
+  ones it shares. Sets without genres get suggestions as before.
+- **Every genre a song has.** Files that keep each genre in a field of its own (GENRE=Electronic,
+  GENRE=Psytrance) were read as their first genre only. Now all of them are used, in the
+  Library view and on rekordbox sticks too. Click **Analyse** once in the Library view to
+  read your songs' genres again: a quick pass over the tags, not a new analysis.
 
 ## 1.0.0-beta.1
 

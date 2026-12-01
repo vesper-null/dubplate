@@ -62,11 +62,19 @@
 <div class="note tip"><strong>New songs by themselves</strong>Turn on <strong>Settings → Analysis → Analyse new songs automatically</strong> and songs you add or download are analysed in the background.</div>
 
 <h2 id="songs-that-fit">Songs that fit</h2>
-<p>Once songs are analysed, dubplate suggests others from your library that would work with them: a BPM close to theirs, keys next to theirs on the Camelot wheel, and about as loud.</p>
+<p>Once songs are analysed, dubplate suggests others from your library that would work with them: a BPM close to theirs, keys next to theirs on the Camelot wheel, about as loud, and in the same genres.</p>
 <ul>
 <li><strong>For a set:</strong> in Set, under <strong>Send this set</strong>, click <span class="btn">Find songs that fit</span>. <span class="btn">+ Add</span> puts a song at the end of your list.</li>
 <li><strong>After one song:</strong> in the Library view, click a song, then <span class="btn">Songs that fit after this one</span>.</li>
 </ul>
+<p><strong>Genres</strong> come from your DJ app first (Traktor or Mixxx; puppi3's track analyzer writes its subgenres there), else from the song's own tags. A song can have several, like "Electronic;Psytrance". Only the genres that tell songs apart count:</p>
+<ul>
+<li>A genre on 1 in 20 of your songs or more (often "Electronic" or "Pop") is too broad and doesn't count. The rarer a genre is in your library, the more it counts.</li>
+<li>A set's genres are the ones at least 1 in 10 of its songs have, so one odd tag doesn't bring in songs of its genre. They're shown above the suggestions, and beside each song the ones it shares.</li>
+<li>A suggestion has to share at least one of them. dubplate says how many songs it left out for another genre or for having none.</li>
+<li>When a set only has broad genres, those count. A set whose songs have no genre gets suggestions by BPM, key and loudness alone.</li>
+</ul>
+<div class="note">Genres are read when songs are analysed. Songs analysed before 1.0.0-beta.2 have only their first genre, or none: click <span class="btn">Analyse</span> once and dubplate reads them again. It's a quick pass over the tags, not a new analysis.</div>
 
 <h2 id="duplicates">Duplicates</h2>
 <p>The <strong>Duplicates</strong> view lists songs saved more than once: the same song as FLAC and MP3, on two releases, or downloaded twice. They're found by their sound, through an audio fingerprint the analysis takes, not by their names.</p>

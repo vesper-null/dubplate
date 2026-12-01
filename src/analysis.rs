@@ -34,8 +34,9 @@ fn is_zero(v: &u16) -> bool {
     *v == 0
 }
 
-/// what an analysis is made of now: entries from before (no fingerprint) are done again
-const VERSION: u8 = 4;
+/// what an analysis is made of now: entries from before are done again (3 and 4 only have their
+/// tags read again: 3 kept no genre, 4 only a song's first genre field)
+const VERSION: u8 = 5;
 
 /// one file's analysis, valid while the file has this size and date
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -251,7 +252,7 @@ pub fn analyse(path: &str) -> Result<Analysed, String> {
     let key = analysis.key.as_ref();
     let tags = crate::rekordbox::read_tags(path);
     let facts = Facts {
-        genre: tags.genre,
+        genre: tags.genres,
         year: tags.year,
         bpm: analysis.tempo.bpm as f32,
         key: key.map(|k| k.name.clone()).unwrap_or_default(),
@@ -341,14 +342,14 @@ pub fn start(paths: Vec<String>, scope: &str) -> Result<usize, String> {
                     };
                     let name = paths::basename(p).to_string();
                     JOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).current.push(name.clone());
-                    // analysed before genres were kept: only its tags are read now
+                    // analysed before all its genres were kept: only its tags are read now
                     let earlier = with_store(|st| {
-                        st.map.get(p).filter(|e| e.size == size && e.mtime == mtime && e.v == 3 && !e.fp.is_empty()).and_then(|e| Some((e.facts.clone()?, e.fp.clone())))
+                        st.map.get(p).filter(|e| e.size == size && e.mtime == mtime && (3..GENRES_SINCE).contains(&e.v) && !e.fp.is_empty()).and_then(|e| Some((e.facts.clone()?, e.fp.clone())))
                     });
                     let r = match earlier {
                         Some((mut facts, fp)) => {
                             let tags = crate::rekordbox::read_tags(p);
-                            facts.genre = tags.genre;
+                            facts.genre = tags.genres;
                             facts.year = tags.year;
                             Ok(Analysed { facts, fp: unb64(&fp) })
                         }
@@ -436,13 +437,13 @@ pub struct Row {
 
 const COLOR_NAMES: [&str; 8] = ["", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Magenta"];
 
-/// what a song is filed under when browsing by `group`
-fn group_of(group: &str, t: &crate::library::Track, facts: Option<&Facts>, genre: &str, color: u8) -> String {
+/// what a song is filed under when browsing by `group` (genres, which can be several, are
+/// done in `library`)
+fn group_of(group: &str, t: &crate::library::Track, facts: Option<&Facts>, color: u8) -> String {
     let or = |v: &str, none: &str| if v.trim().is_empty() { none.to_string() } else { v.trim().to_string() };
     match group {
         "artist" => or(&t.artist, "(no artist)"),
         "album" => if t.album.trim().is_empty() { "(no album)".into() } else { format!("{} – {}", or(&t.artist, "?"), t.album.trim()) },
-        "genre" => or(genre, "(no genre)"),
         "key" => facts.map_or("(not analysed)".into(), |f| or(&f.camelot, "(no key heard)")),
         "color" => or(COLOR_NAMES.get(color as usize).copied().unwrap_or(""), "(no colour)"),
         _ => String::new(),
@@ -501,7 +502,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             let dif = matches!((facts, tk), (Some(f), Some(tk)) if differs(f, tk));
             let hype = tk.and_then(crate::traktor::Entry::hype);
             let color = tk.map_or(0, |e| e.color);
-            let genre = tk.map(|e| e.genre.as_str()).filter(|g| !g.is_empty()).or(facts.map(|f| f.genre.as_str())).unwrap_or("");
+            let genre = genre_of(tk, facts);
             if let Some(f) = facts {
                 analysed += 1;
                 if f.bpm >= 70.0 {
@@ -535,8 +536,20 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 let Some(step) = folder_step(&t.rel, &inside) else { return };
                 let g = if step.is_empty() { "(songs in this folder)".to_string() } else { step.to_string() };
                 *groups.entry(g).or_default() += 1;
+            } else if group == "genre" {
+                // a song with several genres is under each of them
+                let mut names: Vec<String> = genre_parts(genre).into_iter().map(|(_, name)| name).collect();
+                if names.is_empty() {
+                    names.push("(no genre)".into());
+                }
+                for n in &names {
+                    *groups.entry(n.clone()).or_default() += 1;
+                }
+                if chosen.as_ref().is_some_and(|c| !names.contains(c)) {
+                    return;
+                }
             } else if !group.is_empty() {
-                let g = group_of(&group, t, facts, genre, color);
+                let g = group_of(&group, t, facts, color);
                 *groups.entry(g.clone()).or_default() += 1;
                 if chosen.as_ref().is_some_and(|c| *c != g) {
                     return;
@@ -597,10 +610,179 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     })
 }
 
+// ---------------------------------------------------------------------------- genres
+
+/// a song's genre: the DJ app's when it has one (puppi3's track analyzer writes its subgenre into
+/// Traktor's), else the file's tag
+fn genre_of<'a>(app: Option<&'a crate::traktor::Entry>, facts: Option<&'a Facts>) -> &'a str {
+    app.map(|e| e.genre.as_str()).filter(|g| !g.trim().is_empty()).or(facts.map(|f| f.genre.as_str())).unwrap_or("")
+}
+
+/// the first analysis that kept all of a song's genres: songs analysed before have none or only
+/// their first one until analysed again
+const GENRES_SINCE: u8 = 5;
+
+/// a genre on this share of the library's songs or more is broad ("Electronic", "Pop"): it says
+/// nothing about whether two songs go together
+const BROAD: f32 = 0.05;
+
+/// a genre is one of the set's when at least this share of the set's songs have it (so one
+/// stray tag doesn't bring in its genre)
+const SET_SHARE: f32 = 0.1;
+
+/// how much the genre weighs in "songs that fit", next to the key (0 or 1), the BPM (up to about
+/// 0.6) and the loudness (up to 2)
+const GENRE_PULL: f32 = 2.0;
+
+/// the genres in a genre tag, as (key, name). A tag can hold several ("Electronic;Psytrance",
+/// "Goa / Psy-Trance"); the key leaves out case, accents, spaces and dashes, so "Psy-Trance" and
+/// "Psytrance" are the same genre.
+fn genre_parts(tag: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for name in tag.split([';', '/', ',', '|', '\0']).map(str::trim) {
+        let key: String = crate::text::norm(name).split_whitespace().collect();
+        if !key.is_empty() && !out.iter().any(|(k, _)| *k == key) {
+            out.push((key, name.to_string()));
+        }
+    }
+    out
+}
+
+/// how many of the library's songs have each genre
+#[derive(Default)]
+struct GenreCounts {
+    /// songs with any genre
+    songs: usize,
+    has: HashMap<String, usize>,
+}
+
+impl GenreCounts {
+    fn add(&mut self, parts: &[(String, String)]) {
+        if parts.is_empty() {
+            return;
+        }
+        self.songs += 1;
+        for (k, _) in parts {
+            *self.has.entry(k.clone()).or_default() += 1;
+        }
+    }
+
+    /// how much sharing this genre says about two songs: the rarer it is in the library, the
+    /// more (the log of how rare, IDF), and nothing for a genre on `broad` of the songs or more
+    fn weight(&self, key: &str, broad: f32) -> f32 {
+        let has = self.has.get(key).copied().unwrap_or(0).max(1) as f32;
+        (broad * self.songs as f32 / has).ln().max(0.0)
+    }
+}
+
+/// a set's genres, each weighed by how rare it is and by how many of the set's songs have it
+struct SetGenres {
+    /// (key, name, weight), the most telling first
+    has: Vec<(String, String, f32)>,
+    /// what counted as broad when weighing them
+    broad: f32,
+}
+
+impl SetGenres {
+    /// the set's specific genres. When it only has broad ones ("Electronic"), those: a library
+    /// with one genre per song ("Techno" on half of it, "House" on the rest) still sorts by
+    /// genre. None when fewer than half its songs have a genre: too little to go by.
+    fn new(counts: &GenreCounts, set: &[Vec<(String, String)>]) -> SetGenres {
+        let tagged = set.iter().filter(|p| !p.is_empty()).count() as f32;
+        if tagged == 0.0 || tagged * 2.0 < set.len() as f32 {
+            return SetGenres { has: Vec::new(), broad: BROAD };
+        }
+        let mut seen: Vec<(&str, &str, usize)> = Vec::new();
+        for (k, name) in set.iter().flatten() {
+            match seen.iter_mut().find(|s| s.0 == k) {
+                Some(s) => s.2 += 1,
+                None => seen.push((k, name, 1)),
+            }
+        }
+        seen.retain(|s| s.2 as f32 >= SET_SHARE * tagged);
+        for broad in [BROAD, 1.0] {
+            let mut has: Vec<(String, String, f32)> = seen
+                .iter()
+                .map(|&(k, name, n)| (k.to_string(), name.to_string(), counts.weight(k, broad) * n as f32 / tagged))
+                .filter(|h| h.2 > 0.0)
+                .collect();
+            if !has.is_empty() {
+                has.sort_by(|a, b| b.2.total_cmp(&a.2));
+                return SetGenres { has, broad };
+            }
+        }
+        SetGenres { has: Vec::new(), broad: BROAD }
+    }
+
+    /// how close a song's genres are to the set's, 0 to 1 (the cosine of the two, weighed): 0
+    /// when it has none of the set's genres
+    fn closeness(&self, counts: &GenreCounts, parts: &[(String, String)]) -> f32 {
+        let (mut both, mut song) = (0.0_f32, 0.0_f32);
+        for (k, _) in parts {
+            let w = counts.weight(k, self.broad);
+            song += w * w;
+            if let Some(h) = self.has.iter().find(|h| h.0 == *k) {
+                both += h.2 * w;
+            }
+        }
+        if both <= 0.0 {
+            return 0.0;
+        }
+        let set: f32 = self.has.iter().map(|h| h.2 * h.2).sum();
+        (both / (set.sqrt() * song.sqrt())).min(1.0)
+    }
+}
+
+/// a song that fits a set by BPM, key and loudness: its score (lower is better), genres, row
+type Fit = (f32, Vec<(String, String)>, Value);
+
+/// the best `limit` songs, with their genres weighed in when the set has genres: songs with none
+/// of the set's genres are left out then, and songs without a genre too when `known` (most of
+/// the library has genres; when it hasn't, they come after the ones in the set's genres). Also
+/// how many were left out for another genre, and for having no genre.
+fn pick(mut found: Vec<Fit>, set: &SetGenres, counts: &GenreCounts, known: bool, limit: usize) -> (Vec<Value>, usize, usize) {
+    let (mut other, mut untagged) = (0, 0);
+    if !set.has.is_empty() {
+        found.retain_mut(|(score, parts, row)| {
+            if parts.is_empty() {
+                untagged += usize::from(known);
+                *score += GENRE_PULL;
+                return !known;
+            }
+            let c = set.closeness(counts, parts);
+            if c <= 0.0 {
+                other += 1;
+                return false;
+            }
+            *score += (1.0 - c) * GENRE_PULL;
+            // the set's genres it has, for the page (its own tag can name twenty)
+            if let Some(o) = row.as_object_mut() {
+                let shared: Vec<&str> = set.has.iter().filter(|h| parts.iter().any(|p| p.0 == h.0)).map(|h| h.1.as_str()).collect();
+                o.insert("shared".into(), json!(shared));
+            }
+            true
+        });
+    }
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.truncate(limit);
+    (found.into_iter().map(|f| f.2).collect(), other, untagged)
+}
+
 /// songs from the library that would fit a set: BPM close to the set's, keys next to the set's on
-/// the Camelot wheel, about as loud. Best first.
+/// the Camelot wheel, about as loud, and in the set's genres (its telling ones: "Psytrance", not
+/// "Electronic"). Best first.
 pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Value {
-    let mine: Vec<Facts> = set.iter().filter_map(|p| facts_of(p)).collect();
+    // what the DJ app knows (Traktor's or Mixxx's genre, puppi3's hype), else the file
+    let (apps, _) = crate::mixxx::dj_collections();
+    let app_entry = |path: &str, size: u64| apps.iter().find_map(|(_, c)| c.find(path, size));
+    let (mut mine, mut set_hype, mut set_genres) = (Vec::new(), Vec::new(), Vec::new());
+    for p in set {
+        let app = app_entry(p, std::fs::metadata(crate::paths::longp(p)).map_or(0, |m| m.len()));
+        let facts = facts_of(p);
+        set_hype.extend(app.and_then(crate::traktor::Entry::hype));
+        set_genres.push(genre_parts(genre_of(app, facts.as_ref())));
+        mine.extend(facts);
+    }
     if mine.is_empty() {
         return json!({"rows": [], "why": "none of these songs is analysed yet"});
     }
@@ -615,22 +797,31 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
     }
     // how hype the set is, where the DJ app has hype (puppi3's track analyzer): a gentle pull
     // toward songs as hype
-    let (apps, _) = crate::mixxx::dj_collections();
-    let hype_of = |path: &str, size: u64| apps.iter().find_map(|(_, c)| c.find(path, size)).and_then(crate::traktor::Entry::hype);
-    let mut set_hype: Vec<u8> = set.iter().filter_map(|p| hype_of(p, std::fs::metadata(crate::paths::longp(p)).map_or(0, |m| m.len()))).collect();
     set_hype.sort_unstable();
     let mid_hype = set_hype.get(set_hype.len() / 2).copied();
     let mut loud: Vec<f32> = mine.iter().filter_map(|f| f.lufs).collect();
     loud.sort_by(f32::total_cmp);
     let mid = loud.get(loud.len() / 2).copied();
     let set_paths: std::collections::HashSet<&String> = set.iter().collect();
-    let mut found: Vec<(f32, Value)> = Vec::new();
+    let mut found: Vec<Fit> = Vec::new();
+    // how common each genre is, over the whole library; songs analysed before genres were kept
+    let (mut counts, mut unread, mut analysed) = (GenreCounts::default(), 0usize, 0usize);
     with_store(|st| {
         lib.each(|t| {
+            let e = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime);
+            let facts = e.and_then(|e| e.facts.as_ref());
+            let app = app_entry(&t.path, t.size);
+            let genre = genre_of(app, facts);
+            let parts = genre_parts(genre);
+            counts.add(&parts);
+            analysed += usize::from(facts.is_some());
+            // (a genre from the DJ app is complete already)
+            let app_genre = app.is_some_and(|a| !a.genre.trim().is_empty());
+            unread += usize::from(!app_genre && e.is_some_and(|e| e.facts.is_some() && e.v < GENRES_SINCE));
             if set_paths.contains(&t.path) {
                 return;
             }
-            let Some(f) = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime).and_then(|e| e.facts.as_ref()) else { return };
+            let Some(f) = facts else { return };
             if f.bpm < lo || f.bpm > hi {
                 return;
             }
@@ -643,21 +834,26 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
             if loud_gap > 6.0 {
                 return;
             }
-            let hype = mid_hype.and_then(|_| hype_of(&t.path, t.size));
+            let hype = mid_hype.and(app).and_then(crate::traktor::Entry::hype);
             let hype_gap = match (mid_hype, hype) {
                 (Some(m), Some(h)) => f32::from(m.abs_diff(h)) / 3.0,
                 _ => 0.0,
             };
             let score = f32::from(*rank) + near_bpm * 20.0 + loud_gap / 3.0 + hype_gap;
-            found.push((score, json!({
+            found.push((score, parts, json!({
                 "path": t.path, "rel": t.rel, "name": t.name, "ext": t.ext, "artist": t.artist, "album": t.album, "title": t.title, "size": t.size, "score": 1.0,
-                "bpm": f.bpm, "key": f.key, "camelot": f.camelot, "lufs": f.lufs, "secs": f.secs, "hype": hype,
+                "bpm": f.bpm, "key": f.key, "camelot": f.camelot, "lufs": f.lufs, "secs": f.secs, "hype": hype, "genre": genre,
             })));
         });
     });
-    found.sort_by(|a, b| a.0.total_cmp(&b.0));
-    found.truncate(limit);
-    json!({"rows": found.into_iter().map(|(_, v)| v).collect::<Vec<_>>(), "bpm": [lo, hi], "keys": wheel.keys().collect::<Vec<_>>()})
+    let genres = SetGenres::new(&counts, &set_genres);
+    let (rows, other, untagged) = pick(found, &genres, &counts, counts.songs * 2 >= analysed, limit);
+    json!({
+        "rows": rows, "bpm": [lo, hi], "keys": wheel.keys().collect::<Vec<_>>(),
+        // the set's genres that counted, and the songs that fit otherwise but were left out
+        "genres": genres.has.iter().take(4).map(|h| &h.1).collect::<Vec<_>>(),
+        "other_genre": other, "no_genre": untagged, "unread": unread,
+    })
 }
 
 // ---------------------------------------------------------------------------- duplicates
@@ -979,6 +1175,126 @@ mod tests {
                 assert_eq!(camelot(&format!("{}{}", N[tonic as usize], if minor { "m" } else { "" })), k.camelot());
             }
         }
+    }
+
+    /// a library's genre counts: (genre tag, how many songs have it)
+    fn genre_library(songs: &[(&str, usize)]) -> GenreCounts {
+        let mut c = GenreCounts::default();
+        for (tag, n) in songs {
+            for _ in 0..*n {
+                c.add(&genre_parts(tag));
+            }
+        }
+        c
+    }
+
+    /// the songs `pick` keeps, best first, and how many it left out for another genre / none
+    fn picked(set: &[&str], lib: &GenreCounts, known: bool, songs: &[(f32, &str, &str)]) -> (Vec<String>, usize, usize) {
+        let set: Vec<Vec<(String, String)>> = set.iter().map(|t| genre_parts(t)).collect();
+        let found: Vec<Fit> = songs.iter().map(|(score, name, tag)| (*score, genre_parts(tag), json!(name))).collect();
+        let (rows, other, untagged) = pick(found, &SetGenres::new(lib, &set), lib, known, 10);
+        (rows.iter().map(|v| v.as_str().unwrap().to_string()).collect(), other, untagged)
+    }
+
+    #[test]
+    fn genre_tags_hold_several_genres() {
+        let keys = |t: &str| genre_parts(t).into_iter().map(|(k, _)| k).collect::<Vec<_>>();
+        assert_eq!(keys("Electronic;Psy-Trance / Goa Trance, psytrance"), ["electronic", "psytrance", "goatrance"]);
+        assert_eq!(genre_parts("Goa Trance")[0].1, "Goa Trance", "the name stays as written");
+        assert_eq!(keys("Drum & Bass"), keys("drum and bass"));
+        assert_eq!(keys("Electronic\0Psytrance|Trance"), ["electronic", "psytrance", "trance"]);
+        assert!(keys(" ; / ").is_empty() && keys("").is_empty());
+    }
+
+    // about how the genres of a big mixed library are spread (measured on a real one)
+    const MIXED: &[(&str, usize)] = &[
+        ("Electronic", 2500),
+        ("Pop", 950),
+        ("Rock", 300),
+        ("Electronic;Rock", 140),
+        ("Darkwave", 320),
+        ("Electronic;Psytrance", 30),
+        ("Psytrance", 17),
+        ("Goa Trance", 7),
+        ("Trance", 40),
+        ("Progressive Trance", 8),
+        ("Industrial", 430),
+        ("Filler", 5258),
+    ];
+
+    #[test]
+    fn broad_genres_say_nothing_rare_ones_a_lot() {
+        let lib = genre_library(MIXED);
+        assert_eq!(lib.songs, 10_000);
+        assert_eq!(lib.weight("electronic", BROAD), 0.0, "on a quarter of the library");
+        assert!(lib.weight("rock", BROAD) < 0.3, "on 4.4% of it: next to nothing");
+        assert!(lib.weight("psytrance", BROAD) > 2.0);
+        assert!(lib.weight("goatrance", BROAD) > lib.weight("psytrance", BROAD), "rarer says more");
+        assert!(lib.weight("never-seen", BROAD) > lib.weight("goatrance", BROAD));
+        assert_eq!(GenreCounts::default().weight("psytrance", BROAD), 0.0, "an empty library knows nothing");
+    }
+
+    #[test]
+    fn a_psytrance_set_gets_no_electronic_rock_songs() {
+        let lib = genre_library(MIXED);
+        // tagged the way real files are: broad and specific genres mixed, some only "Electronic"
+        let mut set = vec!["Electronic;Psytrance"; 6];
+        set.extend(["Electronic;Breakbeat;Goa Trance;Trance;Ambient", "Goa Trance", "Goa Trance", "Progressive Trance", "Progressive Trance"]);
+        set.extend(["Electronic"; 8]);
+        set.extend(["Trance", "Trance", "Rock", "Industrial Metal", "Modern Classical"]);
+        let g = SetGenres::new(&lib, &set.iter().map(|t| genre_parts(t)).collect::<Vec<_>>());
+        let names: Vec<&str> = g.has.iter().map(|h| h.1.as_str()).collect();
+        assert_eq!(names[0], "Psytrance", "the most telling first: {names:?}");
+        assert!(names.contains(&"Goa Trance") && names.contains(&"Trance"), "{names:?}");
+        assert!(!names.contains(&"Electronic") && !names.contains(&"Rock"), "broad: {names:?}");
+        assert!(!names.contains(&"Modern Classical"), "on one song of 24: a stray tag, {names:?}");
+
+        let (rows, other, untagged) = picked(
+            &set,
+            &lib,
+            true,
+            &[
+                (0.0, "Clan of Xymox", "Electronic;Rock"), // the best by BPM and key, but not psytrance
+                (0.0, "Darkwave band", "Darkwave"),
+                (0.0, "Only electronic", "Electronic"),
+                (0.0, "No genre", ""),
+                (0.5, "Psy", "Psytrance"),
+                (0.5, "Goa and psy", "Goa Trance;Psytrance"),
+                (0.5, "Psy and darkwave", "Psytrance;Darkwave"),
+                (2.5, "Goa, far off by BPM", "Goa Trance"),
+            ],
+        );
+        assert_eq!((other, untagged), (3, 1));
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        assert_eq!(rows[3], "Goa, far off by BPM", "BPM, key and loudness still count");
+        let at = |n: &str| rows.iter().position(|r| r == n).unwrap();
+        assert!(at("Goa and psy") < at("Psy"), "more of the set's genres is closer");
+        assert!(at("Psy") < at("Psy and darkwave"), "a genre the set doesn't have is further");
+    }
+
+    #[test]
+    fn sets_with_only_broad_genres_or_none() {
+        // one genre per song, each on a big part of the library: they still tell songs apart
+        let lib = genre_library(&[("Techno", 400), ("House", 300), ("Trance", 300)]);
+        let (rows, other, untagged) = picked(&["House", "House"], &lib, true, &[(0.0, "techno", "Techno"), (0.4, "house", "House")]);
+        assert_eq!((rows, other, untagged), (vec!["house".to_string()], 1, 0));
+        // a set without genres: BPM, key and loudness alone, as before
+        let mixed = genre_library(MIXED);
+        let (rows, other, untagged) = picked(&["", ""], &mixed, true, &[(0.3, "b", "Psytrance"), (0.1, "a", "Electronic;Rock"), (0.2, "c", "")]);
+        assert_eq!((rows, other, untagged), (vec!["a".to_string(), "c".into(), "b".into()], 0, 0));
+        // fewer than half the set's songs have a genre: too little to go by
+        let (rows, other, untagged) = picked(&["Psytrance", "", ""], &mixed, true, &[(0.2, "psy", "Psytrance"), (0.1, "xymox", "Electronic;Rock")]);
+        assert_eq!((rows, other, untagged), (vec!["xymox".to_string(), "psy".into()], 0, 0));
+    }
+
+    #[test]
+    fn songs_without_a_genre_in_a_library_mostly_without() {
+        let lib = genre_library(MIXED);
+        let songs = [(0.0, "none", ""), (0.5, "psy", "Psytrance"), (0.0, "xymox", "Electronic;Rock")];
+        // most of the library has genres: a song without one is left out
+        assert_eq!(picked(&["Psytrance"; 2], &lib, true, &songs), (vec!["psy".to_string()], 1, 1));
+        // most of it hasn't (not read yet, or never tagged): kept, after the set's genres
+        assert_eq!(picked(&["Psytrance"; 2], &lib, false, &songs), (vec!["psy".to_string(), "none".into()], 1, 0));
     }
 
     #[test]

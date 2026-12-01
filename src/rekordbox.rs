@@ -30,7 +30,11 @@ pub(crate) struct Tags {
     pub(crate) title: String,
     pub(crate) artist: String,
     pub(crate) album: String,
+    /// the first genre field (what sticks get, one genre a song)
     pub(crate) genre: String,
+    /// every genre field, joined with ";" (some files keep each genre in a field of its own:
+    /// GENRE=Electronic, GENRE=Psytrance)
+    pub(crate) genres: String,
     pub(crate) label: String,
     key: String,
     comment: String,
@@ -136,6 +140,13 @@ pub(crate) fn read_tags(path: &str) -> Tags {
         t.artist = s(tag.artist());
         t.album = s(tag.album());
         t.genre = s(tag.genre());
+        let mut genres: Vec<&str> = Vec::new();
+        for g in tag.get_strings(ItemKey::Genre).map(str::trim) {
+            if !g.is_empty() && !genres.contains(&g) {
+                genres.push(g);
+            }
+        }
+        t.genres = genres.join(";");
         t.comment = s(tag.comment());
         t.label = tag.get_string(ItemKey::Label).or_else(|| tag.get_string(ItemKey::Publisher)).unwrap_or("").trim().to_string();
         t.key = tag.get_string(ItemKey::InitialKey).unwrap_or("").trim().to_string();
@@ -1538,6 +1549,26 @@ mod tests {
         let cues = t.cues.unwrap();
         assert_eq!(cues.iter().map(|c| (c.kind, c.time_ms, c.loop_time_ms)).collect::<Vec<_>>(), [(1, 5000, None), (0, 8000, Some(11_000))]);
         assert_eq!(t.key, "Am");
+    }
+
+    #[test]
+    fn every_genre_field_is_read() {
+        use lofty::prelude::*;
+        use lofty::tag::{ItemValue, Tag, TagItem, TagType};
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("two genres.wav");
+        click_wav(p.to_str().unwrap(), 120.0, 1);
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.set_title("Spitfire".into());
+        for g in ["Electronic", "Psytrance", "Electronic"] {
+            tag.push_unchecked(TagItem::new(ItemKey::Genre, ItemValue::Text(g.into())));
+        }
+        tag.save_to_path(&p, lofty::config::WriteOptions::default()).unwrap();
+        let t = read_tags(p.to_str().unwrap());
+        assert_eq!(t.title, "Spitfire");
+        assert_eq!(t.genre, "Electronic", "sticks keep one genre a song");
+        let keys: Vec<String> = t.genres.split([';', '\0']).map(str::to_string).collect();
+        assert_eq!(keys, ["Electronic", "Psytrance"], "all of them, once each: {:?}", t.genres);
     }
 
     #[test]

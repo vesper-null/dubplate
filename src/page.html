@@ -218,6 +218,7 @@ button.keytip{cursor:pointer}
 .fitsbox{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
 .fitrow{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
 .fitrow span.t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fitrow span.g{display:block;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
 #libres table tbody tr{cursor:pointer}
 #libres table tbody tr.sel td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
 #libres th[data-sort]{cursor:pointer}#libres th[data-sort].on{color:var(--acc)}
@@ -801,7 +802,8 @@ function drawDrawer(x){const d=$('#drawer');LIBSEL=x;if(!x){d.classList.add('hid
  <div id="drfitslist" class="small" style="margin-top:8px"></div>`;
  $('#drclose').onclick=()=>{drawDrawer(null);drawLibTable()};
  const df=$('#drfits');if(df)df.onclick=async()=>{$('#drfitslist').textContent='Looking…';const r=await api('/api/analysis/fits',{paths:[x.path],limit:12});
-  $('#drfitslist').innerHTML=r.rows&&r.rows.length?r.rows.map(f=>fitRow(f,false)).join(''):`<p class="small">${esc(r.why||'Nothing close enough in your analysed library.')}</p>`;syncPlay()};
+  const g=fitsGenres(r);
+  $('#drfitslist').innerHTML=(r.rows&&r.rows.length?(g?`<p style="margin:0 0 6px">In its genres (${g}):</p>`:'')+r.rows.map(f=>fitRow(f,false)).join(''):`<p class="small">${esc(r.why||'Nothing close enough in your analysed library.')}</p>`)+fitsNote(r);syncPlay()};
  syncPlay()}
 $('#libres').onclick=e=>{const t=e.target;if(t.dataset.play){playToggle(t);return}
  const th=t.closest('th[data-sort]');if(th){const k=th.dataset.sort;LIBQ.desc=LIBQ.sort===k?!LIBQ.desc:false;LIBQ.sort=k;libLoad(false);return}
@@ -825,8 +827,16 @@ $('#anago').onclick=async()=>{const folder=$('#anascope').value==='folder'?ANAFO
  if(r.error||r.message){$('#anasub').textContent=r.error||r.message;return}libLoad(false)};
 $('#anapause').onclick=async()=>{await api('/api/analysis/pause',{on:!(LIB&&LIB.job.paused)});const s=await api('/api/analysis/library',{...libBody(false),limit:0});Object.assign(LIB,{...s,rows:LIB.rows});drawLibHead()};
 $('#anastop').onclick=async()=>{await api('/api/analysis/stop',{});setTimeout(()=>libLoad(false),800)};
-// a song that fits: ▶, key, BPM, hype, name; in Set also "+ Add"
-function fitRow(f,add){return `<div class="fitrow"><button class="play" data-play="${esc(f.path)}" title="Listen">▶</button>${keyChip(f.camelot,'ok')}<span class="bpm">${Math.round(f.bpm)}</span>${hypeChip(f.hype)}<span class="t" title="${esc(f.rel)}">${esc(f.artist)} – ${esc(f.title)}</span>${add?`<button type="button" data-addfit="${esc(f.path)}">+ Add</button>`:''}</div>`}
+// a song that fits: ▶, key, BPM, hype, name, the set's genres it has (else its own); in Set also "+ Add"
+function fitRow(f,add){const g=f.shared&&f.shared.length?f.shared.join(', '):f.genre||'';
+ return `<div class="fitrow"><button class="play" data-play="${esc(f.path)}" title="Listen">▶</button>${keyChip(f.camelot,'ok')}<span class="bpm">${Math.round(f.bpm)}</span>${hypeChip(f.hype)}<span class="t" title="${esc(f.rel)}">${esc(f.artist)} – ${esc(f.title)}${g?`<span class="g" title="${esc(f.genre||'')}">${esc(g)}</span>`:''}</span>${add?`<button type="button" data-addfit="${esc(f.path)}">+ Add</button>`:''}</div>`}
+// the genres "songs that fit" went by, and the songs it left out for their genre
+const fitsGenres=r=>(r.genres||[]).map(esc).join(', ');
+function fitsNote(r){const n=[],k=v=>Number(v).toLocaleString();
+ if(r.other_genre)n.push(`${k(r.other_genre)} more fit by BPM and key but are in other genres`);
+ if(r.no_genre)n.push(`${k(r.no_genre)} more have no genre`);
+ if(r.unread)n.push(`dubplate hasn't read every genre of ${k(r.unread)} songs yet: click Analyse in the <a href="#library">Library</a> view (a quick pass that only reads their tags)`);
+ return n.length?`<p class="small" style="margin:6px 0 0">${n.join('. ')}.</p>`:''}
 // ---- Set: loading a list
 const drop=$('#drop');drop.onclick=()=>$('#file').click();
 const vset=$('#v_set');
@@ -898,8 +908,9 @@ $('#fitslist').addEventListener('click',async e=>{const t=e.target;
  if(t.id==='fitsgo'){const paths=RESULTS.filter(r=>r.checked&&r.file).map(r=>r.file.path);if(!paths.length){$('#fitslist').innerHTML='Tick some songs first. <button type="button" id="fitsgo">Find songs that fit</button>';return}
   t.disabled=true;$('#fitslist').innerHTML='Looking…';let r;try{r=await api('/api/analysis/fits',{paths,limit:12})}catch(e){r={rows:[],why:'dubplate didn\'t answer.'}}
   FITS=r.rows||[];
-  $('#fitslist').innerHTML=FITS.length?`<p style="margin:0 0 6px">${r.bpm?`${Math.round(r.bpm[0])}–${Math.round(r.bpm[1])} BPM, `:''}keys next to the set's, about as loud:</p>`+FITS.map(f=>fitRow(f,true)).join('')+'<p style="margin:6px 0 0"><button type="button" id="fitsgo">Look again</button></p>'
-   :`<p style="margin:0 0 6px">${r.why==='none of these songs is analysed yet'?'None of these songs is analysed yet: analyse your library in the <a href="#library">Library</a> view first.':esc(r.why||'Nothing in your analysed library is close enough.')}</p><button type="button" id="fitsgo">Look again</button>`;syncPlay();return}
+  const g=fitsGenres(r);
+  $('#fitslist').innerHTML=FITS.length?`<p style="margin:0 0 6px">${r.bpm?`${Math.round(r.bpm[0])}–${Math.round(r.bpm[1])} BPM, `:''}keys next to the set's, about as loud${g?`, in its genres (${g})`:''}:</p>`+FITS.map(f=>fitRow(f,true)).join('')+fitsNote(r)+'<p style="margin:6px 0 0"><button type="button" id="fitsgo">Look again</button></p>'
+   :`<p style="margin:0 0 6px">${r.why==='none of these songs is analysed yet'?'None of these songs is analysed yet: analyse your library in the <a href="#library">Library</a> view first.':r.why?esc(r.why):g?`Nothing in your analysed library is close enough in this set's genres (${g}).`:'Nothing in your analysed library is close enough.'}</p>${fitsNote(r)}<p style="margin:6px 0 0"><button type="button" id="fitsgo">Look again</button></p>`;syncPlay();return}
  if(t.dataset.play){playToggle(t);return}
  if(t.dataset.addfit){const f=FITS.find(x=>x.path===t.dataset.addfit);if(!f||RESULTS.some(r=>r.file&&r.file.path===f.path))return;
   RESULTS.push({row:'+',label:`${f.artist} - ${f.title}`,status:'found',file:{path:f.path,rel:f.rel,name:f.name,ext:f.ext,artist:f.artist,album:f.album,title:f.title,size:f.size,score:1},alternatives:[],suggestions:[],note:'added: fits the set',ask:{artist:f.artist,title:f.title,album:f.album},checked:true});
