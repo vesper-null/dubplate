@@ -82,6 +82,15 @@ list is loaded again.
   open Explorer or Finder first. What dubplate remembers about a folder (songs already copied
   there) follows it when it's renamed. Nothing is ever deleted, a name that's taken is refused,
   and dubplate won't rename your library folders or anything in them.
+- **USB sticks are made in Sticks.** Set's panel is now **Copy to a folder**, with a line to
+  **Sticks** for the decks. There, **Add to this stick** goes in three steps: what (the set from
+  Set, or a folder), how (a rekordbox playlist or a plain set folder), then the name and **Make**.
+  The stick gets every ticked song, and also the ones unticked only because they're already in
+  your folder or DJ app: a stick has its own memory. A plain stick says how many of the set's
+  songs it has already, and leaves those out. Traktor, Mixxx and Serato playlists still open in
+  Set to check first, and Set then offers **Put it on ‹stick› →**. The Sticks page shows the
+  stick once (its folder and free space are under **On the stick**), and the ? tips sit beside
+  their labels. A stick or rekordbox stick you had chosen in Set before is now the folder there.
 
 ## 1.0.0-beta.1
 
