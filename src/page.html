@@ -69,6 +69,10 @@ td select{width:100%}
 .play{border:none;background:none;padding:0 4px;color:var(--acc);font-size:15px;cursor:pointer}
 .bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:10px 0}
 .bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+/* working, with no way to tell how far: a moving bar */
+.bar.busy i{width:30%;transition:none;animation:barslide 1.3s ease-in-out infinite alternate}
+@keyframes barslide{from{transform:translateX(0)}to{transform:translateX(233%)}}
+@media (prefers-reduced-motion:reduce){.bar.busy i{animation:none;width:100%;opacity:.45}}
 .banner{border-radius:10px;padding:12px 14px;margin-top:12px}
 .banner.ok{background:var(--ok-bg);color:var(--ok)}.banner.bad{background:var(--bad-bg);color:var(--bad)}
 .hidden{display:none!important}
@@ -135,7 +139,18 @@ main{max-width:1280px;padding-top:18px}
 .vhead h1{font-size:22px;margin:0;overflow-wrap:anywhere}
 .vhead .sp{flex:1}
 .preferlabel{display:flex;gap:6px;align-items:center}
+.preferbox{display:flex;gap:6px;align-items:center;margin-left:auto;font-size:13.5px;color:var(--mute)}
 .panelh{font-size:16px;margin:0 0 12px}
+/* Library: analysis and genres as one-line strips above the songs */
+.strip{padding:9px 14px;margin-bottom:10px}
+.strip .vtitle{flex-direction:row;align-items:baseline;gap:10px;flex:1 1 320px}
+.strip .vtitle b{flex:none}
+.strip .vtitle .small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strip>.row{align-items:center!important}
+.strip .bar{margin:8px 0 4px}
+.strip.quiet{background:none;border:none;box-shadow:none;padding:0 2px}
+.strip.quiet .vtitle .small{white-space:normal}
+.tablewrap.hidden+#soulempty{margin-top:0!important}
 .subh{font-size:14.5px;margin:4px 0 8px}
 /* summary tiles: counts that are also filters */
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
@@ -155,8 +170,13 @@ button.tile{cursor:pointer}
 /* the set and where it goes, side by side */
 .setgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 @media (max-width:980px){.setgrid{grid-template-columns:minmax(0,1fr)}}
-.sendpanel{margin-bottom:0}
+.sendpanel>.card:last-child{margin-bottom:0}
+#copycard{scroll-margin-top:70px}
 @media (min-width:981px){.sendpanel{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);max-height:calc(100vh - 90px);overflow:auto}}
+/* narrow screens: the Copy panel is under all the songs, so a bar at the bottom says what's ticked and goes there */
+.copybar{display:none}
+@media (max-width:980px){.copybar{position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.08);font-size:14px}
+ .copybar.gone{display:none}}
 /* a small either/or toggle (Sticks: what goes on a stick, and how) */
 .seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .seg button{border:0;border-radius:7px;padding:5px 12px;font-size:13.5px;background:none;color:var(--mute)}
@@ -195,7 +215,7 @@ table.plain{table-layout:auto}
 .cdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0;flex:none}
 .cdot.c1{background:#e5484d}.cdot.c2{background:#f08c2e}.cdot.c3{background:#e2bd1f}.cdot.c4{background:#35a853}.cdot.c5{background:#3b82f6}.cdot.c6{background:#8b5cf6}.cdot.c7{background:#d946ef}
 .hype{display:inline-block;min-width:1.8em;text-align:center;font:700 11.5px/1.6 system-ui,sans-serif;border-radius:5px;padding:0 4px;background:var(--warn-bg);color:var(--warn);margin:0 3px}
-.genre{font-size:11.5px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:0 7px;white-space:nowrap}
+.genre{display:inline-block;max-width:16em;overflow:hidden;text-overflow:ellipsis;vertical-align:-2px;font-size:11.5px;line-height:1.45;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:0 7px;white-space:nowrap}
 .stars{color:var(--warn);letter-spacing:1px}
 .keytip{cursor:help}
 button.keytip{cursor:pointer}
@@ -221,7 +241,6 @@ button.keytip{cursor:pointer}
 .cam{display:inline-block;min-width:2.6em;text-align:center;font:600 12px/1.6 ui-monospace,Menlo,monospace;padding:0 5px;border-radius:5px;background:var(--bg);border:1px solid var(--line);color:var(--ink)}
 .cam.ok{border-color:var(--ok);color:var(--ok)}
 .bpm{font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--mute);margin-left:4px}
-.fitsbox{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
 .fitrow{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
 .fitrow span.t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fitrow span.g{display:block;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
@@ -287,7 +306,6 @@ button.keytip{cursor:pointer}
     <div class="vtitle"><h1 id="setname">Your set</h1><span class="small" id="setsub">Load a list of songs: dubplate finds them in your library.</span></div>
     <span class="sp"></span>
     <button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button><button id="mixxxbtn" class="hidden">From Mixxx…</button><button id="seratobtn" class="hidden">From Serato…</button>
-    <label class="small preferlabel">Prefer <select id="prefer"><option value="flac">FLAC (best quality)</option><option value="mp3">MP3 (smaller, plays anywhere)</option><option value="any">Either one</option></select></label><button type="button" class="tip" data-tip="When your library has the same song in more than one format, which copy to use. FLAC sounds best but is bigger. MP3 plays on everything. (For a USB stick, FLAC is converted for the decks anyway.) The original album version is always preferred over live recordings and compilations.">?</button>
   </div>
   <div id="loaderr" class="err"></div>
   <input type="file" id="file" class="hidden" accept=".csv,.tsv,.txt,.xlsx,.m3u,.m3u8,.nml">
@@ -339,13 +357,15 @@ button.keytip{cursor:pointer}
       <div class="row" style="margin-bottom:10px"><button id="lookagain" title="Read your library folders again (new songs, finished downloads) and look for every song of the list once more. Your choices are kept.">↻ Look again</button><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes; the Soulseek view shows the queue. Nothing downloads until you click Download.">?</button>
         <button id="dlmissing" class="hidden">⬇ Download the missing songs as a CSV</button>
         <button type="button" class="tip" id="dltip" data-tip="A spreadsheet of the red (not found) and purple (other version only) songs, with the closest thing your library has. A shopping list for what to get next.">?</button>
-        <span class="small" id="filterinfo"></span></div>
+        <span class="small" id="filterinfo"></span>
+        <span class="preferbox"><label class="preferlabel">Prefer <select id="prefer"><option value="flac">FLAC (best quality)</option><option value="mp3">MP3 (smaller, plays anywhere)</option><option value="any">Either one</option></select></label><button type="button" class="tip" data-tip="When your library has the same song in more than one format, which copy to use. FLAC sounds best but is bigger. MP3 plays on everything. (For a USB stick, FLAC is converted for the decks anyway.) The original album version is always preferred over live recordings and compilations.">?</button></span></div>
       <div id="soulbar" class="hidden"><button class="primary" id="souldl"></button><span class="small" id="soulmsg"></span></div>
       <div class="tablewrap"><table id="restable"><thead><tr><th><input type="checkbox" id="all" checked title="select all"></th><th>#</th><th>On your list</th><th>File that will be copied <button type="button" class="tip" data-tip="▶ plays the file. The menu under a song lists other versions you own; pick one to use it instead. Untick a song to leave it out.">?</button></th></tr></thead>
       <tbody id="tbody"></tbody></table></div>
     </div>
 
-    <aside class="card sendpanel" id="copycard">
+    <div class="sendpanel">
+    <aside class="card" id="copycard">
       <h2 class="panelh">Copy to a folder</h2>
       <p class="small" id="tostick" style="margin:-6px 0 12px"></p>
       <label class="fieldlabel" for="dest"><span>Folder to copy into</span><button type="button" class="tip" data-tip="The folder the songs are copied into, e.g. the music folder Traktor (or your DJ software) watches. Click Browse… to pick it, or to make a new folder for the set. dubplate remembers it.">?</button></label>
@@ -360,16 +380,18 @@ button.keytip{cursor:pointer}
         <span class="indent"><select id="playlist_format" aria-label="Playlist type"><option value="m3u">for any app (.m3u8)</option><option value="traktor">for Traktor (.nml)</option><option value="mixxx">for Mixxx (.m3u8)</option><option value="rekordbox">for rekordbox (.xml)</option></select><button type="button" class="tip" data-tip="Write a playlist of the copied songs, in your list's order, into the folder. .m3u8 works in most DJ and music apps. Traktor (.nml): in Traktor right-click Playlists → Import Playlist; it keeps artist, title and album. Mixxx (.m3u8): in Mixxx right-click Playlists → Import Playlist (or Crates → Import Crate); it takes the file's name. rekordbox (.xml): in rekordbox Preferences → Advanced → rekordbox xml, choose the file; the playlist appears under rekordbox xml. The .m3u8 for any app lists the songs relative to itself, so it works wherever the folder is opened. Traktor, Mixxx and rekordbox get full paths on the computer they run on: songs in your music folder are listed where Settings → DJ apps says that computer has it, and songs in your Traktor collection or Mixxx library where that app has them, so they keep their grids and cue points (unless the set goes outside your music folder for the app on this computer, like a stick for another laptop: then the copies).">?</button></span>
         <span class="small indent hidden" id="plhint" style="color:var(--bad)"></span>
       </div>
-      <div class="opts col hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> Leave out songs <span id="skipapps">Traktor</span> already has<button type="button" class="tip" data-tip="Your Traktor collection, Mixxx library and Serato library (Settings → DJ apps) are checked for each song: the same file, or the same artist and title. Those are unticked and marked “in Traktor”, “in Mixxx” or “in Serato”, so only new songs are copied. Tick one to copy it anyway.">?</button></label></div>
+      <div class="opts col hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> <span>Leave out songs <span id="skipapps">Traktor</span> already has</span><button type="button" class="tip" data-tip="Your Traktor collection, Mixxx library and Serato library (Settings → DJ apps) are checked for each song: the same file, or the same artist and title. Those are unticked and marked “in Traktor”, “in Mixxx” or “in Serato”, so only new songs are copied. Tick one to copy it anyway.">?</button></label></div>
       <div class="row" style="margin-top:14px"><button class="primary" id="go">Copy songs</button><span class="small" id="gohint"></span></div>
       <div id="progress" class="hidden"><div class="bar"><i id="barfill"></i></div><div class="small" id="ptext"></div></div>
       <div id="done"></div>
-      <div id="fitsbox" class="fitsbox">
-        <h3 class="subh">Songs that fit this set <button type="button" class="tip" data-tip="From your analysed library: songs at a BPM close to the set's, in keys next to the set's on the Camelot wheel, and about as loud. Add one to put it at the end of the list.">?</button></h3>
-        <div id="fitslist" class="small"><button id="fitsgo">Find songs that fit</button></div>
-        <div id="outbox" class="small"></div>
-      </div>
     </aside>
+    <section class="card" id="fitsbox">
+      <h2 class="panelh">Songs that fit this set <button type="button" class="tip" data-tip="From your analysed library: songs at a BPM close to the set's, in keys next to the set's on the Camelot wheel, and about as loud. Add one to put it at the end of the list.">?</button></h2>
+        <div id="fitslist" class="small"><button id="fitsgo">Find songs that fit</button></div>
+      <div id="outbox" class="small"></div>
+    </section>
+    </div>
+    <div class="copybar" id="copybar"><span id="copybartext"></span><button class="primary" id="copybargo">Copy…</button></div>
   </div>
 </div>
 
@@ -381,7 +403,7 @@ button.keytip{cursor:pointer}
     <button id="rescan">Look for new songs</button><button type="button" class="tip" data-tip="Read your music folders again, e.g. after adding songs. dubplate also does this by itself every time it starts.">?</button>
   </div>
   <div class="tiles" id="libtiles"></div>
-  <section class="card" id="anacard">
+  <section class="card strip" id="anacard">
     <div class="row" style="justify-content:space-between;align-items:flex-start">
       <div class="vtitle"><b>BPM, key and loudness</b><span class="small" id="anasub">Each song is analysed once (the same analysis rekordbox sticks get) and remembered until the file changes.</span></div>
       <div class="row"><select id="anascope" aria-label="What to analyse"><option value="">The whole library</option><option value="folder">A folder…</option></select>
@@ -390,7 +412,7 @@ button.keytip{cursor:pointer}
     <div class="browser" id="br_ana"></div>
     <div id="anaprog" class="hidden"><div class="bar"><i id="anabar"></i></div><div class="small" id="anatext"></div></div>
   </section>
-  <section class="card" id="gencard">
+  <section class="card strip" id="gencard">
     <div class="row" style="justify-content:space-between;align-items:flex-start">
       <div class="vtitle"><b>Genres online</b><span class="small" id="gensub"></span></div>
       <div class="row" id="genctl"><select id="genscope" aria-label="Whose genres to check"><option value="shown">The songs shown</option><option value="all">The whole library</option></select>
@@ -451,7 +473,7 @@ button.keytip{cursor:pointer}
     <span class="sp"></span><button id="soulstop" class="hidden">Stop searching</button>
   </div>
   <div class="tiles" id="soultiles"></div>
-  <section class="card"><div class="tablewrap"><table class="plain"><thead><tr><th>Song</th><th>Status</th><th>File</th></tr></thead><tbody id="soulbody"></tbody></table></div>
+  <section class="card" id="soulcard"><div class="tablewrap"><table class="plain"><thead><tr><th>Song</th><th>Status</th><th>File</th></tr></thead><tbody id="soulbody"></tbody></table></div>
     <p class="small" id="soulempty" style="margin:8px 0 0"></p></section>
 </div>
 
@@ -692,7 +714,7 @@ const COLORS=['','Red','Orange','Yellow','Green','Blue','Violet','Magenta'];
 const cdot=n=>n&&COLORS[n]?`<i class="cdot c${n}" title="${COLORS[n]}"></i>`:'';
 const hypeChip=h=>h?`<span class="hype" title="Hype ${h} of 10">${h}</span>`:'';
 const stars=n=>n?`<span class="stars" title="${n} of 5 stars">${'★'.repeat(n)}${'☆'.repeat(5-n)}</span>`:'';
-const genreChip=g=>g?` <span class="genre">${esc(g)}</span>`:'';
+const genreChip=g=>g?` <span class="genre" title="${esc(g)}">${esc(g)}</span>`:'';
 
 // ---- one player for the whole page: every ▶ of the song playing shows … while it loads and ❚❚
 // while it plays; a press on it stops it (also while loading), a press on another song switches
@@ -748,7 +770,7 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
  if(running){$('#anabar').style.width=(100*j.done/Math.max(1,j.total))+'%';
   const eta=j.eta!=null?(j.eta>5400?`about ${Math.round(j.eta/3600*10)/10} hours left`:j.eta>90?`about ${Math.round(j.eta/60)} min left`:'less than 2 min left'):'';
   $('#anatext').textContent=j.paused?`Paused at ${j.done.toLocaleString()} of ${j.total.toLocaleString()} songs. What's done is kept.`:`Analysing ${j.scope||''}: ${j.done.toLocaleString()} of ${j.total.toLocaleString()}${eta?' · '+eta:''}${j.current&&j.current.length?' · '+j.current[0]:''}`}
- $('#anasub').textContent=r.auto?'New songs are analysed by themselves (Settings → Analysis).':'Each song is analysed once (the same analysis rekordbox sticks get) and remembered until the file changes.';
+ $('#anasub').title=$('#anasub').textContent=r.auto?'New songs are analysed by themselves (Settings → Analysis).':'Each song is analysed once (the same analysis rekordbox sticks get) and remembered until the file changes.';
  clearTimeout(LIBPOLL);if(running&&VIEW==='library')LIBPOLL=setTimeout(async()=>{try{const s=await api('/api/analysis/library',{...libBody(false),limit:0});const was=LIB.job.running;Object.assign(LIB,{...s,rows:LIB.rows});drawLibHead();if(was&&!s.job.running)libLoad(false)}catch(e){}},2000);
  // charts
  if(r.analysed){const max=Math.max(...r.bpm_bins,1);
@@ -760,7 +782,7 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
   .map(([k,t])=>`<button type="button" class="fc ${LIBQ.show===k?'on':''}" data-show="${k}">${esc(t)}</button>`).join('')}
 // the browse column: what the songs (under the other filters) are filed under, with counts
 function drawGroups(){const box=$('#grouplist'),G=GROUPS[LIBQ.group];
- if(!G){$('#groupq').classList.add('hidden');box.innerHTML='<p class="small" style="margin:6px 2px">Choose what to browse by: the table then shows one artist, album, genre, folder, key or colour at a time. Search, BPM and key still apply.</p>';return}
+ if(!G){$('#groupq').classList.add('hidden');box.innerHTML='<p class="small" style="margin:6px 2px" title="The table then shows one artist, album, genre, folder, key or colour at a time. Search, BPM and key still apply.">Pick what to browse by.</p>';return}
  const g=LIB&&LIB.groups||[],f=$('#groupq').value.trim().toLowerCase(),list=f?g.filter(([n])=>n.toLowerCase().includes(f)):g,MAX=300,folder=LIBQ.group==='folder',HERE='(songs in this folder)';
  $('#groupq').classList.toggle('hidden',g.length<12&&!f);
  const name=n=>LIBQ.group==='key'&&keyInfo(n)?keyChip(n):LIBQ.group==='color'?cdot(COLORS.indexOf(n))+esc(n):(folder?'📁 ':'')+esc(n);
@@ -820,8 +842,9 @@ function lookLinks(x){const both=`${x.artist||''} ${x.title||''}`.trim(),q=encod
  return L.map(([n,u,t])=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(t)}">${n}</a>`).join(' · ')}
 function genCard(j){const on=genOn(),names=Object.keys(GSRC).filter(k=>GENON&&GENON[k]).map(k=>GSRC[k]);j=j||{};const running=j.state==='running';
  $('#genctl').classList.toggle('hidden',!on);$('#gengo').classList.toggle('hidden',running);$('#genstop').classList.toggle('hidden',!running);$('#genscope').disabled=$('#genagain').disabled=running;
+ $('#gencard').classList.toggle('quiet',!on&&!j.state);
  $('#gensub').innerHTML=on?`Looks up each artist and album on ${esc(names.join(', '))} and keeps what it finds; nothing is written into your files.`
-  :'Check your songs\' genres on MusicBrainz, Discogs or Last.fm: turn them on in <a href="#settings" data-goto="genres">Settings → Genres</a>.';
+  :'Look them up on MusicBrainz, Discogs or Last.fm: turn one on in <a href="#settings" data-goto="genres">Settings → Genres</a>.';
  $('#genprog').classList.toggle('hidden',!j.state);if(!j.state)return;
  $('#genbar').style.width=(100*(j.done||0)/Math.max(1,j.total))+'%';
  const eta=j.eta!=null&&running?(j.eta>5400?` · about ${Math.round(j.eta/360)/10} hours left`:j.eta>90?` · about ${Math.round(j.eta/60)} min left`:''):'';
@@ -1022,10 +1045,11 @@ function render(){outDraw();
   (c.missing?'Songs that weren\'t found are shown in red. Click a suggestion to use it instead.':'')+(hiddenNow?` ${plural(hiddenNow,'song')} already there ${hiddenNow===1?'is':'are'} hidden.`:'');
  const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>shown(r));
  if(!rows.length&&!FILTER&&hiddenNow)$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already in this folder or in ${appsTxt}. 🎉`:`${appsTxt} already has everything found. 🎉`):`Everything found is already in this folder. 🎉`;
- patchRows($('#tbody'),rows.map(([r,i])=>[String(i),`<tr data-i="${i}" class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small">${r.row==='s'?'<span title="Suggested: not in your library">↗</span>':r.row??''}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`]));
+ patchRows($('#tbody'),rows.map(([r,i])=>[String(i),`<tr data-i="${i}" class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small">${r.row==='s'?'<span title="Suggested: not in your library">↗</span> ':''}${i+1}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`]));
  const sel=RESULTS.filter(r=>r.checked&&r.file);const bytes=sel.reduce((a,r)=>a+(r.file.size||0),0);
  const keep=keepForPlaylist();
  $('#go').textContent=!sel.length&&keep.length?`Make the playlist (${plural(keep.length,'song')} already there)`:`Copy ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length&&!keep.length;
+ $('#copybartext').textContent=sel.length?`${plural(sel.length,'song')} · ${kb(bytes)}`:keep.length?`${plural(keep.length,'song')} already there`:'No songs ticked';
  $('#gohint').textContent=sel.length?kb(bytes)+(keep.length?` · the playlist also lists ${plural(keep.length,'song')} already there`:''):'';
  drawToStick();renderSoul();syncPlay()}
 // draw a table body again, replacing only the rows that changed, and none while the mouse is down,
@@ -1049,6 +1073,9 @@ document.addEventListener('pointerdown',()=>{PDOWN=Date.now()},true);
 const pressEnd=()=>{if(!PDOWN)return;PDOWN=0;redrawLater()};
 ['pointerup','pointercancel','click','change'].forEach(t=>document.addEventListener(t,pressEnd,true));
 $('#tbody').addEventListener('focusout',redrawLater);
+// the bottom bar goes while the Copy panel is on screen
+new IntersectionObserver(es=>$('#copybar').classList.toggle('gone',es[0].isIntersecting)).observe($('#copycard'));
+$('#copybargo').onclick=()=>$('#copycard').scrollIntoView({behavior:'smooth',block:'start'});
 const filterClick=e=>{const h=e.target.closest('[data-hide]');if(h){HIDE=!HIDE;remember();render();return}
  const f=e.target.closest('[data-f]');if(!f)return;const v=f.dataset.f||null;FILTER=FILTER===v?null:v;render()};
 $('#summary').onclick=filterClick;$('#fchips').onclick=filterClick;
@@ -1356,6 +1383,8 @@ function renderSoul(){const rows=[];RESULTS.forEach((r,i)=>{const S=SOUL[i],Ds=d
  $('#soulsub').innerHTML=!on?'Not connected yet: set up slskd in <a href="#settings" data-goto="soul">Settings → Soulseek</a>.':rows.length?`${plural(rows.length,'song')} from ${esc(LISTNAME)}${c.waiting?' · searched one at a time, as slskd allows':''}`:'';
  $('#soultiles').innerHTML=`<div class="tile acc ${c.searching?'':'zero'}"><b>${c.searching}</b><span>searching now</span></div><div class="tile ${c.waiting?'':'zero'}"><b>${c.waiting}</b><span>waiting their turn</span></div>`+
   `<div class="tile ok ${c.down+c.found+c.done?'':'zero'}"><b>${c.down}</b><span>downloading${c.found?` · ${c.found} found, pick in Set`:''}${c.done?` · ${c.done} done`:''}</span></div><div class="tile warn ${c.none?'':'zero'}"><b>${c.none}</b><span>nothing (right) found</span></div>`;
+ $('#soultiles').classList.toggle('hidden',!rows.length);$('#soulcard').classList.toggle('hidden',!rows.length&&!on);
+ $('#soulbody').closest('.tablewrap').classList.toggle('hidden',!rows.length);
  $('#soulstop').classList.toggle('hidden',!c.waiting);
  $('#soulbody').innerHTML=rows.map(({r,i,S,Ds})=>{const st=[],file=[];
   for(const D of Ds){st.push(downLine(D,i,true));file.push(`<span class="small">${esc(baseName(D.filename))} · from ${esc(D.username)}</span>`)}
@@ -1455,8 +1484,10 @@ async function afterDownloads(fresh){$('#soulmsg').textContent='Downloads finish
  render()}
 // ---- Duplicates: from the analysis's fingerprints
 let DUPS=null,DUPSHOWN=30;
-async function loadDups(){$('#duplist').innerHTML='<p class="small">Comparing…</p>';$('#dupgo').disabled=true;
- let d;try{d=await api('/api/duplicates',{})}catch(e){d=null}$('#dupgo').disabled=false;if(!d){$('#duplist').innerHTML='<p class="err">dubplate didn\'t answer.</p>';return}
+async function loadDups(){const t0=Date.now();$('#dupgo').disabled=true;
+ $('#duplist').innerHTML='<div class="bar busy" style="max-width:420px"><i></i></div><p class="small" id="dupwait">Comparing the audio of your analysed songs…</p>';
+ const tick=setInterval(()=>{const w=$('#dupwait'),n=Math.round((Date.now()-t0)/1000);if(w&&n>1)w.textContent=`Comparing the audio of your analysed songs… ${n} s`},1000);
+ let d;try{d=await api('/api/duplicates',{})}catch(e){d=null}clearInterval(tick);$('#dupgo').disabled=false;if(!d){$('#duplist').innerHTML='<p class="err">dubplate didn\'t answer.</p>';return}
  DUPS=d;DUPSHOWN=30;drawDups()}
 function drawDups(){const d=DUPS;
  $('#duptiles').innerHTML=`<div class="tile warn ${d.groups?'':'zero'}"><b>${d.groups.toLocaleString()}</b><span>songs saved more than once</span></div>`+

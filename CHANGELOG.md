@@ -91,6 +91,12 @@ list is loaded again.
   Set to check first, and Set then offers **Put it on ‹stick› →**. The Sticks page shows the
   stick once (its folder and free space are under **On the stick**), and the ? tips sit beside
   their labels. A stick or rekordbox stick you had chosen in Set before is now the folder there.
+- **Tidier views.** In Set, **Prefer** (FLAC or MP3) sits just above the songs, **#** is each
+  song's place in the list (the number a numbered file gets), **Songs that fit this set** has
+  its own card, and in a narrow window a bar at the bottom shows what's ticked, with **Copy…** to
+  jump to the panel. The Library's analysis and genres lines take less room, so the songs come up
+  sooner, and long genres end in "…". Soulseek shows its counts once something has been
+  searched, and Duplicates shows it's working while it compares.
 
 ## 1.0.0-beta.1
 
