@@ -25,6 +25,19 @@ cargo build --release  # target/release/dubplate
 - **Builds.** Every push builds and tests the Windows, Linux and macOS programs on GitHub's machines
   (`.github/workflows/build.yml`), including a smoke test of each built program
   (`tests/smoke_exe.py`, with a path over Windows' 260-character limit).
+- **Windows build on Linux.** `sh tools/build-windows.sh --test` builds `windows/dubplate.exe` in
+  Docker with the mingw-w64 toolchain (`x86_64-pc-windows-gnu`; no Visual Studio, and SQLCipher's
+  OpenSSL builds as is), runs the smoke test on it under Wine, and only then puts it in place.
+  First run about 5 minutes (two Docker images, ~3.8 GB together); later runs rebuild only what changed.
+- **Mac build on Linux.** `sh tools/build-macos.sh` builds `mac/dubplate.app` and
+  `mac/dubplate-macos.zip`, the app zipped for copying to a Mac (one program for Intel and Apple
+  silicon, macOS 11 and newer). The Mac version is always the app: double-clicked, its
+  `Contents/MacOS/launch` runs `Contents/MacOS/dubplate` in a Terminal window (as Windows gives it a
+  console window), and closing that window stops it. Built in Docker with zig as compiler and linker (cargo-zigbuild); no
+  Apple SDK. CoreFoundation, the one Apple framework it links, is a small stand-in in
+  `tools/mac-frameworks/` (if the link stops on an undefined `_CF…` symbol, add it there). Linux can't
+  run the result, so `tools/macho-check.py` checks it (signature, libraries, macOS version) before it
+  is put in place; try it on a real Mac before a release.
 - **The guides** (`docs/`) are the website at https://vesper-null.github.io/dubplate/ (GitHub Pages, from `docs/` on `main`). Plain HTML and one stylesheet, no build step.
 - **Releases.** Bump the version in `Cargo.toml`, add its notes to `CHANGELOG.md` (the
   updater shows them), then:

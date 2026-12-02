@@ -1,0 +1,14 @@
+--- !tapi-tbd
+# Stand-in for macOS's CoreFoundation, only so build-macos.sh can link without Apple's SDK: it names
+# the functions dubplate's dependencies call (iana-time-zone, for the local time zone). On the Mac the
+# program uses the real CoreFoundation. If the build stops with an undefined _CF… symbol, add it here.
+tbd-version:     4
+targets:         [ x86_64-macos, arm64-macos ]
+install-name:    '/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation'
+current-version: 1971
+compatibility-version: 150
+exports:
+  - targets:     [ x86_64-macos, arm64-macos ]
+    symbols:     [ _CFRelease, _CFStringGetBytes, _CFStringGetCStringPtr, _CFStringGetLength,
+                   _CFTimeZoneCopySystem, _CFTimeZoneGetName, _CFTimeZoneResetSystem ]
+...
