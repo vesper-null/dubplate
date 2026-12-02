@@ -312,9 +312,9 @@ pub fn playlists() -> Result<Option<Arc<Nml>>, String> {
 }
 
 /// Settings: which DJ app's grids, keys and cues win when more than one knows a song: "traktor"
-/// (the default), "mixxx", "serato", "rekordbox" or "virtualdj"
+/// (the default), "mixxx", "serato", "rekordbox", "virtualdj" or "engine"
 pub fn preferred() -> String {
-    crate::discover::setting_str("dj_prefer").filter(|p| matches!(p.as_str(), "mixxx" | "serato" | "rekordbox" | "virtualdj")).unwrap_or_else(|| "traktor".into())
+    crate::discover::setting_str("dj_prefer").filter(|p| matches!(p.as_str(), "mixxx" | "serato" | "rekordbox" | "virtualdj" | "engine")).unwrap_or_else(|| "traktor".into())
 }
 
 /// where a DJ app's collection comes from: none when the app isn't used
@@ -324,12 +324,13 @@ pub type CollectionSource = fn() -> Result<Option<Arc<Collection>>, String>;
 pub fn dj_collections() -> (Vec<(&'static str, Arc<Collection>)>, Vec<String>) {
     let mut v = Vec::new();
     let mut problems = Vec::new();
-    let apps: [(&str, CollectionSource); 5] = [
+    let apps: [(&str, CollectionSource); 6] = [
         ("Traktor", crate::traktor::collection),
         ("Mixxx", collection),
         ("Serato", crate::serato::collection),
         ("rekordbox", crate::rekordbox_app::collection),
         ("VirtualDJ", crate::virtualdj::collection),
+        ("Engine DJ", crate::enginedj::collection),
     ];
     for (app, col) in apps {
         match col() {

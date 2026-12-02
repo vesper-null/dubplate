@@ -458,7 +458,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(), "music_away": music_away,
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -821,12 +821,13 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         }
         "/api/match" => {
             let source = s(b, "source");
-            let reqs = if matches!(source, "mixxx" | "serato" | "rekordbox" | "virtualdj") {
-                // a playlist or crate from the Mixxx, Serato, rekordbox or VirtualDJ library (Settings → DJ apps)
+            let reqs = if matches!(source, "mixxx" | "serato" | "rekordbox" | "virtualdj" | "engine") {
+                // a playlist or crate from the Mixxx, Serato, rekordbox, VirtualDJ or Engine DJ library (Settings → DJ apps)
                 let (app, what, lists) = match source {
                     "mixxx" => ("Mixxx", "playlists or crates", crate::mixxx::playlists()),
                     "serato" => ("Serato", "crates", crate::serato::crates()),
                     "virtualdj" => ("VirtualDJ", "lists", crate::virtualdj::playlists()),
+                    "engine" => ("Engine DJ", "playlists", crate::enginedj::playlists()),
                     _ => ("rekordbox", "playlists", crate::rekordbox_app::playlists()),
                 };
                 let nml = match lists {
@@ -1208,6 +1209,7 @@ fn settings_view(ctx: &Ctx) -> Value {
         "serato": serato_view(),
         "rekordbox": rekordbox_view(),
         "virtualdj": virtualdj_view(),
+        "engine": engine_view(),
         "dj_prefer": crate::mixxx::preferred(),
         // where Traktor's / rekordbox's computer has the music folder, for playlist files
         "dj_music": discover::setting_str("dj_music"),
@@ -1342,6 +1344,29 @@ fn virtualdj_view() -> Value {
     v
 }
 
+/// the Engine DJ libraries in use (the computer's and the drives'), for the Settings panel
+fn engine_view() -> Value {
+    let set = discover::setting_str("engine_folder");
+    let off = set.as_deref() == Some("off");
+    let mut v = json!({"off": off, "folder": set.filter(|s| s != "off")});
+    match crate::enginedj::library_dirs() {
+        Err(e) => v["error"] = Value::from(crate::rekordbox::sentence(&e)),
+        Ok(d) if d.is_empty() => {}
+        Ok(d) => {
+            v["folders"] = json!(d.into_iter().map(|(f, _)| f).collect::<Vec<_>>());
+            match (crate::enginedj::collection(), crate::enginedj::playlists()) {
+                (Ok(Some(c)), Ok(Some(n))) => {
+                    v["songs"] = Value::from(c.len());
+                    v["playlists"] = Value::from(crate::traktor::playlists_with_songs(&n).len());
+                }
+                (Err(e), _) | (_, Err(e)) => v["error"] = Value::from(crate::rekordbox::sentence(&e)),
+                _ => {}
+            }
+        }
+    }
+    v
+}
+
 /// the Serato libraries in use (its Music folder's and the drives'), for the Settings panel
 fn serato_view() -> Value {
     let set = discover::setting_str("serato_folder");
@@ -1432,6 +1457,14 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
         Some("off") => Some(Some("off".into())),
         Some(f) => Some(Some(crate::virtualdj::check_setting(f)?)),
     };
+    // Engine DJ: "" = its own place, "off", or its Engine Library (or m.db, or the folder or
+    // drive it's in)
+    let engine: Option<Option<String>> = match b.get("engine_folder").and_then(Value::as_str).map(str::trim) {
+        None => None,
+        Some("") => Some(None),
+        Some("off") => Some(Some("off".into())),
+        Some(f) => Some(Some(crate::enginedj::check_setting(f)?)),
+    };
     // where finished downloads go: a folder name inside the main music folder, "" = left in place
     let move_downloads: Option<Option<String>> = match b.get("move_downloads").and_then(Value::as_str).map(str::trim) {
         None => None,
@@ -1449,7 +1482,7 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     };
     let prefer = match b.get("dj_prefer").and_then(Value::as_str) {
         None => None,
-        Some(p @ ("traktor" | "mixxx" | "serato" | "rekordbox" | "virtualdj")) => Some(p.to_string()),
+        Some(p @ ("traktor" | "mixxx" | "serato" | "rekordbox" | "virtualdj" | "engine")) => Some(p.to_string()),
         Some(_) => return Err("Unknown DJ app.".into()),
     };
     let music = match b.get("music").and_then(Value::as_str) {
@@ -1583,6 +1616,11 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     match virtualdj {
         Some(Some(f)) => discover::save_setting("virtualdj_folder", Value::from(f)),
         Some(None) => discover::remove_setting("virtualdj_folder"),
+        None => {}
+    }
+    match engine {
+        Some(Some(f)) => discover::save_setting("engine_folder", Value::from(f)),
+        Some(None) => discover::remove_setting("engine_folder"),
         None => {}
     }
     if let Some(p) = prefer {

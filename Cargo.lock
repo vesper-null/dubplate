@@ -440,6 +440,7 @@ dependencies = [
  "csv",
  "ebur128",
  "encoding_rs",
+ "flate2",
  "libc",
  "lofty",
  "rbl-analysis",

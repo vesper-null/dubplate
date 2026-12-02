@@ -305,7 +305,7 @@ button.keytip{cursor:pointer}
   <div class="vhead">
     <div class="vtitle"><h1 id="setname">Your set</h1><span class="small" id="setsub">Load a list of songs: dubplate finds them in your library.</span></div>
     <span class="sp"></span>
-    <button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button><button id="mixxxbtn" class="hidden">From Mixxx…</button><button id="seratobtn" class="hidden">From Serato…</button><button id="rekordboxbtn" class="hidden">From rekordbox…</button><button id="virtualdjbtn" class="hidden">From VirtualDJ…</button>
+    <button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button><button id="mixxxbtn" class="hidden">From Mixxx…</button><button id="seratobtn" class="hidden">From Serato…</button><button id="rekordboxbtn" class="hidden">From rekordbox…</button><button id="virtualdjbtn" class="hidden">From VirtualDJ…</button><button id="enginebtn" class="hidden">From Engine DJ…</button>
   </div>
   <div id="loaderr" class="err"></div>
   <input type="file" id="file" class="hidden" accept=".csv,.tsv,.txt,.xlsx,.m3u,.m3u8,.nml">
@@ -380,7 +380,7 @@ button.keytip{cursor:pointer}
         <span class="indent"><select id="playlist_format" aria-label="Playlist type"><option value="m3u">for any app (.m3u8)</option><option value="traktor">for Traktor (.nml)</option><option value="mixxx">for Mixxx (.m3u8)</option><option value="rekordbox">for rekordbox (.xml)</option><option value="virtualdj">for VirtualDJ (.vdjfolder)</option></select><button type="button" class="tip" data-tip="Write a playlist of the copied songs, in your list's order, into the folder. .m3u8 works in most DJ and music apps. Traktor (.nml): in Traktor right-click Playlists → Import Playlist; it keeps artist, title and album. Mixxx (.m3u8): in Mixxx right-click Playlists → Import Playlist (or Crates → Import Crate); it takes the file's name. rekordbox (.xml): in rekordbox Preferences → Advanced → rekordbox xml, choose the file; the playlist appears under rekordbox xml. VirtualDJ (.vdjfolder): put the file in the MyLists folder in VirtualDJ's home folder, and it shows in Lists. The .m3u8 for any app lists the songs relative to itself, so it works wherever the folder is opened. Traktor, Mixxx, rekordbox and VirtualDJ get full paths on the computer they run on: songs in your music folder are listed where Settings → DJ apps says that computer has it, and songs in your Traktor collection or Mixxx library where that app has them, so they keep their grids and cue points (unless the set goes outside your music folder for the app on this computer, like a stick for another laptop: then the copies).">?</button></span>
         <span class="small indent hidden" id="plhint" style="color:var(--bad)"></span>
       </div>
-      <div class="opts col hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> <span>Leave out songs <span id="skipapps">Traktor</span> already has</span><button type="button" class="tip" data-tip="Your Traktor collection and your Mixxx, Serato, rekordbox and VirtualDJ libraries (Settings → DJ apps) are checked for each song: the same file, or the same artist and title. Those are unticked and marked “in Traktor”, “in Mixxx”, “in Serato”, “in rekordbox” or “in VirtualDJ”, so only new songs are copied. Tick one to copy it anyway.">?</button></label></div>
+      <div class="opts col hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> <span>Leave out songs <span id="skipapps">Traktor</span> already has</span><button type="button" class="tip" data-tip="Your Traktor collection and your Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ libraries (Settings → DJ apps) are checked for each song: the same file, or the same artist and title. Those are unticked and marked “in Traktor”, “in Mixxx”, “in Serato”, “in rekordbox”, “in VirtualDJ” or “in Engine DJ”, so only new songs are copied. Tick one to copy it anyway.">?</button></label></div>
       <div class="row" style="margin-top:14px"><button class="primary" id="go">Copy songs</button><span class="small" id="gohint"></span></div>
       <div id="progress" class="hidden"><div class="bar"><i id="barfill"></i></div><div class="small" id="ptext"></div></div>
       <div id="done"></div>
@@ -550,8 +550,15 @@ button.keytip{cursor:pointer}
       <div class="browser" id="br_set_virtualdj"></div>
       <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="virtualdj_off"> Don't use VirtualDJ</label>
       <p class="small" id="virtualdjinfo" style="margin:4px 0 0"></p>
+      <h3 class="subh" style="margin-top:22px">Engine DJ</h3>
+      <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Engine DJ's beat grid, key, hot cues, cue point and saved loops</b> for songs in your Engine DJ library, and its playlists can be loaded in Set. dubplate reads a copy of Engine DJ's library and never changes it, so Engine DJ can stay open.</p>
+      <label class="fieldlabel" for="set_engine">Engine Library folder<button type="button" class="tip" data-tip="Engine DJ's library, the Engine Library folder in Music (on Windows and on a Mac): usually found by itself, so leave this empty for that. The Engine Library at the top of each drive prepared for the players is read too, either way, its playlists named after the drive. Engine DJ 2 and later; a library from Engine Prime 1 has to be opened in Engine DJ once first.">?</button></label>
+      <div class="row"><input type="text" id="set_engine" spellcheck="false" placeholder="automatic"><button data-browse="set_engine">Browse…</button></div>
+      <div class="browser" id="br_set_engine"></div>
+      <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="engine_off"> Don't use Engine DJ</label>
+      <p class="small" id="engineinfo" style="margin:4px 0 0"></p>
       <div id="preferbox" class="hidden" style="margin-top:16px"><label class="fieldlabel" for="set_prefer">When more than one knows a song, use grids, keys and cues from</label>
-        <select id="set_prefer"><option value="traktor">Traktor</option><option value="mixxx">Mixxx</option><option value="serato">Serato</option><option value="rekordbox">rekordbox</option><option value="virtualdj">VirtualDJ</option></select></div>
+        <select id="set_prefer"><option value="traktor">Traktor</option><option value="mixxx">Mixxx</option><option value="serato">Serato</option><option value="rekordbox">rekordbox</option><option value="virtualdj">VirtualDJ</option><option value="engine">Engine DJ</option></select></div>
       <h3 class="subh" style="margin-top:22px">Playlist files</h3>
       <p class="small" style="margin-top:-4px">Traktor, Mixxx, rekordbox and VirtualDJ playlists name each song by its full path. When they run on another computer that opens your music folder over the network, the paths have to be the ones that computer uses. Songs in your Traktor collection or your Mixxx, rekordbox or VirtualDJ library are named the way that app names them, so they keep their beat grids and cue points.</p>
       <label class="fieldlabel" for="set_djmusic">On the DJ computer, your music folder is at<button type="button" class="tip" data-tip="Where the computer with Traktor, Mixxx, rekordbox or VirtualDJ finds this music folder: the drive letter the shared folder is mapped to, like D:\ (or D:\Music if the drive is a folder above it). Use a drive letter: Traktor may not find songs on a \\server\… path. On a Mac: /Volumes/Music. Leave it empty when your DJ app runs on this computer.">?</button></label>
@@ -698,13 +705,14 @@ async function info(){const i=await api('/api/info');$('#root').textContent=i.ro
  drawFfmpeg();
  if(i.ffmpeg_installing)setTimeout(info,2000);
  $('#ver').textContent='dubplate '+i.version;if(!window.VER)window.VER=i.version;
- $('#traktorbtn').classList.toggle('hidden',!i.traktor);$('#mixxxbtn').classList.toggle('hidden',!i.mixxx);$('#seratobtn').classList.toggle('hidden',!i.serato);$('#rekordboxbtn').classList.toggle('hidden',!i.rekordbox);$('#virtualdjbtn').classList.toggle('hidden',!i.virtualdj);
+ $('#traktorbtn').classList.toggle('hidden',!i.traktor);$('#mixxxbtn').classList.toggle('hidden',!i.mixxx);$('#seratobtn').classList.toggle('hidden',!i.serato);$('#rekordboxbtn').classList.toggle('hidden',!i.rekordbox);$('#virtualdjbtn').classList.toggle('hidden',!i.virtualdj);$('#enginebtn').classList.toggle('hidden',!i.engine);
  $('#chips').innerHTML=(i.soulseek?`<a class="chip" href="#soulseek"><i></i>Soulseek</a>`:'')+
   (i.traktor?`<a class="chip" href="#settings" data-goto="dj"><i></i>Traktor · ${i.traktor.toLocaleString()}</a>`:'')+
   (i.mixxx?`<a class="chip" href="#settings" data-goto="dj"><i></i>Mixxx · ${i.mixxx.toLocaleString()}</a>`:'')+
   (i.serato?`<a class="chip" href="#settings" data-goto="dj"><i></i>Serato · ${i.serato.toLocaleString()}</a>`:'')+
   (i.rekordbox?`<a class="chip" href="#settings" data-goto="dj"><i></i>rekordbox · ${i.rekordbox.toLocaleString()}</a>`:'')+
   (i.virtualdj?`<a class="chip" href="#settings" data-goto="dj"><i></i>VirtualDJ · ${i.virtualdj.toLocaleString()}</a>`:'')+
+  (i.engine?`<a class="chip" href="#settings" data-goto="dj"><i></i>Engine DJ · ${i.engine.toLocaleString()}</a>`:'')+
   (i.ffmpeg?'':`<a class="chip" href="#settings" data-goto="music" title="Converting songs for older decks needs ffmpeg"><i class="w"></i>no ffmpeg</a>`);
  if(VIEW==='library')libView(true);
  if(i.scanning)setTimeout(info,1000)}
@@ -922,6 +930,7 @@ $('#mixxxbtn').onclick=()=>{LISTNAME='Mixxx';match({source:'mixxx'})};
 $('#seratobtn').onclick=()=>{LISTNAME='Serato';match({source:'serato'})};
 $('#rekordboxbtn').onclick=()=>{LISTNAME='rekordbox';match({source:'rekordbox'})};
 $('#virtualdjbtn').onclick=()=>{LISTNAME='VirtualDJ';match({source:'virtualdj'})};
+$('#enginebtn').onclick=()=>{LISTNAME='Engine DJ';match({source:'engine'})};
 $('#pastego').onclick=()=>{LISTNAME='pasted list';match({filename:'pasted.txt',text:$('#paste').value})};
 $('#prefer').onchange=()=>{remember();if(window.LAST)match(window.LAST)};
 function loadFile(f){LISTNAME=f.name.replace(/\.[^.]+$/,'');const r=new FileReader();r.onload=()=>{const b=new Uint8Array(r.result);let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));match({filename:f.name,data:btoa(s)})};r.readAsArrayBuffer(f)}
@@ -938,7 +947,7 @@ async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';if(l
  drop.innerHTML=`<strong>Drop a file here</strong> or click to choose<br><span class="small">Spreadsheet (.csv, .xlsx), text file (one song per line), playlist (.m3u, .pls), or Traktor playlist (.nml)</span>`;
  if(res.choose){ // a Traktor file with several playlists: which one?
   $('#setsub').textContent=RESULTS.length?`${plural(RESULTS.length,'song')} on your list`:'Choose a playlist.';
-  $('#loaderr').innerHTML=`<span style="color:var(--ink)">${res.app==='Mixxx'?`Mixxx has ${res.choose.length} playlists and crates`:res.app==='Serato'?`Serato has ${res.choose.length} crates`:res.app==='rekordbox'?`rekordbox has ${res.choose.length} playlists`:res.app==='VirtualDJ'?`VirtualDJ has ${res.choose.length} lists`:`That file has ${res.choose.length} playlists`}. Which one? </span><select id="nmlpick"><option value="">Choose a playlist…</option>`+
+  $('#loaderr').innerHTML=`<span style="color:var(--ink)">${res.app==='Mixxx'?`Mixxx has ${res.choose.length} playlists and crates`:res.app==='Serato'?`Serato has ${res.choose.length} crates`:res.app==='rekordbox'?`rekordbox has ${res.choose.length} playlists`:res.app==='VirtualDJ'?`VirtualDJ has ${res.choose.length} lists`:res.app==='Engine DJ'?`Engine DJ has ${res.choose.length} playlists`:`That file has ${res.choose.length} playlists`}. Which one? </span><select id="nmlpick"><option value="">Choose a playlist…</option>`+
    res.choose.map((p,k)=>`<option value="${k}">${esc(p.name)} (${p.songs} song${p.songs===1?'':'s'})</option>`).join('')+'</select>';
   $('#nmlpick').onchange=e=>{const p=res.choose[+e.target.value];if(!p)return;LISTNAME=p.name.split(' / ').pop();match({...req,playlist:p.name},keep)};return}
  if(res.error){$('#loaderr').textContent=res.error;setHead();if(!RESULTS.length)$('#setsub').textContent='Load a list of songs: dubplate finds them in your library.';return}
@@ -1210,6 +1219,7 @@ function followRb(job,stick,P,onEnd){P.wrap.classList.remove('hidden');P.bar.sty
    (r.serato?`<br><span class="small">${r.serato} with Serato's beat grid, key and cue points.</span>`:'')+
    (r.rekordbox?`<br><span class="small">${r.rekordbox} with rekordbox's beat grid, key and cue points.</span>`:'')+
    (r.virtualdj?`<br><span class="small">${r.virtualdj} with VirtualDJ's beat grid, key and cue points.</span>`:'')+
+   (r.engine?`<br><span class="small">${r.engine} with Engine DJ's beat grid, key and cue points.</span>`:'')+
    (r.verified?'':'<br><span class="small">The stick couldn\'t be checked after writing - try it on a deck before the gig.</span>')+
    (r.backup?`<br><span class="small">The stick's library from before is backed up (${esc(r.backup)}); you can restore it.</span>`:'')+
    `<br><span class="small">On the deck: plug the stick in, choose it as the source, and find the set under <b>PLAYLIST</b>. Eject it properly before unplugging.</span></div>`;
@@ -1271,7 +1281,7 @@ function drawStick(){const s=STICK,m=$('#stickmain');
  if(!s){m.innerHTML='<section class="card"><p class="small" style="margin:0">Plug in a USB stick and pick it on the left, or choose a folder to use as one.</p></section>';return}
  const I=window.INFO||{},away=I.here===false,kind=away?'usb':(STICKKIND[s.path]||(s.rekordbox||!s.sets.length?'rb':'usb')),src=addSrc();
  const seg=(attr,v,on,label,off)=>`<button type="button" role="radio" data-${attr}="${v}" class="${on?'on':''}" aria-checked="${on}" ${off?`disabled title="${esc(off)}"`:''}>${label}</button>`;
- const apps=[['traktor','Traktor playlist'],['mixxx','Mixxx playlist or crate'],['serato','Serato crate'],['rekordbox','rekordbox playlist'],['virtualdj','VirtualDJ list']].filter(([a])=>I[a]);
+ const apps=[['traktor','Traktor playlist'],['mixxx','Mixxx playlist or crate'],['serato','Serato crate'],['rekordbox','rekordbox playlist'],['virtualdj','VirtualDJ list'],['engine','Engine DJ playlist']].filter(([a])=>I[a]);
  m.innerHTML=`<div class="grid2">
   <section class="card"><h2 class="panelh">Add to this stick</h2>
    <h3 class="subh">1. What</h3>
@@ -1318,7 +1328,7 @@ function drawStick(){const s=STICK,m=$('#stickmain');
  const check=()=>{if(kind==='usb'&&src==='set'&&RESULTS.length)stickThere(s,name())};
  m.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{if(STICKBUSY||src===b.dataset.src)return;ADD.src=b.dataset.src;drawStick()});
  m.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{if(STICKBUSY||kind===b.dataset.kind)return;STICKKIND[s.path]=b.dataset.kind;drawStick()});
- m.querySelectorAll('[data-app]').forEach(b=>b.onclick=()=>{const a=b.dataset.app;TOSTICK=s.path;ADD.src='set';LISTNAME={traktor:'Traktor',mixxx:'Mixxx',serato:'Serato',rekordbox:'rekordbox',virtualdj:'VirtualDJ'}[a];match({source:a})});
+ m.querySelectorAll('[data-app]').forEach(b=>b.onclick=()=>{const a=b.dataset.app;TOSTICK=s.path;ADD.src='set';LISTNAME={traktor:'Traktor',mixxx:'Mixxx',serato:'Serato',rekordbox:'rekordbox',virtualdj:'VirtualDJ',engine:'Engine DJ'}[a];match({source:a})});
  nm.oninput=()=>{ADD.names[addKey()]=nm.value;label();clearTimeout(ADD.t);ADD.t=setTimeout(check,500)};
  cv.onchange=()=>{CONV[kind]=cv.value;store.set(kind==='rb'?'rb_convert':'usb_format',cv.value)};
  if(src==='folder'){const fi=$('#st_folder'),setF=f=>{ADD.folder=f;fi.value=f;nm.value=addName()};
@@ -1541,7 +1551,7 @@ function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<d
  $('#addslskdfolder').classList.toggle('hidden',!dl||has);if(dl)$('#addslskdfolder').textContent='+ Add slskd’s download folder';
  $('#slskdfolderinfo').textContent=SLSKD&&SLSKD.downloads&&!SLSKD.downloads_here?`slskd saves downloads to “${SLSKD.downloads}”, which isn't a folder on this computer (slskd probably runs in Docker, where folders have other names). Use “+ Add a folder…” to pick the same folder as this computer sees it.`:(dl&&!has?`slskd saves downloads to ${dl}. Add it so songs you download are found.`:'')}
 async function openSettings(msg){SET=await api('/api/settings');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
- $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();rekordboxView();$('#set_key').value='';keyState();gkState();
+ $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();$('#set_key').value='';keyState();gkState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
  $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true)}
@@ -1559,10 +1569,15 @@ function virtualdjView(){const V=SET.virtualdj||{};$('#virtualdj_off').checked=!
  }
 $('#virtualdj_off').onchange=e=>{$('#set_virtualdj').disabled=$('[data-browse=set_virtualdj]').disabled=e.target.checked};
 document.querySelector('[data-browse=set_virtualdj]').onclick=()=>pick($('#br_set_virtualdj'),$('#set_virtualdj').value||'~','Use this folder',f=>$('#set_virtualdj').value=f);
-function rekordboxView(){const R=SET.rekordbox||{},S=SET.serato||{},V=SET.virtualdj||{};$('#rekordbox_off').checked=!!R.off;$('#set_rekordbox').value=R.off?'':(R.folder||'');$('#set_rekordbox').disabled=$('[data-browse=set_rekordbox]').disabled=!!R.off;
+function engineView(){const E=SET.engine||{};$('#engine_off').checked=!!E.off;$('#set_engine').value=E.off?'':(E.folder||'');$('#set_engine').disabled=$('[data-browse=set_engine]').disabled=!!E.off;
+ $('#engineinfo').innerHTML=E.off?'Not used.':E.error?`<span style="color:var(--bad)">${esc(E.error)}</span>`:E.folders?`<span style="color:var(--ok)">✓ ${(E.songs||0).toLocaleString()} songs, ${plural(E.playlists||0,'playlist')} with songs</span> in ${E.folders.map(esc).join(', ')}${E.folder?'':' (found automatically)'}`:'No Engine DJ library found on this computer or its drives. Choose the Engine Library folder if you use Engine DJ.';
+ }
+$('#engine_off').onchange=e=>{$('#set_engine').disabled=$('[data-browse=set_engine]').disabled=e.target.checked};
+document.querySelector('[data-browse=set_engine]').onclick=()=>pick($('#br_set_engine'),$('#set_engine').value||'~','Use this folder',f=>$('#set_engine').value=f);
+function rekordboxView(){const R=SET.rekordbox||{},S=SET.serato||{},V=SET.virtualdj||{},E=SET.engine||{};$('#rekordbox_off').checked=!!R.off;$('#set_rekordbox').value=R.off?'':(R.folder||'');$('#set_rekordbox').disabled=$('[data-browse=set_rekordbox]').disabled=!!R.off;
  $('#rekordboxinfo').innerHTML=R.off?'Not used.':R.error?`<span style="color:var(--bad)">${esc(R.error)}</span>`:R.file?`<span style="color:var(--ok)">✓ ${(R.songs||0).toLocaleString()} songs, ${plural(R.playlists||0,'playlist')} with songs</span> in ${esc(R.file)}${R.folder?'':' (found automatically)'}`:'No rekordbox library found on this computer. Choose its folder if you use rekordbox 6 or 7, or a rekordbox XML file.';
  // the choice of app only matters with two or more
- $('#preferbox').classList.toggle('hidden',[(SET.traktor||{}).file,(SET.mixxx||{}).file,S.folders&&!S.error,R.file&&!R.error,V.folders&&!V.error].filter(Boolean).length<2);$('#set_prefer').value=SET.dj_prefer||'traktor'}
+ $('#preferbox').classList.toggle('hidden',[(SET.traktor||{}).file,(SET.mixxx||{}).file,S.folders&&!S.error,R.file&&!R.error,V.folders&&!V.error,E.folders&&!E.error].filter(Boolean).length<2);$('#set_prefer').value=SET.dj_prefer||'traktor'}
 $('#rekordbox_off').onchange=e=>{$('#set_rekordbox').disabled=$('[data-browse=set_rekordbox]').disabled=e.target.checked};
 document.querySelector('[data-browse=set_rekordbox]').onclick=()=>pick($('#br_set_rekordbox'),$('#set_rekordbox').value||'~','Use this folder',f=>$('#set_rekordbox').value=f);
 $('#serato_off').onchange=e=>{$('#set_serato').disabled=$('[data-browse=set_serato]').disabled=e.target.checked};
@@ -1613,10 +1628,11 @@ $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body=
  const sf=$('#serato_off').checked?'off':$('#set_serato').value.trim(),S=SET.serato||{};if(sf!==(S.off?'off':(S.folder||'')))body.serato_folder=sf;
  const rf=$('#rekordbox_off').checked?'off':$('#set_rekordbox').value.trim(),R=SET.rekordbox||{};if(rf!==(R.off?'off':(R.folder||'')))body.rekordbox_folder=rf;
  const vf=$('#virtualdj_off').checked?'off':$('#set_virtualdj').value.trim(),V=SET.virtualdj||{};if(vf!==(V.off?'off':(V.folder||'')))body.virtualdj_folder=vf;
+  const ef=$('#engine_off').checked?'off':$('#set_engine').value.trim(),E=SET.engine||{};if(ef!==(E.off?'off':(E.folder||'')))body.engine_folder=ef;
  if(!$('#preferbox').classList.contains('hidden')&&$('#set_prefer').value!==(SET.dj_prefer||'traktor'))body.dj_prefer=$('#set_prefer').value;
  if(!Object.keys(body).length){$('#setmsg').textContent='Nothing changed.';return}
  const r=await api('/api/settings',body);if(r.error){$('#setmsg').innerHTML=`<span style="color:var(--bad)">${esc(r.error)}</span>`;return}
- SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();mixxxView();seratoView();virtualdjView();rekordboxView();$('#set_key').value='';keyState();gkState();
+ SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();$('#set_key').value='';keyState();gkState();
  $('#setmsg').innerHTML='<span style="color:var(--ok)">✓ Saved.</span> Reading the library again…';await info();if(RESULTS.length)render();
  const done=async()=>{const i=await api('/api/info');if(i.scanning)return setTimeout(done,1000);info();
   $('#setmsg').innerHTML=`<span style="color:var(--ok)">✓ Saved.</span> ${i.count.toLocaleString()} songs in your library folders.`+(window.LAST?' <a href="#set" id="rematch">Look for your list again</a>':'');

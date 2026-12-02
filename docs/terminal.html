@@ -51,7 +51,7 @@ dubplate find  friday.csv                   # check a list, copy nothing
 dubplate copy  friday.csv ~/Music/Traktor   # copy to a folder
 dubplate copy  friday.csv E:\ --usb         # a plain USB for the decks
 dubplate copy  friday.csv E:\ --rekordbox   # a rekordbox USB: playlist "friday"
-dubplate copy  mixxx E:\ --rekordbox --from-playlist "Crates / Psy"   # a Mixxx crate (or: traktor, serato, rekordbox, virtualdj)
+dubplate copy  mixxx E:\ --rekordbox --from-playlist "Crates / Psy"   # a Mixxx crate (or: traktor, serato, rekordbox, virtualdj, engine)
 dubplate restore-stick E:                   # list a rekordbox stick's backups
 dubplate restore-stick E: "2026-11-27 21.04.10"   # put one back
 dubplate update                             # install the newest version</code></pre>
@@ -71,6 +71,7 @@ dubplate update                             # install the newest version</code><
 <tr><td><code>--skip-serato</code></td><td>Leave out songs your Serato library already has.</td></tr>
 <tr><td><code>--skip-rekordbox</code></td><td>Leave out songs your rekordbox library already has.</td></tr>
 <tr><td><code>--skip-virtualdj</code></td><td>Leave out songs your VirtualDJ library already has.</td></tr>
+<tr><td><code>--skip-engine</code></td><td>Leave out songs your Engine DJ library already has.</td></tr>
 <tr><td><code>--strict</code></td><td>Don't copy best guesses.</td></tr>
 <tr><td><code>--any-version</code></td><td>Copy the version you have when the exact one isn't there.</td></tr>
 <tr><td><code>--usb</code></td><td>A plain USB for the decks: a numbered folder, converting what decks can't play.</td></tr>

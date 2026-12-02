@@ -67,7 +67,7 @@ pub(crate) fn is_file_path(p: &str) -> bool {
 // ---------------------------------------------------------------------------- master.db
 
 /// a column as text, however SQLite holds it (rekordbox's ids are text, but not always)
-fn text(r: &rusqlite::Row, i: usize) -> String {
+pub(crate) fn text(r: &rusqlite::Row, i: usize) -> String {
     match r.get_ref(i) {
         Ok(ValueRef::Text(t)) => String::from_utf8_lossy(t).trim().to_string(),
         Ok(ValueRef::Integer(n)) => n.to_string(),
@@ -75,7 +75,7 @@ fn text(r: &rusqlite::Row, i: usize) -> String {
     }
 }
 
-fn int(r: &rusqlite::Row, i: usize) -> i64 {
+pub(crate) fn int(r: &rusqlite::Row, i: usize) -> i64 {
     match r.get_ref(i) {
         Ok(ValueRef::Integer(n)) => n,
         Ok(ValueRef::Real(f)) => f as i64,
@@ -115,9 +115,9 @@ fn unlock(file: &str) -> rusqlite::Result<rusqlite::Connection> {
     Ok(db)
 }
 
-/// a private copy of master.db (and the journal rekordbox writes beside it while it runs),
-/// removed when this is dropped
-struct PrivateCopy(std::path::PathBuf);
+/// a private copy of an app's database (master.db, Engine DJ's m.db) and the journal the app
+/// writes beside it while it runs, removed when this is dropped
+pub(crate) struct PrivateCopy(std::path::PathBuf);
 
 impl Drop for PrivateCopy {
     fn drop(&mut self) {
@@ -125,17 +125,18 @@ impl Drop for PrivateCopy {
     }
 }
 
-fn private_copy(file: &str) -> Result<(PrivateCopy, String), String> {
+pub(crate) fn private_copy(file: &str, app: &str) -> Result<(PrivateCopy, String), String> {
     static N: AtomicU64 = AtomicU64::new(0);
-    let dir = std::env::temp_dir().join(format!("dubplate-rekordbox-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-    let err = |e: std::io::Error| format!("can't copy the rekordbox library {file} to read it ({e})");
+    let dir = std::env::temp_dir().join(format!("dubplate-{}-{}-{}", app.replace(' ', "").to_lowercase(), std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let err = |e: std::io::Error| format!("can't copy the {app} library {file} to read it ({e})");
     std::fs::create_dir_all(&dir).map_err(err)?;
     let copy = PrivateCopy(dir);
-    let db = copy.0.join("master.db");
+    let name = paths::basename(file);
+    let db = copy.0.join(name);
     std::fs::copy(paths::longp(file), &db).map_err(err)?;
     let wal = format!("{file}-wal");
     if paths::isfile(&wal) {
-        std::fs::copy(paths::longp(&wal), copy.0.join("master.db-wal")).map_err(err)?;
+        std::fs::copy(paths::longp(&wal), copy.0.join(format!("{name}-wal"))).map_err(err)?;
     }
     Ok((copy, db.to_string_lossy().into_owned()))
 }
@@ -191,7 +192,7 @@ fn lists(db: &rusqlite::Connection, nodes: &str, songs: &str, by_id: &HashMap<St
 /// read a rekordbox 6 or 7 library from a private copy of its master.db -> the songs and lists,
 /// and where each song's analysis file is (by path)
 pub fn load_db(file: &str) -> Result<(Nml, HashMap<String, String>), String> {
-    let (_copy, copy) = private_copy(file)?;
+    let (_copy, copy) = private_copy(file, "rekordbox")?;
     let err = |e: rusqlite::Error| format!("can't read the rekordbox library {file} ({e})");
     let db = unlock(&copy).map_err(err)?;
     if db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {

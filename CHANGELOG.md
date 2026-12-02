@@ -103,6 +103,16 @@ list is loaded again.
   - **VirtualDJ playlist files** (`.vdjfolder`): put one in VirtualDJ's MyLists folder and it
     shows in Lists, naming the songs VirtualDJ already has the way its database does.
     Terminal: `--playlist=virtualdj`, `--skip-virtualdj`.
+- **And Engine DJ** (2.0 and later, Engine DJ 4 included). dubplate reads a copy of Engine DJ's
+  library and never writes to it, so Engine DJ can stay open.
+  - **From Engine DJ…** in Set loads a playlist (playlists in playlists show as
+    *Gigs / Friday*), as does `engine` in the terminal:
+    `dubplate copy engine E:\ --rekordbox --from-playlist "Gigs / Friday"`.
+  - **Rekordbox sticks get Engine DJ's prep**: its beat grid, key, hot cues with their names
+    and colours, the cue point, saved loops and rating.
+  - The Engine Library in Music and the one on each drive prepared for the players are found by
+    themselves (a drive's playlists are named after it); **Settings → DJ apps** can choose the
+    library or switch Engine DJ off. Terminal: `--skip-engine`.
 - **A folder for each set, made in dubplate.** **Browse…** in Set has **＋ New folder** (named
   after your list; change it if you like) and **✎ Rename this folder**, so there's no need to
   open Explorer or Finder first. What dubplate remembers about a folder (songs already copied
