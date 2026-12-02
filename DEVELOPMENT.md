@@ -38,6 +38,17 @@ cargo build --release  # target/release/dubplate
   `tools/mac-frameworks/` (if the link stops on an undefined `_CF…` symbol, add it there). Linux can't
   run the result, so `tools/macho-check.py` checks it (signature, libraries, macOS version) before it
   is put in place; try it on a real Mac before a release.
+- **Engine DJ sticks** (`src/enginestick.rs`) are written the way libdjinterop 0.24.3 writes them.
+  `src/engine-schemas/*.sql` are its schemas, read from databases it made. To check a change byte for
+  byte, build `tools/engine-check.cpp` against a libdjinterop install (Mixxx's build makes one; the
+  build line is at the top of the file), then:
+
+  ```
+  for v in 2.18.0 2.20.1 2.20.2 2.20.3 2.21.0 2.21.1 2.21.2 3.0.0; do ./engine-check create ref/$v $v; done
+  ENGINE_REF_OUT=$PWD/mine cargo test write_libdjinterop_reference -- --ignored
+  python3 tools/engine-compare.py ref mine      # SAME for each version
+  ./engine-check dump "E:/Engine Library"       # any stick: libdjinterop loads, verifies and lists it
+  ```
 - **The guides** (`docs/`) are the website at https://vesper-null.github.io/dubplate/ (GitHub Pages, from `docs/` on `main`). Plain HTML and one stylesheet, no build step.
 - **Releases.** Bump the version in `Cargo.toml`, add its notes to `CHANGELOG.md` (the
   updater shows them), then:

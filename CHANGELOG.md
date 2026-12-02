@@ -113,6 +113,15 @@ list is loaded again.
   - The Engine Library in Music and the one on each drive prepared for the players are found by
     themselves (a drive's playlists are named after it); **Settings → DJ apps** can choose the
     library or switch Engine DJ off. Terminal: `--skip-engine`.
+- **Sticks for Denon, Numark and RANE decks too.** A rekordbox stick can also get an Engine DJ
+  library, beside the rekordbox one and pointing at the same song files, so one stick plays on
+  Pioneer and Engine DJ decks with the same playlists, beat grids, keys, hot cues, loops and
+  waveforms. Choose **Also for Denon, Numark and RANE decks** on the stick and the Engine DJ
+  version the decks run (2.0 to 4.2). Once a stick has one, every playlist put on it after goes
+  into both, and Restore puts both back. dubplate never changes an Engine DJ library it didn't
+  make, and doesn't read its own as yours. Written the way libdjinterop (Mixxx's Engine DJ
+  export) writes it, byte for byte, for each of the eight versions. Terminal:
+  `--rekordbox --engine=4.1`.
 - **A folder for each set, made in dubplate.** **Browse…** in Set has **＋ New folder** (named
   after your list; change it if you like) and **✎ Rename this folder**, so there's no need to
   open Explorer or Finder first. What dubplate remembers about a folder (songs already copied

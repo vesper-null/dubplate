@@ -458,7 +458,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(), "music_away": music_away,
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "engine_versions": crate::enginestick::VERSIONS.iter().map(|v| [v.0, v.1]).collect::<Vec<_>>(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -2110,6 +2110,11 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         c @ ("mp3" | "wav") => rekordbox::parse_convert(c),
         _ => return json!({"error": "Unknown format."}),
     };
+    // also for Denon, Numark and RANE decks: the Engine DJ library's schema ("" = no)
+    let engine = s(b, "engine").trim().to_string();
+    if !engine.is_empty() && crate::enginestick::version_name(&engine).is_none() {
+        return json!({"error": "Unknown Engine DJ version."});
+    }
     // the songs: ticked in a set, or every song in a folder
     let folder_items: Option<Vec<Value>> = Some(s(b, "folder").trim()).filter(|f| !f.is_empty()).map(|f| {
         let f = paths::abspath(&paths::expanduser(f));
@@ -2169,7 +2174,7 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
             }
         };
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            rekordbox::export_set(&stick, &name, &songs, convert, &library, &|p| set(&|j| j.progress = p.clone()))
+            rekordbox::export_set_for(&stick, &name, &songs, convert, &engine, &library, &|p| set(&|j| j.progress = p.clone()))
         }))
         .unwrap_or_else(|_| Err("dubplate hit a bug writing the stick. If it had a library, it was backed up first (see Backups below).".into()));
         set(&|j| {

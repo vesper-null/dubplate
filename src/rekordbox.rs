@@ -526,6 +526,8 @@ pub struct Report {
     pub virtualdj: usize,
     /// songs that got Engine DJ's
     pub engine: usize,
+    /// the stick's Engine DJ library, when one was written
+    pub engine_library: Option<crate::enginestick::Written>,
 }
 
 /// the playlist's id in the stick's record of where it came from: the same name each time, so
@@ -628,6 +630,8 @@ fn rbx_lock(stick: &str, exclusive: bool) -> Result<std::fs::File, String> {
 
 /// Write `songs` to the stick at `stick` as the playlist `name` (replacing a playlist of that
 /// name; other playlists on the stick stay). Songs that can't be read are left out and listed.
+/// An Engine DJ library dubplate made on the stick before is kept in step.
+#[cfg(test)]
 pub fn export_set(
     stick: &str,
     name: &str,
@@ -636,6 +640,24 @@ pub fn export_set(
     library: &[String],
     progress: &(dyn Fn(Progress) + Sync),
 ) -> Result<Report, String> {
+    export_set_for(stick, name, songs, convert, "", library, progress)
+}
+
+/// export_set, and the stick's Engine DJ library (for Denon, Numark and RANE decks) written for
+/// the version `engine` names (its schema, as in enginestick::VERSIONS; "" = only keep one
+/// dubplate made before in step)
+pub fn export_set_for(
+    stick: &str,
+    name: &str,
+    songs: &[Song],
+    convert: Option<CompatibilityFormat>,
+    engine: &str,
+    library: &[String],
+    progress: &(dyn Fn(Progress) + Sync),
+) -> Result<Report, String> {
+    if !engine.is_empty() && engine != "off" && crate::enginestick::version_name(engine).is_none() {
+        return Err(format!("dubplate doesn't know the Engine DJ version {engine}"));
+    }
     if !paths::isdir(stick) {
         return Err(format!("{stick} isn't there (is the stick plugged in?)"));
     }
@@ -791,6 +813,23 @@ pub fn export_set(
         }
         None => None,
     };
+    // the Engine DJ library beside it, from the rekordbox library as it now is
+    let mut engine_notes = Vec::new();
+    let engine_library = if (!engine.is_empty() && engine != "off") || crate::enginestick::ours(stick).is_some() {
+        progress(Progress { stage: "engine".into(), done: 0, total: 0, current: String::new() });
+        match crate::enginestick::keep_in_step(stick, engine) {
+            Ok(w) => w,
+            Err(e) => {
+                engine_notes.push(format!("Not written for Engine DJ decks: {e}."));
+                None
+            }
+        }
+    } else {
+        None
+    };
+    if let Some(w) = &engine_library {
+        engine_notes.extend(w.left_out.iter().map(|s| format!("Engine DJ library: {s}")));
+    }
     progress(Progress { stage: "done".into(), done: n, total: n, current: String::new() });
     let left_out: Vec<(String, String)> =
         report.skipped.iter().chain(&report.failed).map(|f| (String::new(), f.clone())).collect();
@@ -814,9 +853,11 @@ pub fn export_set(
         rekordbox: with_rekordbox,
         virtualdj: with_virtualdj,
         engine: with_engine,
+        engine_library,
         warnings: warnings_before
             .into_iter()
             .chain(too_fine)
+            .chain(engine_notes)
             .chain(report.warnings.iter()
             .map(|w| {
                 let why = match w.reason.as_str() {
@@ -1267,7 +1308,7 @@ pub struct Restored {
 }
 
 /// a rename on the stick, on the device before this returns
-fn durable_rename(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn durable_rename(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::rename(from, to)?;
     for d in [to.parent(), from.parent()].into_iter().flatten() {
         rbl_core::durable::sync_dir(d)?;
@@ -1496,6 +1537,10 @@ pub fn restore(stick: &str, which: &str, library: &[String]) -> Result<Restored,
     }
     // songs a later export removed can't come back from a backup of the library
     let missing = rbl_export::verify(Path::new(stick)).map(|v| v.missing_audio).unwrap_or_default();
+    // an Engine DJ library dubplate made on the stick lists the restored playlists too
+    if let Err(e) = crate::enginestick::keep_in_step(stick, "") {
+        problem.get_or_insert(format!("the stick's Engine DJ library couldn't be made to match ({e})"));
+    }
     Ok(Restored { backup: before, missing, problem })
 }
 
@@ -1618,6 +1663,60 @@ mod tests {
         assert_eq!((t.color_id, t.rating, t.comment.as_str()), (2, 4, "peak time · Hype 8"), "Traktor's red is rekordbox's red (2)");
         let genres = pdb.named_rows(pdb.table(rbl_pdb::PageType::Genres).unwrap());
         assert_eq!(genres.iter().find(|g| g.id == t.genre_id).map(|g| g.name.as_str()), Some("Techno"));
+    }
+
+    #[test]
+    fn a_stick_for_engine_dj_decks_too() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let songs = setup(tmp.path());
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let st = stick.to_string_lossy().into_owned();
+        let engine = stick.join("Engine Library");
+        let db = engine.join("Database2/m.db");
+        // what the Engine library holds: its songs' files and grids, and its playlists in order
+        let read = || {
+            let c = rusqlite::Connection::open(&db).unwrap();
+            let paths: Vec<(String, Vec<u8>, f64)> = c
+                .prepare("SELECT t.path, p.beatData, t.bpmAnalyzed FROM Track t JOIN PerformanceData p ON p.trackId = t.id ORDER BY t.id")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            for (p, beats, tempo) in &paths {
+                assert!(p.starts_with("../Contents/") && engine.join(p).is_file(), "{p}");
+                let (_, grid) = crate::enginedj::beat_data(beats).unwrap();
+                assert!(*tempo > 60.0 && grid.is_some_and(|(bpm, _)| (bpm - tempo).abs() < 0.1), "{p}: {tempo} {grid:?}");
+            }
+            let lists: Vec<String> = c.prepare("SELECT title FROM Playlist ORDER BY id").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+            (paths.len(), lists)
+        };
+        let r = export_set_for(&st, "Friday", &songs[..2], None, "3.0.0", &[], &|_| {}).unwrap();
+        let w = r.engine_library.clone().expect("an Engine library");
+        assert_eq!((w.tracks, w.playlists, w.version.as_str()), (2, 1, "Engine DJ 4.1 or newer"), "{r:?}");
+        assert_eq!(crate::enginestick::ours(&st).as_deref(), Some("3.0.0"));
+        assert_eq!(read(), (2, vec!["Friday".to_string()]));
+        // the next playlist goes in both, without asking again
+        let r = export_set(&st, "Saturday", &songs[..1], None, &[], &|_| {}).unwrap();
+        assert_eq!(r.engine_library.map(|w| w.playlists), Some(2));
+        assert_eq!(read(), (2, vec!["Friday".to_string(), "Saturday".to_string()]));
+        // a restore takes the Engine library back with it
+        let before_saturday = list_backups(&st).last().unwrap().clone();
+        let back = restore(&st, &before_saturday, &[]).unwrap();
+        assert!(back.problem.is_none(), "{back:?}");
+        assert_eq!(read(), (2, vec!["Friday".to_string()]));
+        // an Engine library dubplate didn't make is never touched
+        let other = tmp.path().join("other");
+        std::fs::create_dir_all(other.join("Engine Library/Database2")).unwrap();
+        let theirs = other.join("Engine Library/Database2/m.db");
+        rusqlite::Connection::open(&theirs).unwrap().execute_batch("CREATE TABLE Information (uuid TEXT); INSERT INTO Information VALUES ('x');").unwrap();
+        let was = std::fs::read(&theirs).unwrap();
+        let r = export_set_for(&other.to_string_lossy(), "Friday", &songs[..1], None, "3.0.0", &[], &|_| {}).unwrap();
+        assert!(r.engine_library.is_none() && r.warnings.iter().any(|w| w.contains("didn't make")), "{r:?}");
+        assert_eq!(std::fs::read(&theirs).unwrap(), was);
+        assert!(export_set_for(&st, "Friday", &songs[..1], None, "9.9.9", &[], &|_| {}).is_err());
     }
 
     #[test]

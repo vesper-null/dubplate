@@ -59,7 +59,7 @@ impl Bytes<'_> {
 }
 
 /// a blob Engine compressed: its length (4 bytes, big-endian), then zlib
-fn inflate(blob: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn inflate(blob: &[u8]) -> Option<Vec<u8>> {
     let (len, z) = blob.split_first_chunk::<4>()?;
     if u32::from_be_bytes(*len) == 0 {
         return None;
@@ -76,7 +76,7 @@ fn sample_rate(r: f64) -> Option<f64> {
 /// beatData -> the sample rate (what positions count in) and the beat grid, as a tempo and the
 /// first downbeat in ms. The grid the DJ moved wins over the analysis's; its first two markers
 /// (sample, beat number) give the tempo, and beats 0, 4, 8… start bars, as Engine counts them.
-fn beat_data(blob: &[u8]) -> Option<(f64, Option<(f64, f64)>)> {
+pub(crate) fn beat_data(blob: &[u8]) -> Option<(f64, Option<(f64, f64)>)> {
     fn markers(b: &mut Bytes) -> Option<Vec<(f64, i64)>> {
         let n = Bytes::count(b.take()?, true)?;
         (0..n)
@@ -106,12 +106,12 @@ fn beat_data(blob: &[u8]) -> Option<(f64, Option<(f64, f64)>)> {
 }
 
 /// trackData's sample rate, for a song with no grid
-fn track_rate(blob: &[u8]) -> Option<f64> {
+pub(crate) fn track_rate(blob: &[u8]) -> Option<f64> {
     sample_rate(Bytes(&inflate(blob)?).f64_be()?)
 }
 
 /// quickCues -> hot cues (pads 1-8 = A-H) and the main cue, as a memory cue (as Mixxx's is)
-fn quick_cues(blob: &[u8], rate: f64, out: &mut Vec<Cue>) -> Option<()> {
+pub(crate) fn quick_cues(blob: &[u8], rate: f64, out: &mut Vec<Cue>) -> Option<()> {
     let d = inflate(blob)?;
     let mut b = Bytes(&d);
     let n = Bytes::count(b.take()?, true)?;
@@ -133,7 +133,7 @@ fn quick_cues(blob: &[u8], rate: f64, out: &mut Vec<Cue>) -> Option<()> {
 }
 
 /// loops (not compressed, little-endian) -> the saved loops (pads 1-8), as memory loops
-fn loops(blob: &[u8], rate: f64, out: &mut Vec<Cue>) -> Option<()> {
+pub(crate) fn loops(blob: &[u8], rate: f64, out: &mut Vec<Cue>) -> Option<()> {
     let mut b = Bytes(blob);
     let n = Bytes::count(b.take()?, false)?;
     for _ in 0..n {
@@ -372,8 +372,10 @@ pub fn library_dirs() -> Result<Vec<(String, String)>, String> {
         Some((_, _, d)) => d.clone(),
         None => {
             let mut d: Vec<(String, String)> = home.or_else(find_home).map(|h| (h, String::new())).into_iter().collect();
-            for drive in paths::drives().iter().map(|d| join(d, FOLDER)) {
-                if paths::isfile(&db_file(&drive)) && !d.iter().any(|(h, _)| same(h, &drive)) {
+            for (root, drive) in paths::drives().iter().map(|r| (r, join(r, FOLDER))) {
+                // an Engine library dubplate made on a stick is that stick's rekordbox library
+                // again, not anyone's Engine DJ collection
+                if paths::isfile(&db_file(&drive)) && !d.iter().any(|(h, _)| same(h, &drive)) && crate::enginestick::ours(root).is_none() {
                     let name = drive_name(&drive);
                     d.push((drive, name));
                 }

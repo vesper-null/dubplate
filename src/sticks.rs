@@ -24,6 +24,11 @@ pub struct Stick {
     pub sets: Vec<SetFolder>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// its Engine DJ library: the versions it's for when dubplate made it ("Engine DJ 4.1 or
+    /// newer"), "other" when something else did, "" when it has none
+    pub engine: String,
+    /// the schema of the one dubplate made ("3.0.0"), for the page's choice
+    pub engine_schema: String,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -141,6 +146,8 @@ pub fn info(path: &str) -> Stick {
         tracks: 0,
         sets: Vec::new(),
         error: None,
+        engine: String::new(),
+        engine_schema: String::new(),
     };
     if !paths::isdir(path) {
         s.error = Some(format!("{path} isn't there (is the stick plugged in?)"));
@@ -153,6 +160,14 @@ pub fn info(path: &str) -> Stick {
         }
     }
     s.sets = set_folders(path);
+    match crate::enginestick::on_stick(path) {
+        crate::enginestick::OnStick::Ours { version, .. } => {
+            s.engine = crate::enginestick::version_name(&version).unwrap_or_default().to_string();
+            s.engine_schema = version;
+        }
+        crate::enginestick::OnStick::Other => s.engine = "other".into(),
+        crate::enginestick::OnStick::Nothing => {}
+    }
     s
 }
 

@@ -22,6 +22,7 @@ reads your library, Traktor, Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ, 
 - **Sends it where it needs to go.** A folder (say, your Traktor music folder), a plain USB
   stick (songs older decks can't play are converted), or a rekordbox stick that Pioneer CDJs
   and XDJs read, with Traktor's, Mixxx's, Serato's, rekordbox's, VirtualDJ's or Engine DJ's beat grids, hot cues, colours and ratings on it.
+  The same stick can play on Denon, Numark and RANE decks too (an Engine DJ library beside the rekordbox one).
   The Sticks view shows what's on each stick, with backups and restore.
 - **Knows your library.** BPM, key (Camelot, Open Key or by name) and loudness for every
   song; browse by artist, album, genre, folder, key or colour; songs that fit your set; and

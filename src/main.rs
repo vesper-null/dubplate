@@ -15,6 +15,7 @@ mod analysis;
 mod copy;
 mod discover;
 mod enginedj;
+mod enginestick;
 mod folders;
 mod genres;
 mod library;
@@ -192,6 +193,12 @@ struct CopyArgs {
     /// none = copy them as they are (CDJ-2000NXS2 / CDJ-3000 and newer play FLAC)
     #[arg(long, value_parser = ["aiff", "mp3", "wav", "none"], default_value = "aiff")]
     convert: String,
+    /// with --rekordbox: also make the stick play on Denon, Numark and RANE decks (an Engine DJ
+    /// library beside the rekordbox one, with the same songs and playlists). VERSION is the
+    /// Engine DJ version the decks run: 4.1 (or newer), 4.0.1, 3.2, 2.4… A stick dubplate gave one
+    /// before keeps it in step without this.
+    #[arg(long, value_name = "VERSION", requires = "rekordbox")]
+    engine: Option<String>,
     /// playlist name for --usb / --rekordbox (default: the list's file name)
     #[arg(long)]
     name: Option<String>,
@@ -778,7 +785,14 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
             return incomplete;
         }
         let on = c.on;
-        let r = rekordbox::export_set(&dest, &name, &songs, rekordbox::parse_convert(&a.convert), &lib.roots(), &|p| {
+        let engine = match a.engine.as_deref().map(enginestick::schema_for).transpose() {
+            Ok(e) => e.unwrap_or(""),
+            Err(e) => {
+                eprintln!("{}{e}{}", c.r, c.x);
+                return incomplete;
+            }
+        };
+        let r = rekordbox::export_set_for(&dest, &name, &songs, rekordbox::parse_convert(&a.convert), engine, &lib.roots(), &|p| {
             if on {
                 let count = if p.total > 0 { format!("{}/{}", p.done, p.total) } else { String::new() };
                 print!("\r  {:<10} {count:<9} {:<50}", p.stage, p.current.chars().take(50).collect::<String>());
@@ -811,6 +825,12 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 }
                 if r.engine > 0 {
                     println!("{}{} with Engine DJ's beat grid, key and cue points.{}", c.d, r.engine, c.x);
+                }
+                if let Some(w) = &r.engine_library {
+                    println!(
+                        "{}For Denon, Numark and RANE decks too: an Engine DJ library ({}) with {} song{} in {} playlist{}.{}",
+                        c.g, w.version, w.tracks, if w.tracks == 1 { "" } else { "s" }, w.playlists, if w.playlists == 1 { "" } else { "s" }, c.x
+                    );
                 }
                 if let Some(b) = &r.backup {
                     println!("{}The stick's library from before is backed up ({b}); `dubplate restore-stick` puts it back.{}", c.d, c.x);
