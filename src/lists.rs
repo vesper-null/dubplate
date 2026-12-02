@@ -3,7 +3,7 @@
 
 use crate::library::Request;
 use crate::paths::{basename, splitext};
-use crate::text::norm;
+use crate::text::{is_unknown_id, norm};
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
@@ -116,7 +116,7 @@ pub fn read_list(filename: &str, data: &[u8], playlist: Option<&str>) -> Result<
                 return Ok(text
                     .lines()
                     .enumerate()
-                    .filter(|(_, l)| !l.trim().is_empty() && !l.trim().starts_with('#'))
+                    .filter(|(_, l)| !l.trim().is_empty() && !l.trim().starts_with('#') && !is_unknown_id(l))
                     .map(|(n, l)| Request {
                         row: Value::from(n + 1),
                         raw: l.trim().to_string(),
@@ -237,12 +237,15 @@ fn rows_from_table(table: Vec<Vec<String>>) -> Vec<Request> {
                 path: get("path"),
                 ..Default::default()
             };
-            if req.title.is_empty() && req.path.is_empty() {
+            if req.path.is_empty() && (req.title.is_empty() || is_unknown_id(&req.title)) {
                 continue;
             }
             req
         } else {
             let cells: Vec<&String> = r.iter().filter(|c| !c.is_empty()).collect();
+            if is_unknown_id(cells.get(1).unwrap_or(&cells[0])) {
+                continue; // "ID - ID": a song nobody has named
+            }
             if cells.len() == 1 {
                 Request {
                     row,

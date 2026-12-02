@@ -383,6 +383,82 @@ pub fn same_version(a: &str, b: &str) -> bool {
     x.len() >= 3 && x == y
 }
 
+/// "Artist - Title" split (also by tabs)
+pub static FREE_TEXT_SPLIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+[-–—]\s+|\t").unwrap());
+
+// a time in a tracklist: 0:52:10, [04:31], (1:02)
+const TL_TIME: &str = r"[\[(]?\d{1,2}:\d{2}(?::\d{2})?[\])]?";
+// what a tracklist line starts with: a bullet or "w/", then a track number ("01.", "3)", "02 ") and/or a time.
+// A bare number with no dot only goes when it has a leading zero or a time after it ("808 State", "2 Unlimited").
+static TL_HEAD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"^(?:[•*·]\s*|[-–—]\s+|w/\s*)?(?:(?:\d{{1,3}}[.)]\s*|0\d\s+)(?:{t}\s+)?|\d{{1,3}}\s+{t}\s+|{t}\s+)?(?:[-–—|]\s+)?",
+        t = TL_TIME
+    ))
+    .unwrap()
+});
+static TL_TAIL_TIME: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"\s+{TL_TIME}\s*$")).unwrap());
+static TL_TAIL_TAG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\s*(?:\[([^\[\]]*)\]|\(([^()]*)\))\s*$").unwrap());
+// a tag that says which version it is, so it stays: "(Four Tet Remix)", "[Extended Mix]", "(Part 2)"
+static VERSIONISH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?i)\b(?:re-?mix|rmx|mix|mixed|edit|re-?edit|version|dub|vip|bootleg|re-?work|re-?fix|flip|live|",
+        r"instrumental|a\s?cappella|acapella|extended|radio|original|remaster(?:ed)?|feat|ft|featuring|with|vs|demo|",
+        r"reprise|intro|outro|interlude|cover|mash-?up|remake|session|take|mono|stereo|part|pt|club|cut|prod)\b|\d"
+    ))
+    .unwrap()
+});
+static LABELISH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:records|recordings|recs|ltd|unreleased|forthcoming|free\s*(?:dl|download))\b").unwrap()
+});
+
+/// a line pasted from a tracklist (1001tracklists, Mixcloud, a YouTube description) without its extras:
+/// "01. [00:00] Bicep - Glue [Ninja Tune]" -> "Bicep - Glue", "Kerri Chandler - Rain [MADHOUSE] 0:52:10" -> "Kerri Chandler - Rain".
+/// A label in round brackets ("(Hyperdub)") only goes on a line that looks like a tracklist's, since round
+/// brackets usually hold a version ("(Four Tet Remix)").
+pub fn clean_pasted(line: &str) -> String {
+    let mut s = line.trim();
+    let mut tracklist = false;
+    let head = TL_HEAD.find(s).map_or(0, |m| m.end());
+    if head > 0 && !s[head..].trim().is_empty() {
+        s = s[head..].trim_start();
+        tracklist = true;
+    }
+    // what's left once a tail goes, if it still has a title
+    let rest = |s: &str, at: usize| -> Option<String> {
+        let r = s[..at].trim_end();
+        (!r.is_empty() && !r.ends_with(['-', '–', '—'])).then(|| r.to_string())
+    };
+    let mut s = s.to_string();
+    loop {
+        let cut = if let Some(m) = TL_TAIL_TIME.find(&s) {
+            tracklist = true;
+            rest(&s, m.start())
+        } else if let Some(c) = TL_TAIL_TAG.captures(&s) {
+            let square = c.get(1).is_some();
+            let inner = c.get(1).or_else(|| c.get(2)).map_or("", |g| g.as_str());
+            let label = LABELISH.is_match(inner) || (!VERSIONISH.is_match(inner) && (square || tracklist));
+            tracklist |= square;
+            if label { rest(&s, c.get(0).unwrap().start()) } else { None }
+        } else {
+            None
+        };
+        match cut {
+            Some(r) => s = r,
+            None => break,
+        }
+    }
+    s
+}
+
+/// a tracklist line for a song nobody has named: "ID - ID", "Bicep - ID", "ID (Bicep Remix)"
+pub fn is_unknown_id(line: &str) -> bool {
+    let s = clean_pasted(line);
+    let title = FREE_TEXT_SPLIT.split(&s).map(str::trim).filter(|b| !b.is_empty()).last().unwrap_or("");
+    split_version(title).0.eq_ignore_ascii_case("id")
+}
+
 /// "Song - Remastered 2011" / "Song (feat. X)" -> "Song"
 pub fn clean_title(t: &str) -> String {
     let c = NOISE.replace_all(t, "").trim().to_string();
@@ -466,5 +542,37 @@ mod tests {
             "Don't Want You Back"
         );
         assert_eq!(first_artist("LORN;Someone Else"), "LORN");
+    }
+
+    #[test]
+    fn pasted_tracklist_lines() {
+        for (line, want) in [
+            ("01. [00:00] Bicep - Glue [Ninja Tune]", "Bicep - Glue"),
+            ("Kerri Chandler - Rain [MADHOUSE] 0:52:10", "Kerri Chandler - Rain"),
+            ("02 [04:31] Fred again.. & Brian Eno - Cast A Light", "Fred again.. & Brian Eno - Cast A Light"),
+            ("3. Burial – Archangel (Hyperdub)", "Burial – Archangel"),
+            ("0:00 Bicep - Glue", "Bicep - Glue"),
+            ("12) Four Tet - Baby (Ninja Tune) [Text Records]", "Four Tet - Baby"),
+            ("w/ Bicep - Glue", "Bicep - Glue"),
+            ("- Bicep - Glue", "Bicep - Glue"),
+            // left alone: names with numbers, versions, titles that look like tags
+            ("808 State - Pacific State", "808 State - Pacific State"),
+            ("2 Unlimited - Get Ready", "2 Unlimited - Get Ready"),
+            ("1. 50 Cent - In Da Club", "50 Cent - In Da Club"),
+            ("JAY-Z - 4:44", "JAY-Z - 4:44"),
+            ("Bicep - Glue (Four Tet Remix) [Ninja Tune]", "Bicep - Glue (Four Tet Remix)"),
+            ("Bicep - Glue [Extended Mix]", "Bicep - Glue [Extended Mix]"),
+            ("Robyn - Dancing On My Own (Kleerup)", "Robyn - Dancing On My Own (Kleerup)"),
+            ("Burial - Archangel (Hyperdub Records)", "Burial - Archangel"),
+            ("Artist - (Untitled)", "Artist - (Untitled)"),
+        ] {
+            assert_eq!(clean_pasted(line), want, "{line}");
+        }
+        for line in ["ID - ID", "05. [12:00] ID - ID [ID]", "Bicep - ID", "ID - ID (Bicep Remix)", "ID"] {
+            assert!(is_unknown_id(line), "{line}");
+        }
+        for line in ["Bicep - Glue", "Idris Elba - Murder", "ID - Glue"] {
+            assert!(!is_unknown_id(line), "{line}");
+        }
     }
 }

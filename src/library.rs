@@ -2,8 +2,8 @@
 
 use crate::paths::{self, abspath, basename, dirname, expanduser, is_audio, join, splitext, SEP};
 use crate::text::{
-    clean_title, close_matches, first_artist, norm, ratio, round3, same_version, split_version,
-    tokens,
+    clean_pasted, clean_title, close_matches, first_artist, norm, ratio, round3, same_version, split_version,
+    tokens, FREE_TEXT_SPLIT,
 };
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -82,7 +82,6 @@ static AUDIO_NAME: LazyLock<Regex> = LazyLock::new(|| {
     let exts: Vec<&str> = paths::AUDIO_EXT.iter().map(|e| &e[1..]).collect();
     Regex::new(&format!(r"(?i)\.({})$", exts.join("|"))).unwrap()
 });
-static FREE_TEXT_SPLIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+[-–—]\s+|\t").unwrap());
 
 /// One song file in the library.
 #[derive(Clone, Serialize, Deserialize, Default)]
@@ -958,8 +957,9 @@ impl View<'_> {
             }
         }
 
-        // 2. free text "Artist - Title" (or just words)
+        // 2. free text "Artist - Title" (or just words), without a pasted tracklist's numbers, times and labels
         if title.is_empty() && !raw.is_empty() {
+            raw = clean_pasted(&raw);
             let bits: Vec<&str> = FREE_TEXT_SPLIT
                 .split(&raw)
                 .map(str::trim)

@@ -142,6 +142,12 @@ list is loaded again.
   jump to the panel. The Library's analysis and genres lines take less room, so the songs come up
   sooner, and long genres end in "…". Soulseek shows its counts once something has been
   searched, and Duplicates shows it's working while it compares.
+- **Pasted tracklists just work.** Lines copied from 1001tracklists, Mixcloud or a YouTube
+  description lose their track numbers, times and record labels before dubplate looks for them,
+  so `01. [00:00] Bicep - Glue [Ninja Tune]` and `Kerri Chandler - Rain [MADHOUSE] 0:52:10`
+  find their songs. Labels in round brackets go only on lines that look like a tracklist's, and
+  versions stay (`(Four Tet Remix)`, `[Extended Mix]`); names like 808 State keep their number.
+  Songs nobody has named (`ID - ID`, `Bicep - ID`) are left out instead of counted as missing.
 - **The stick engine is rbxport 1.11.0**: the current OneLibrary database version, the right
   type for MP4 and M4A files, playlists kept in order, Windows drive names, cue colours on every
   slot, and the audio kept when a song whose file moved is used again.

@@ -185,6 +185,11 @@ fn free_text_and_filenames() {
         raw("Silent Servant - Harm In Hand - Techno Cartel.mp3").status,
         "found"
     );
+    // a pasted tracklist's numbers, times and labels
+    assert_eq!(raw("01. [00:00] Robyn - Don't Want You Back [Konichiwa]").status, "found");
+    assert_eq!(raw("Robyn - Don't Want You Back [KONICHIWA] 0:52:10").status, "found");
+    let rows = crate::lists::read_rows("pasted.txt", "01. [00:00] ID - ID\n02 [03:10] Robyn - Don't Want You Back\n".as_bytes()).unwrap();
+    assert_eq!(rows.len(), 1);
 }
 
 #[test]
