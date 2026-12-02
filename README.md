@@ -6,7 +6,7 @@ playlists, BPM, key, beat grids and waveforms, without rekordbox. It also tells 
 which songs you don't have, and can fetch them from Soulseek.
 
 It's one small program for Windows, macOS and Linux that opens its page in your browser. It
-reads your library, Traktor and Mixxx, and **never changes any of them**.
+reads your library, Traktor, Mixxx and Serato, and **never changes any of them**.
 
 **[Guides](https://vesper-null.github.io/dubplate/)** · **[Download](../../releases)** ·
 **[What's new](CHANGELOG.md)**
@@ -17,19 +17,19 @@ reads your library, Traktor and Mixxx, and **never changes any of them**.
 ## What it does
 
 - **Finds your set.** Spreadsheets (.csv, .xlsx), text lists, .m3u playlists, or playlists
-  straight from Traktor or Mixxx. Every song comes back found, a best guess, another version
+  straight from Traktor, Mixxx or Serato. Every song comes back found, a best guess, another version
   only, or missing; it never swaps an Extended Mix for a radio edit.
 - **Sends it where it needs to go.** A folder (say, your Traktor music folder), a plain USB
   stick (songs older decks can't play are converted), or a rekordbox stick that Pioneer CDJs
-  and XDJs read, with Traktor's or Mixxx's beat grids, hot cues, colours and ratings on it.
+  and XDJs read, with Traktor's, Mixxx's or Serato's beat grids, hot cues, colours and ratings on it.
   The Sticks view shows what's on each stick, with backups and restore.
 - **Knows your library.** BPM, key (Camelot, Open Key or by name) and loudness for every
   song; browse by artist, album, genre, folder, key or colour; songs that fit your set; and
   songs you've saved twice, found by their audio.
 - **Fills the gaps.** Through your own [slskd](https://github.com/slskd/slskd), it searches
   Soulseek for the missing songs, shows the files it found and downloads the ones you pick.
-- **Reads what your DJ tools know.** Traktor's collection and Mixxx's library (playlists,
-  grids, keys, cues), and the hype scores and colours
+- **Reads what your DJ tools know.** Traktor's collection, Mixxx's library and Serato's
+  (playlists, crates, grids, keys, cues), and the hype scores and colours
   [puppi3's track analyzer](https://github.com/puppi3-music/puppi3s-dj-tools) writes into
   Traktor.
 
@@ -50,7 +50,7 @@ you). The [install guide](https://vesper-null.github.io/dubplate/install.html) h
 ## Quick start
 
 1. Run dubplate. Your browser opens its page.
-2. Drop your song list onto it, or load a playlist **From Traktor…** or **From Mixxx…**.
+2. Drop your song list onto it, or load a playlist **From Traktor…**, **From Mixxx…** or **From Serato…**.
 3. Check what it found: green found, orange a guess to check, purple another version, red
    missing.
 4. Beside the list, choose **a folder**, **a plain USB stick** or **a rekordbox stick**, and
@@ -62,7 +62,7 @@ first set to rekordbox sticks, Soulseek and the terminal commands.
 
 ## What it never does
 
-dubplate only reads your music library, Traktor and Mixxx. It copies; it never moves,
+dubplate only reads your music library, Traktor, Mixxx and Serato. It copies; it never moves,
 deletes or overwrites your songs. The exceptions are ones you choose: a rekordbox stick's own
 library, which is backed up before every change, and (if you turn it on) moving finished
 Soulseek downloads into your music folder.

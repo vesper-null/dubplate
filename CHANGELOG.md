@@ -68,6 +68,15 @@ list is loaded again.
     --from-playlist "Crates / Psy"` takes a playlist or crate straight from Mixxx (`traktor`
     does the same with your Traktor collection), like **From Mixxx…** in Set.
   - **.pls playlists** (one of Mixxx's export formats) can be loaded as a list.
+- **Serato too.** dubplate reads your Serato library, never changing it or your songs.
+  - **From Serato…** in Set loads a crate (subcrates too), as does `serato` in the terminal:
+    `dubplate copy serato E:\ --rekordbox --from-playlist "Crates / Techno / Peak"`.
+  - **Rekordbox sticks get Serato's prep**: its beat grid, key, hot cues (as A–H, with their
+    names and colours), saved loops and track colour, read from the songs' own tags, where
+    Serato keeps them. A grid that changes tempo is left to dubplate's own analysis.
+  - The Serato library in your Music folder and the one on each drive are all found by
+    themselves. **Settings → DJ apps** can choose one or switch Serato off, and says whose
+    grids and cues win when more than one app knows a song. Terminal: `--skip-serato`.
 
 ## 1.0.0-beta.1
 

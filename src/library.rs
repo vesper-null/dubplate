@@ -188,7 +188,7 @@ pub struct MatchResult {
     /// a DJ app's collection already has the song (the page can leave those out)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_traktor: bool,
-    /// which app: "Traktor" or "Mixxx"
+    /// which app: "Traktor", "Mixxx" or "Serato"
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_app: Option<String>,
     /// the file is one the user chose for this song (crate::picks), not the best match

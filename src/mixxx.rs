@@ -20,7 +20,7 @@ fn key_name(id: i64) -> Option<String> {
 
 /// a Mixxx colour (any RGB) as Traktor's nearest: 1-7 = Red, Orange, Yellow, Green, Blue, Violet,
 /// Magenta, by hue; 0 for greys, white and black
-fn traktor_color(rgb: i64) -> u8 {
+pub(crate) fn traktor_color(rgb: i64) -> u8 {
     let [r, g, b] = [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255].map(|v| v as f64 / 255.0);
     let (max, min) = (r.max(g).max(b), r.min(g).min(b));
     let d = max - min;
@@ -311,27 +311,32 @@ pub fn playlists() -> Result<Option<Arc<Nml>>, String> {
     Ok(loaded()?.map(|(n, _)| n))
 }
 
-/// Settings: which DJ app's grids, keys and cues win when both know a song
-pub fn prefer_mixxx() -> bool {
-    crate::discover::setting_str("dj_prefer").as_deref() == Some("mixxx")
+/// Settings: which DJ app's grids, keys and cues win when more than one knows a song: "traktor"
+/// (the default), "mixxx" or "serato"
+pub fn preferred() -> String {
+    crate::discover::setting_str("dj_prefer").filter(|p| matches!(p.as_str(), "mixxx" | "serato")).unwrap_or_else(|| "traktor".into())
 }
+
+/// where a DJ app's collection comes from: none when the app isn't used
+pub type CollectionSource = fn() -> Result<Option<Arc<Collection>>, String>;
 
 /// the DJ apps' collections in use, the preferred one first, and what went wrong reading any
 pub fn dj_collections() -> (Vec<(&'static str, Arc<Collection>)>, Vec<String>) {
     let mut v = Vec::new();
     let mut problems = Vec::new();
-    match crate::traktor::collection() {
-        Ok(Some(c)) => v.push(("Traktor", c)),
-        Ok(None) => {}
-        Err(e) => problems.push(format!("Traktor's beat grids and cue points weren't used: {e}")),
+    let apps: [(&str, CollectionSource); 3] =
+        [("Traktor", crate::traktor::collection), ("Mixxx", collection), ("Serato", crate::serato::collection)];
+    for (app, col) in apps {
+        match col() {
+            Ok(Some(c)) => v.push((app, c)),
+            Ok(None) => {}
+            Err(e) => problems.push(format!("{app}'s beat grids and cue points weren't used: {e}")),
+        }
     }
-    match collection() {
-        Ok(Some(c)) => v.push(("Mixxx", c)),
-        Ok(None) => {}
-        Err(e) => problems.push(format!("Mixxx's beat grids and cue points weren't used: {e}")),
-    }
-    if prefer_mixxx() {
-        v.reverse();
+    let first = preferred();
+    if let Some(i) = v.iter().position(|(app, _)| app.eq_ignore_ascii_case(&first)) {
+        let p = v.remove(i);
+        v.insert(0, p);
     }
     (v, problems)
 }

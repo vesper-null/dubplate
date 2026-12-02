@@ -308,22 +308,38 @@ pub const CHOOSE: &str = "choose a playlist";
 /// a collection, looked up by file: the same file name and (where Traktor knows it) size
 #[derive(Default)]
 pub struct Collection {
-    by_name: HashMap<String, Vec<Entry>>,
+    by_name: HashMap<String, Vec<Slot>>,
     /// (artist, title), normalised: to tell whether Traktor has a song at all, in any file
     by_song: HashSet<(String, String)>,
+    /// for a library that keeps cue points and beat grids in the song files' own tags (Serato's):
+    /// adds what an entry's file says (and its size) the first time the entry is found, so a big
+    /// library isn't read file by file
+    from_file: Option<fn(&mut Entry)>,
+}
+
+/// an entry, and (with from_file) the same with what its file adds, once it's been found
+struct Slot {
+    entry: Entry,
+    filled: std::sync::OnceLock<Entry>,
 }
 
 impl Collection {
     pub fn new(nml: Nml) -> Collection {
-        let mut by_name: HashMap<String, Vec<Entry>> = HashMap::new();
+        let mut by_name: HashMap<String, Vec<Slot>> = HashMap::new();
         let mut by_song = HashSet::new();
         for e in nml.entries.into_values() {
             if let Some(k) = song_key(&e.artist, &e.title) {
                 by_song.insert(k);
             }
-            by_name.entry(normcase(basename(&e.path.replace('\\', "/")))).or_default().push(e);
+            let name = normcase(basename(&e.path.replace('\\', "/")));
+            by_name.entry(name).or_default().push(Slot { entry: e, filled: std::sync::OnceLock::new() });
         }
-        Collection { by_name, by_song }
+        Collection { by_name, by_song, from_file: None }
+    }
+
+    /// a collection whose entries get the rest from their files when found (see from_file)
+    pub fn with_files(nml: Nml, from_file: fn(&mut Entry)) -> Collection {
+        Collection { from_file: Some(from_file), ..Collection::new(nml) }
     }
 
     pub fn load(path: &str) -> Result<Collection, String> {
@@ -339,15 +355,33 @@ impl Collection {
     /// Paths aren't compared: Traktor may see the library as C:\… or \\server\… while dubplate
     /// sees /home/…
     pub fn find(&self, path: &str, size: u64) -> Option<&Entry> {
+        self.lookup(path, size, true)
+    }
+
+    /// the same from what the collection itself lists, never reading the song's file (from_file):
+    /// for going over a whole library, when its cue points and grid aren't needed
+    pub fn find_listed(&self, path: &str, size: u64) -> Option<&Entry> {
+        self.lookup(path, size, false)
+    }
+
+    fn lookup(&self, path: &str, size: u64, read: bool) -> Option<&Entry> {
         let cands = self.by_name.get(&normcase(basename(&path.replace('\\', "/"))))?;
         let kb = size.div_ceil(1024);
-        let sized: Vec<&Entry> =
-            cands.iter().filter(|e| e.size_kb != 0 && (e.size_kb as i64 - kb as i64).abs() <= 1).collect();
-        match sized.as_slice() {
-            [one] => Some(one),
-            [] if cands.len() == 1 && cands[0].size_kb == 0 => Some(&cands[0]),
-            _ => None, // not there, or ambiguous: better no Traktor data than another song's
-        }
+        let same_size = |e: &Entry| e.size_kb != 0 && (e.size_kb as i64 - kb as i64).abs() <= 1;
+        let sized: Vec<&Slot> = cands.iter().filter(|s| same_size(&s.entry)).collect();
+        let slot = match sized.as_slice() {
+            [one] => *one,
+            [] if cands.len() == 1 && cands[0].entry.size_kb == 0 => &cands[0],
+            _ => return None, // not there, or ambiguous: better no Traktor data than another song's
+        };
+        let Some(fill) = self.from_file.filter(|_| read) else { return Some(slot.filled.get().unwrap_or(&slot.entry)) };
+        let e = slot.filled.get_or_init(|| {
+            let mut e = slot.entry.clone();
+            fill(&mut e);
+            e
+        });
+        // its file, now that it's been read, is another size: another song of the same name
+        (e.size_kb == 0 || size == 0 || same_size(e)).then_some(e)
     }
 }
 
@@ -355,7 +389,7 @@ impl Collection {
     /// whether Traktor already has this song: the same file, or a song with the same artist and
     /// title (another copy or format of it)
     pub fn has(&self, path: &str, size: u64, artist: &str, title: &str) -> bool {
-        self.find(path, size).is_some() || song_key(artist, title).is_some_and(|k| self.by_song.contains(&k))
+        self.find_listed(path, size).is_some() || song_key(artist, title).is_some_and(|k| self.by_song.contains(&k))
     }
 }
 

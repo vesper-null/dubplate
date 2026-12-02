@@ -423,7 +423,7 @@ pub struct Row {
     pub error: Option<String>,
     /// the genre: the DJ app's (puppi3's track analyzer fills Traktor's), else the file's tag
     pub genre_shown: String,
-    /// the DJ app that knows the song (Traktor or Mixxx, the preferred one first), and its values
+    /// the DJ app that knows the song (Traktor, Mixxx or Serato, the preferred one first), and its values
     pub app: Option<&'static str>,
     pub tk_bpm: Option<f64>,
     pub tk_key: Option<String>,
@@ -512,7 +512,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             pending += usize::from(todo_here);
             let facts = e.and_then(|e| e.facts.as_ref());
             let error = e.and_then(|e| e.error.as_ref());
-            let found = apps.iter().find_map(|(name, c)| c.find(&t.path, t.size).map(|en| (*name, en)));
+            let found = apps.iter().find_map(|(name, c)| c.find_listed(&t.path, t.size).map(|en| (*name, en)));
             let tk = found.map(|(_, en)| en);
             let dif = matches!((facts, tk), (Some(f), Some(tk)) if differs(f, tk));
             let hype = tk.and_then(crate::traktor::Entry::hype);
@@ -827,9 +827,9 @@ fn pick(mut found: Vec<Fit>, set: &SetGenres, counts: &GenreCounts, known: bool,
 /// the Camelot wheel, about as loud, and in the set's genres (its telling ones: "Psytrance", not
 /// "Electronic"). Best first.
 pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Value {
-    // what the DJ app knows (Traktor's or Mixxx's genre, puppi3's hype), else the file
+    // what the DJ app knows (Traktor's, Mixxx's or Serato's genre, puppi3's hype), else the file
     let (apps, _) = crate::mixxx::dj_collections();
-    let app_entry = |path: &str, size: u64| apps.iter().find_map(|(_, c)| c.find(path, size));
+    let app_entry = |path: &str, size: u64| apps.iter().find_map(|(_, c)| c.find_listed(path, size));
     let (mut mine, mut set_hype, mut set_genres) = (Vec::new(), Vec::new(), Vec::new());
     for p in set {
         let app = app_entry(p, std::fs::metadata(crate::paths::longp(p)).map_or(0, |m| m.len()));
@@ -944,7 +944,7 @@ pub fn set_genres(lib: &crate::library::Library, set: &[String]) -> Vec<(String,
     with_store(|st| {
         lib.each(|t| {
             let facts = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime).and_then(|e| e.facts.as_ref());
-            let app = apps.iter().find_map(|(_, c)| c.find(&t.path, t.size));
+            let app = apps.iter().find_map(|(_, c)| c.find_listed(&t.path, t.size));
             let parts = with_online(genre_parts(genre_of(app, facts)), memo.online(&online, &t.n_artist, &t.n_album));
             counts.add(&parts);
             if let Some(&i) = set_at.get(&t.path) {
