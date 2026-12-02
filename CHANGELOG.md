@@ -77,6 +77,18 @@ list is loaded again.
   - The Serato library in your Music folder and the one on each drive are all found by
     themselves. **Settings → DJ apps** can choose one or switch Serato off, and says whose
     grids and cues win when more than one app knows a song. Terminal: `--skip-serato`.
+- **rekordbox too (6 and 7).** dubplate reads a copy of rekordbox's library, so rekordbox can
+  stay open and its own files are never changed.
+  - **From rekordbox…** in Set loads a playlist (playlists in folders, and the History), as does
+    `rekordbox` in the terminal: `dubplate copy rekordbox E:\ --rekordbox --from-playlist "Gigs / Friday"`.
+  - **Rekordbox sticks get rekordbox's prep**: its beat grid, key, hot cues (A–H and on, with
+    their names and colours), memory cues, loops, rating and track colour.
+  - **A rekordbox XML works too** (rekordbox: File → Export Collection in xml format), for older
+    rekordbox and for DJUCED, Cross DJ or Lexicon, which export the same: drop it on Set as a
+    list, or choose it in **Settings → DJ apps** as the library.
+  - **rekordbox playlist files** made in dubplate name the songs rekordbox already has the way
+    its library does, so importing one brings in those songs with their grids and cues instead
+    of new copies. Terminal: `--skip-rekordbox`.
 - **A folder for each set, made in dubplate.** **Browse…** in Set has **＋ New folder** (named
   after your list; change it if you like) and **✎ Rename this folder**, so there's no need to
   open Explorer or Finder first. What dubplate remembers about a folder (songs already copied
@@ -87,7 +99,7 @@ list is loaded again.
   Set, or a folder), how (a rekordbox playlist or a plain set folder), then the name and **Make**.
   The stick gets every ticked song, and also the ones unticked only because they're already in
   your folder or DJ app: a stick has its own memory. A plain stick says how many of the set's
-  songs it has already, and leaves those out. Traktor, Mixxx and Serato playlists still open in
+  songs it has already, and leaves those out. Traktor, Mixxx, Serato and rekordbox playlists still open in
   Set to check first, and Set then offers **Put it on ‹stick› →**. The Sticks page shows the
   stick once (its folder and free space are under **On the stick**), and the ? tips sit beside
   their labels. A stick or rekordbox stick you had chosen in Set before is now the folder there.

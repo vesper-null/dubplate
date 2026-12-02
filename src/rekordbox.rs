@@ -520,6 +520,8 @@ pub struct Report {
     pub mixxx: usize,
     /// songs that got Serato's
     pub serato: usize,
+    /// songs that got rekordbox's
+    pub rekordbox: usize,
 }
 
 /// the playlist's id in the stick's record of where it came from: the same name each time, so
@@ -679,7 +681,7 @@ pub fn export_set(
     });
     let mut tracks = Vec::new();
     let mut errors = Vec::new();
-    let (mut with_traktor, mut with_mixxx, mut with_serato) = (0, 0, 0);
+    let (mut with_traktor, mut with_mixxx, mut with_serato, mut with_rekordbox) = (0, 0, 0, 0);
     for ((song, r), app) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).zip(&found) {
         match r {
             Some(Ok(t)) => {
@@ -687,6 +689,7 @@ pub fn export_set(
                     Some("Traktor") => with_traktor += 1,
                     Some("Mixxx") => with_mixxx += 1,
                     Some("Serato") => with_serato += 1,
+                    Some("rekordbox") => with_rekordbox += 1,
                     _ => {}
                 }
                 tracks.push(t);
@@ -802,6 +805,7 @@ pub fn export_set(
         traktor: with_traktor,
         mixxx: with_mixxx,
         serato: with_serato,
+        rekordbox: with_rekordbox,
         warnings: warnings_before
             .into_iter()
             .chain(too_fine)
@@ -1594,6 +1598,7 @@ mod tests {
         crate::discover::save_setting("traktor_folder", serde_json::Value::from(tk.to_string_lossy().into_owned()));
         crate::discover::save_setting("mixxx_folder", serde_json::Value::from("off"));
         crate::discover::save_setting("serato_folder", serde_json::Value::from("off"));
+        crate::discover::save_setting("rekordbox_folder", serde_json::Value::from("off"));
         let stick = tmp.path().join("stick");
         std::fs::create_dir_all(&stick).unwrap();
         let r = export_set(&stick.to_string_lossy(), "Colours", std::slice::from_ref(song), None, &[], &|_| {}).unwrap();

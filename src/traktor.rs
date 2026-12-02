@@ -277,7 +277,7 @@ pub fn playlist_rows(nml: &Nml, which: Option<&str>) -> Result<Vec<Request>, Str
     let pl = match which.filter(|w| !w.is_empty()) {
         Some(w) => pls.iter().find(|p| p.name == w).ok_or_else(|| format!("There's no playlist “{w}” in that file."))?,
         None => match pls.as_slice() {
-            [] => return Err("That Traktor file has no playlists with songs in them.".into()),
+            [] => return Err(NO_LISTS.into()),
             [one] => one,
             _ => return Err(CHOOSE.into()),
         },
@@ -304,6 +304,9 @@ pub fn playlist_rows(nml: &Nml, which: Option<&str>) -> Result<Vec<Request>, Str
 
 /// what playlist_rows says when the file has several playlists and none was chosen
 pub const CHOOSE: &str = "choose a playlist";
+
+/// what playlist_rows says when the file has no playlists with songs
+pub const NO_LISTS: &str = "That file has no playlists with songs in them.";
 
 /// a collection, looked up by file: the same file name and (where Traktor knows it) size
 #[derive(Default)]

@@ -43,7 +43,7 @@ pub struct There {
     /// the same folder on the DJ computer ("D:\\", "/Volumes/Music"): Settings → DJ apps;
     /// None = the DJ app runs here
     pub at: Option<String>,
-    /// the Traktor collection or Mixxx library, for a playlist for that app: it names the songs
+    /// the Traktor collection, or the Mixxx or rekordbox library, for a playlist for that app: it names the songs
     /// the app has the way the app does
     pub app: Option<Arc<Collection>>,
 }
@@ -57,6 +57,7 @@ impl There {
             app: match fmt {
                 Format::Traktor => crate::traktor::collection().ok().flatten(),
                 Format::Mixxx => crate::mixxx::collection().ok().flatten(),
+                Format::Rekordbox => crate::rekordbox_app::collection().ok().flatten(),
                 _ => None,
             },
         }
@@ -134,15 +135,15 @@ pub fn place(songs: &mut [Song], fmt: Format, there: &There) -> Vec<String> {
         let own = there
             .app
             .as_ref()
-            .filter(|_| matches!(fmt, Format::Traktor | Format::Mixxx) && (there.at.is_some() || under(&s.path, &there.music).is_some()));
+            .filter(|_| matches!(fmt, Format::Traktor | Format::Mixxx | Format::Rekordbox) && (there.at.is_some() || under(&s.path, &there.music).is_some()));
         // a converted copy has another size than the library file the app knows
         let size = std::fs::metadata(paths::longp(&s.src)).map_or(s.size, |m| m.len());
-        let found = own.and_then(|c| c.find(&s.src, size));
+        let found = own.and_then(|c| c.find_listed(&s.src, size));
         if let Some(e) = found.filter(|_| fmt == Format::Traktor) {
             s.loc = Some(e.loc.clone());
         } else if let Some(e) = found.filter(|e| there.at.is_none() || usable(&e.path, there.mac())) {
-            // Mixxx: the file as its library names it (a library read here, while Mixxx runs on
-            // the DJ computer, names files that computer doesn't have: the next branch then)
+            // Mixxx and rekordbox: the file as the library names it (a library read here, while the
+            // app runs on the DJ computer, names files that computer doesn't have: the next branch then)
             s.path = e.path.clone();
         } else if let Some(p) = there.moved(&s.path) {
             s.path = p;
@@ -460,11 +461,12 @@ mod tests {
         assert_eq!(back.entries["D:/:Sets/:Fri/:002 - b é.flac"].path, "D:/Sets/Fri/002 - b é.flac");
         assert_eq!(back.playlists[0].keys[..2], ["D:/:A/:a.mp3", "D:/:Sets/:Fri/:002 - b é.flac"]);
 
-        // rekordbox: the copies, at D:
+        // rekordbox (the collection standing in for its library): a song it has at its own file,
+        // so the import is that song with its grid and cues; the others as copies, at D:
         let mut songs = set.clone();
         assert_eq!(place(&mut songs, Format::Rekordbox, &there).len(), 2);
         let xml = rekordbox_xml("Fri", &songs);
-        assert!(xml.contains("Location=\"file://localhost/D:/Sets/Fri/001%20-%20a.mp3\""), "{xml}");
+        assert!(xml.contains("Location=\"file://localhost/D:/A/a.mp3\""), "{xml}");
         assert!(xml.contains("Location=\"file://localhost/D:/Sets/Fri/002%20-%20b%20%C3%A9.flac\""));
 
         // the .m3u8 stays relative
@@ -490,8 +492,12 @@ mod tests {
         let mut stick = vec![Song { src: "/home/me/Music/A/a.mp3".into(), ..song("E:\\Gig\\001 - a.mp3", "x", "y") }];
         assert!(place(&mut stick, Format::Traktor, &here).is_empty());
         assert!(stick[0].loc.is_none() && stick[0].path == "E:\\Gig\\001 - a.mp3");
-        // with the DJ computer elsewhere, a drive path here isn't one there
-        assert_eq!(place(&mut stick, Format::Rekordbox, &there), ["E:\\Gig\\001 - a.mp3"]);
+        // with the DJ computer elsewhere, a drive path here isn't one there; a song its rekordbox
+        // has is named at its own file there
+        let bare = There { music: "/home/me/Music/".into(), at: Some("D:\\".into()), app: None };
+        assert_eq!(place(&mut stick.clone(), Format::Rekordbox, &bare), ["E:\\Gig\\001 - a.mp3"]);
+        assert!(place(&mut stick, Format::Rekordbox, &there).is_empty());
+        assert_eq!(stick[0].path, "D:/A/a.mp3");
     }
 
     #[test]

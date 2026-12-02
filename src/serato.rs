@@ -36,7 +36,7 @@ fn text(b: &[u8]) -> String {
 
 /// a key as Serato writes it ("Am", "A#m", "Bbm", "F#", or Camelot "8A", Open Key "1m") in
 /// rekordbox's names, as Mixxx's are
-fn key_name(k: &str) -> Option<String> {
+pub(crate) fn key_name(k: &str) -> Option<String> {
     const N: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
     let name = |pc: i64, minor: bool| Some(format!("{}{}", N[pc.rem_euclid(12) as usize], if minor { "m" } else { "" }));
     let k = k.trim();

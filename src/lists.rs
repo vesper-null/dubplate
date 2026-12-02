@@ -66,11 +66,14 @@ pub fn is_nml(filename: &str, data: &[u8]) -> bool {
         || decode(&data[..data.len().min(512)]).contains("<NML ")
 }
 
-/// read a song list; `playlist` picks one from a Traktor file that has several
+/// read a song list; `playlist` picks one from a Traktor or rekordbox file that has several
 /// (traktor::CHOOSE when one has to be picked)
 pub fn read_list(filename: &str, data: &[u8], playlist: Option<&str>) -> Result<Vec<Request>, String> {
     if is_nml(filename, data) {
         return crate::traktor::playlist_rows(&crate::traktor::parse(&decode(data))?, playlist);
+    }
+    if crate::rekordbox_app::is_xml(data) {
+        return crate::traktor::playlist_rows(&crate::rekordbox_app::parse_xml(&decode(data))?, playlist);
     }
     let ext = splitext(&filename.to_lowercase()).1.to_string();
     let table = match ext.as_str() {
@@ -324,7 +327,7 @@ pub fn read_m3u(text: &str) -> Vec<Request> {
 }
 
 /// "file:///home/me/My%20Song.mp3" (how VLC and some apps save playlists) -> a normal path
-fn file_uri_to_path(line: &str) -> String {
+pub(crate) fn file_uri_to_path(line: &str) -> String {
     if line.len() < 7 || !line[..7].eq_ignore_ascii_case("file://") {
         return line.to_string();
     }
