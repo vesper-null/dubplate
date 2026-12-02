@@ -185,6 +185,22 @@ pub fn isdir(p: &str) -> bool {
     Path::new(p).is_dir()
 }
 
+/// the tops of the drives that may be plugged in: C:\ to Z:\, a Mac's /Volumes/…, Linux's
+/// /media/… (where DJ apps keep a library per drive)
+pub fn drives() -> Vec<String> {
+    let subdirs = |d: &str| -> Vec<String> {
+        std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path().to_string_lossy().into_owned()).collect()
+    };
+    if WINDOWS {
+        ('C'..='Z').map(|d| format!("{d}:\\")).collect()
+    } else if cfg!(target_os = "macos") {
+        subdirs("/Volumes")
+    } else {
+        let user = std::env::var("USER").unwrap_or_default();
+        [format!("/media/{user}"), format!("/run/media/{user}"), "/media".to_string()].iter().flat_map(|d| subdirs(d)).collect()
+    }
+}
+
 /// the computer a Windows shared folder is on (\\host\share\… or //host/share/…); None for
 /// anything else, and on Linux and the Mac (where // is just a path)
 pub fn share_host(p: &str) -> Option<&str> {

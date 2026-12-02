@@ -89,6 +89,20 @@ list is loaded again.
   - **rekordbox playlist files** made in dubplate name the songs rekordbox already has the way
     its library does, so importing one brings in those songs with their grids and cues instead
     of new copies. Terminal: `--skip-rekordbox`.
+- **And VirtualDJ.** dubplate reads VirtualDJ's database and lists and never writes to them, so
+  VirtualDJ can stay open.
+  - **From VirtualDJ…** in Set loads a list (lists in folders, and the History), as does
+    `virtualdj` in the terminal: `dubplate copy virtualdj E:\ --rekordbox --from-playlist "Gigs / Friday"`.
+    The playlists and virtual folders of VirtualDJ 2023 and older are read too, and a
+    `.vdjfolder` file can be dropped on Set as a list.
+  - **Rekordbox sticks get VirtualDJ's prep**: its beat grid (the fluid grids of VirtualDJ
+    2026 too), key, hot cues with their names and colours, cue points, saved loops, rating and
+    track colour.
+  - VirtualDJ's home folder and the VirtualDJ folder on each drive are found by themselves;
+    **Settings → DJ apps** can choose the home folder or switch VirtualDJ off.
+  - **VirtualDJ playlist files** (`.vdjfolder`): put one in VirtualDJ's MyLists folder and it
+    shows in Lists, naming the songs VirtualDJ already has the way its database does.
+    Terminal: `--playlist=virtualdj`, `--skip-virtualdj`.
 - **A folder for each set, made in dubplate.** **Browse…** in Set has **＋ New folder** (named
   after your list; change it if you like) and **✎ Rename this folder**, so there's no need to
   open Explorer or Finder first. What dubplate remembers about a folder (songs already copied

@@ -24,6 +24,7 @@ mod paths;
 mod picks;
 mod playlists;
 mod rekordbox_app;
+mod virtualdj;
 mod serato;
 mod rekordbox;
 mod server;
@@ -110,9 +111,9 @@ struct ServeArgs {
 
 #[derive(Args)]
 struct FindArgs {
-    /// your list: .csv .tsv .xlsx .txt .m3u .pls, a Traktor .nml or rekordbox .xml, or the word
-    /// traktor, mixxx, serato or rekordbox for that app's own playlists (and Mixxx's and Serato's
-    /// crates)
+    /// your list: .csv .tsv .xlsx .txt .m3u .pls, a Traktor .nml, rekordbox .xml or VirtualDJ
+    /// .vdjfolder, or the word traktor, mixxx, serato, rekordbox or virtualdj for that app's own
+    /// playlists (and Mixxx's and Serato's crates, VirtualDJ's lists)
     list: String,
     /// which playlist, when the list (e.g. your whole Traktor collection, or Mixxx) has several
     #[arg(long, value_name = "NAME")]
@@ -126,9 +127,9 @@ struct FindArgs {
 
 #[derive(Args)]
 struct CopyArgs {
-    /// your list: .csv .tsv .xlsx .txt .m3u .pls, a Traktor .nml or rekordbox .xml, or the word
-    /// traktor, mixxx, serato or rekordbox for that app's own playlists (and Mixxx's and Serato's
-    /// crates)
+    /// your list: .csv .tsv .xlsx .txt .m3u .pls, a Traktor .nml, rekordbox .xml or VirtualDJ
+    /// .vdjfolder, or the word traktor, mixxx, serato, rekordbox or virtualdj for that app's own
+    /// playlists (and Mixxx's and Serato's crates, VirtualDJ's lists)
     list: String,
     /// which playlist, when the list (e.g. your whole Traktor collection, or Mixxx) has several
     #[arg(long, value_name = "NAME")]
@@ -144,8 +145,9 @@ struct CopyArgs {
     /// also write a playlist file in list order, with the songs copied there before: --playlist
     /// (playlist.m3u8, for any app), --playlist=traktor (NAME.nml: Traktor's Import Playlist),
     /// --playlist=mixxx (NAME.m3u8 with full paths: Mixxx's Import Playlist) or
-    /// --playlist=rekordbox (NAME.xml)
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "m3u", value_parser = ["m3u", "traktor", "mixxx", "rekordbox"])]
+    /// --playlist=rekordbox (NAME.xml) or --playlist=virtualdj (NAME.vdjfolder: a list in VirtualDJ's
+    /// MyLists folder)
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "m3u", value_parser = ["m3u", "traktor", "mixxx", "rekordbox", "virtualdj"])]
     playlist: Option<String>,
     /// leave out songs your Traktor collection already has (the same file, or the same artist
     /// and title); the collection is the one in Settings → DJ apps, or Traktor's usual place
@@ -161,6 +163,10 @@ struct CopyArgs {
     /// title)
     #[arg(long)]
     skip_rekordbox: bool,
+    /// leave out songs your VirtualDJ library already has (the same file, or the same artist and
+    /// title)
+    #[arg(long)]
+    skip_virtualdj: bool,
     /// show what would happen, copy nothing
     #[arg(long, short = 'n')]
     dry_run: bool,
@@ -174,7 +180,7 @@ struct CopyArgs {
     /// make a rekordbox USB: DEST is the stick; the list becomes a playlist in the decks'
     /// library browser, with beat grids, BPM, key and waveforms (no rekordbox needed).
     /// The stick's library is backed up first.
-    #[arg(long, conflicts_with_all = ["usb", "folders", "number", "playlist", "skip_traktor", "skip_mixxx", "skip_serato", "skip_rekordbox"])]
+    #[arg(long, conflicts_with_all = ["usb", "folders", "number", "playlist", "skip_traktor", "skip_mixxx", "skip_serato", "skip_rekordbox", "skip_virtualdj"])]
     rekordbox: bool,
     /// what --rekordbox converts songs older decks can't play (FLAC, ALAC, AAC, Ogg, hi-res;
     /// Opus and WMA need ffmpeg) to;
@@ -455,6 +461,7 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
         "mixxx" => Some(("Mixxx", mixxx::playlists())),
         "serato" => Some(("Serato", serato::crates())),
         "rekordbox" => Some(("rekordbox", rekordbox_app::playlists())),
+        "virtualdj" | "vdj" => Some(("VirtualDJ", virtualdj::playlists())),
         "traktor" => Some((
             "Traktor",
             traktor::collection_file().and_then(|f| match f {
@@ -524,10 +531,11 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
         },
     };
     let read = match &app_lists {
-        Some((app @ ("Mixxx" | "Serato" | "rekordbox"), n)) => traktor::playlist_rows(n, from_playlist).map_err(|e| {
+        Some((app @ ("Mixxx" | "Serato" | "rekordbox" | "VirtualDJ"), n)) => traktor::playlist_rows(n, from_playlist).map_err(|e| {
             let what = match *app {
                 "Mixxx" => "playlists or crates",
                 "Serato" => "crates",
+                "VirtualDJ" => "lists",
                 _ => "playlists",
             };
             if e == traktor::NO_LISTS { format!("{app} has no {what} with songs in them.") } else { e }
@@ -545,6 +553,7 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
             let what = match &app_lists {
                 Some(("Mixxx", _)) => "Mixxx has several playlists and crates".to_string(),
                 Some(("Serato", _)) => "Serato has several crates".to_string(),
+                Some(("VirtualDJ", _)) => "VirtualDJ has several lists".to_string(),
                 Some((app, _)) => format!("{app} has several playlists"),
                 None => format!("{list} has several playlists"),
             };
@@ -791,6 +800,9 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 if r.rekordbox > 0 {
                     println!("{}{} with rekordbox's beat grid, key and cue points.{}", c.d, r.rekordbox, c.x);
                 }
+                if r.virtualdj > 0 {
+                    println!("{}{} with VirtualDJ's beat grid, key and cue points.{}", c.d, r.virtualdj, c.x);
+                }
                 if let Some(b) = &r.backup {
                     println!("{}The stick's library from before is backed up ({b}); `dubplate restore-stick` puts it back.{}", c.d, c.x);
                 }
@@ -819,12 +831,13 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
     // a USB stick remembers per playlist folder; a folder remembers itself
     let usb_target = usb_format.as_ref().map(|_| copy::usb_folder(&dest, &list_name));
     // leave out songs a DJ app already has (--skip-traktor, --skip-mixxx, --skip-serato,
-    // --skip-rekordbox)
-    let skips: [(bool, &str, &str, &str, mixxx::CollectionSource); 4] = [
+    // --skip-rekordbox, --skip-virtualdj)
+    let skips: [(bool, &str, &str, &str, mixxx::CollectionSource); 5] = [
         (a.skip_traktor, "Traktor", "--skip-traktor", "traktor_folder", traktor::collection),
         (a.skip_mixxx, "Mixxx", "--skip-mixxx", "mixxx_folder", mixxx::collection),
         (a.skip_serato, "Serato", "--skip-serato", "serato_folder", serato::collection),
         (a.skip_rekordbox, "rekordbox", "--skip-rekordbox", "rekordbox_folder", rekordbox_app::collection),
+        (a.skip_virtualdj, "VirtualDJ", "--skip-virtualdj", "virtualdj_folder", virtualdj::collection),
     ];
     for (on, app, flag, setting, collection) in skips {
         if !on {
@@ -982,6 +995,7 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                         match fmt {
                             playlists::Format::Traktor => "Traktor",
                             playlists::Format::Mixxx => "Mixxx",
+                            playlists::Format::VirtualDJ => "VirtualDJ",
                             _ => "rekordbox",
                         },
                         if discover::setting_str("dj_music").is_some() {

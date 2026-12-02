@@ -75,6 +75,10 @@ pub fn read_list(filename: &str, data: &[u8], playlist: Option<&str>) -> Result<
     if crate::rekordbox_app::is_xml(data) {
         return crate::traktor::playlist_rows(&crate::rekordbox_app::parse_xml(&decode(data))?, playlist);
     }
+    if crate::virtualdj::is_vdjfolder(data) {
+        let name = splitext(basename(&filename.replace('\\', "/"))).0.to_string();
+        return crate::traktor::playlist_rows(&crate::virtualdj::folder_nml(&name, &decode(data))?, playlist);
+    }
     let ext = splitext(&filename.to_lowercase()).1.to_string();
     let table = match ext.as_str() {
         ".xlsx" | ".xlsm" => read_xlsx(data)?,

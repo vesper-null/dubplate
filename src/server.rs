@@ -458,7 +458,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(), "music_away": music_away,
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -821,11 +821,12 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         }
         "/api/match" => {
             let source = s(b, "source");
-            let reqs = if matches!(source, "mixxx" | "serato" | "rekordbox") {
-                // a playlist or crate from the Mixxx, Serato or rekordbox library (Settings → DJ apps)
+            let reqs = if matches!(source, "mixxx" | "serato" | "rekordbox" | "virtualdj") {
+                // a playlist or crate from the Mixxx, Serato, rekordbox or VirtualDJ library (Settings → DJ apps)
                 let (app, what, lists) = match source {
                     "mixxx" => ("Mixxx", "playlists or crates", crate::mixxx::playlists()),
                     "serato" => ("Serato", "crates", crate::serato::crates()),
+                    "virtualdj" => ("VirtualDJ", "lists", crate::virtualdj::playlists()),
                     _ => ("rekordbox", "playlists", crate::rekordbox_app::playlists()),
                 };
                 let nml = match lists {
@@ -1206,6 +1207,7 @@ fn settings_view(ctx: &Ctx) -> Value {
         "mixxx": mixxx_view(),
         "serato": serato_view(),
         "rekordbox": rekordbox_view(),
+        "virtualdj": virtualdj_view(),
         "dj_prefer": crate::mixxx::preferred(),
         // where Traktor's / rekordbox's computer has the music folder, for playlist files
         "dj_music": discover::setting_str("dj_music"),
@@ -1317,6 +1319,29 @@ fn rekordbox_view() -> Value {
     v
 }
 
+/// the VirtualDJ folders in use (its home folder and the drives'), for the Settings panel
+fn virtualdj_view() -> Value {
+    let set = discover::setting_str("virtualdj_folder");
+    let off = set.as_deref() == Some("off");
+    let mut v = json!({"off": off, "folder": set.filter(|s| s != "off")});
+    match crate::virtualdj::library_dirs() {
+        Err(e) => v["error"] = Value::from(crate::rekordbox::sentence(&e)),
+        Ok(d) if d.is_empty() => {}
+        Ok(d) => {
+            v["folders"] = json!(d);
+            match (crate::virtualdj::collection(), crate::virtualdj::playlists()) {
+                (Ok(Some(c)), Ok(Some(n))) => {
+                    v["songs"] = Value::from(c.len());
+                    v["playlists"] = Value::from(crate::traktor::playlists_with_songs(&n).len());
+                }
+                (Err(e), _) | (_, Err(e)) => v["error"] = Value::from(crate::rekordbox::sentence(&e)),
+                _ => {}
+            }
+        }
+    }
+    v
+}
+
 /// the Serato libraries in use (its Music folder's and the drives'), for the Settings panel
 fn serato_view() -> Value {
     let set = discover::setting_str("serato_folder");
@@ -1399,6 +1424,14 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
         Some("off") => Some(Some("off".into())),
         Some(f) => Some(Some(crate::rekordbox_app::check_setting(f)?)),
     };
+    // VirtualDJ: "" = its own place, "off", or its home folder (or database.xml, or the drive
+    // with a VirtualDJ folder)
+    let virtualdj: Option<Option<String>> = match b.get("virtualdj_folder").and_then(Value::as_str).map(str::trim) {
+        None => None,
+        Some("") => Some(None),
+        Some("off") => Some(Some("off".into())),
+        Some(f) => Some(Some(crate::virtualdj::check_setting(f)?)),
+    };
     // where finished downloads go: a folder name inside the main music folder, "" = left in place
     let move_downloads: Option<Option<String>> = match b.get("move_downloads").and_then(Value::as_str).map(str::trim) {
         None => None,
@@ -1416,7 +1449,7 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     };
     let prefer = match b.get("dj_prefer").and_then(Value::as_str) {
         None => None,
-        Some(p @ ("traktor" | "mixxx" | "serato" | "rekordbox")) => Some(p.to_string()),
+        Some(p @ ("traktor" | "mixxx" | "serato" | "rekordbox" | "virtualdj")) => Some(p.to_string()),
         Some(_) => return Err("Unknown DJ app.".into()),
     };
     let music = match b.get("music").and_then(Value::as_str) {
@@ -1545,6 +1578,11 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     match rekordbox {
         Some(Some(f)) => discover::save_setting("rekordbox_folder", Value::from(f)),
         Some(None) => discover::remove_setting("rekordbox_folder"),
+        None => {}
+    }
+    match virtualdj {
+        Some(Some(f)) => discover::save_setting("virtualdj_folder", Value::from(f)),
+        Some(None) => discover::remove_setting("virtualdj_folder"),
         None => {}
     }
     if let Some(p) = prefer {

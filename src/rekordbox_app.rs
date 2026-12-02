@@ -54,12 +54,12 @@ fn code_rgb(code: i64) -> Option<u32> {
     Some(u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b))
 }
 
-fn usable_bpm(b: f64) -> Option<f64> {
+pub(crate) fn usable_bpm(b: f64) -> Option<f64> {
     (b.is_finite() && b > 20.0 && b < 400.0).then_some(b)
 }
 
 /// a file on a disk ("C:/…", "/Users/…", "//server/…"), not a song from a streaming service
-fn is_file_path(p: &str) -> bool {
+pub(crate) fn is_file_path(p: &str) -> bool {
     let b = p.as_bytes();
     p.starts_with('/') || p.starts_with('\\') || (b.len() > 2 && b[1] == b':' && b[0].is_ascii_alphabetic())
 }
@@ -315,11 +315,11 @@ pub fn is_xml(data: &[u8]) -> bool {
     crate::lists::decode(&data[..data.len().min(1024)]).contains("<DJ_PLAYLISTS")
 }
 
-fn attr<'a>(n: roxmltree::Node<'a, '_>, a: &str) -> &'a str {
+pub(crate) fn attr<'a>(n: roxmltree::Node<'a, '_>, a: &str) -> &'a str {
     n.attribute(a).unwrap_or("").trim()
 }
 
-fn num(n: roxmltree::Node<'_, '_>, a: &str) -> Option<f64> {
+pub(crate) fn num(n: roxmltree::Node<'_, '_>, a: &str) -> Option<f64> {
     n.attribute(a).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite())
 }
 

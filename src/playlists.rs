@@ -1,9 +1,9 @@
-//! Playlist files written next to copied songs: .m3u8 (any app), a Traktor .nml, a Mixxx .m3u8
-//! or a rekordbox collection .xml. Each lists the songs where they were copied to, in the list's
+//! Playlist files written next to copied songs: .m3u8 (any app), a Traktor .nml, a Mixxx .m3u8,
+//! a rekordbox collection .xml or a VirtualDJ list (.vdjfolder). Each lists the songs where they were copied to, in the list's
 //! order.
 //!
 //! The plain .m3u8 names each song relative to itself, so it works from any computer that opens
-//! the folder. Traktor, Mixxx and rekordbox get full paths, as the computer they run on sees them:
+//! the folder. Traktor, Mixxx, rekordbox and VirtualDJ get full paths, as the computer they run on sees them:
 //! songs in the Traktor collection or Mixxx library are listed where that app has them (so their
 //! grids and cues come along), songs in the music folder where the DJ computer has that folder
 //! (Settings → DJ apps), and anything else where it is here.
@@ -21,6 +21,8 @@ pub enum Format {
     /// a .m3u8 with full paths, for Mixxx's Import Playlist
     Mixxx,
     Rekordbox,
+    /// a .vdjfolder: a list in VirtualDJ's MyLists folder
+    VirtualDJ,
 }
 
 impl Format {
@@ -30,6 +32,7 @@ impl Format {
             "traktor" | "nml" => Some(Format::Traktor),
             "mixxx" => Some(Format::Mixxx),
             "rekordbox" | "xml" => Some(Format::Rekordbox),
+            "virtualdj" | "vdj" | "vdjfolder" => Some(Format::VirtualDJ),
             _ => None,
         }
     }
@@ -58,6 +61,7 @@ impl There {
                 Format::Traktor => crate::traktor::collection().ok().flatten(),
                 Format::Mixxx => crate::mixxx::collection().ok().flatten(),
                 Format::Rekordbox => crate::rekordbox_app::collection().ok().flatten(),
+                Format::VirtualDJ => crate::virtualdj::collection().ok().flatten(),
                 _ => None,
             },
         }
@@ -135,14 +139,14 @@ pub fn place(songs: &mut [Song], fmt: Format, there: &There) -> Vec<String> {
         let own = there
             .app
             .as_ref()
-            .filter(|_| matches!(fmt, Format::Traktor | Format::Mixxx | Format::Rekordbox) && (there.at.is_some() || under(&s.path, &there.music).is_some()));
+            .filter(|_| matches!(fmt, Format::Traktor | Format::Mixxx | Format::Rekordbox | Format::VirtualDJ) && (there.at.is_some() || under(&s.path, &there.music).is_some()));
         // a converted copy has another size than the library file the app knows
         let size = std::fs::metadata(paths::longp(&s.src)).map_or(s.size, |m| m.len());
         let found = own.and_then(|c| c.find_listed(&s.src, size));
         if let Some(e) = found.filter(|_| fmt == Format::Traktor) {
             s.loc = Some(e.loc.clone());
         } else if let Some(e) = found.filter(|e| there.at.is_none() || usable(&e.path, there.mac())) {
-            // Mixxx and rekordbox: the file as the library names it (a library read here, while the
+            // Mixxx, rekordbox and VirtualDJ: the file as the library names it (a library read here, while the
             // app runs on the DJ computer, names files that computer doesn't have: the next branch then)
             s.path = e.path.clone();
         } else if let Some(p) = there.moved(&s.path) {
@@ -182,6 +186,8 @@ fn write_to(dest: &str, name: &str, mut songs: Vec<Song>, fmt: Format, there: &T
         // Mixxx's Import Playlist names the playlist after the file
         Format::Mixxx => (crate::copy::safe(name), "m3u8", mixxx_m3u(songs)),
         Format::Rekordbox => (crate::copy::safe(name), "xml", rekordbox_xml(name, songs)),
+        // VirtualDJ names the list after the file
+        Format::VirtualDJ => (crate::copy::safe(name), "vdjfolder", vdjfolder(songs)),
     };
     let mut k = 1;
     loop {
@@ -292,6 +298,27 @@ pub fn rekordbox_xml(name: &str, songs: &[Song]) -> String {
         let _ = writeln!(o, "        <TRACK Key=\"{id}\"/>");
     }
     o.push_str("      </NODE>\n    </NODE>\n  </PLAYLISTS>\n</DJ_PLAYLISTS>\n");
+    o
+}
+
+/// a VirtualDJ list, in the list's order: in VirtualDJ's MyLists folder it shows as a list (and
+/// opens from anywhere in its browser); each song's size helps it find the songs it has
+pub fn vdjfolder(songs: &[Song]) -> String {
+    use std::fmt::Write;
+    let mut o = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VirtualFolder noDuplicates=\"no\" ordered=\"yes\">\n");
+    for (i, s) in songs.iter().enumerate() {
+        let _ = write!(o, " <song path=\"{}\"", xml_attr(&s.path));
+        if s.size > 0 {
+            let _ = write!(o, " size=\"{}\"", s.size);
+        }
+        for (a, v) in [("artist", &s.artist), ("title", &s.title)] {
+            if !v.is_empty() {
+                let _ = write!(o, " {a}=\"{}\"", xml_attr(v));
+            }
+        }
+        let _ = writeln!(o, " idx=\"{i}\" />");
+    }
+    o.push_str("</VirtualFolder>\n");
     o
 }
 

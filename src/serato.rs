@@ -370,18 +370,7 @@ fn from_file(e: &mut Entry) {
 /// the Serato libraries on this computer: the Music folder's, and one at the top of each drive
 pub fn find_libraries() -> Vec<String> {
     let mut places = vec![join(&join(&paths::home(), "Music"), FOLDER)];
-    let subdirs = |d: &str| -> Vec<String> {
-        std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path().to_string_lossy().into_owned()).collect()
-    };
-    let drives: Vec<String> = if paths::WINDOWS {
-        ('C'..='Z').map(|d| format!("{d}:\\")).collect()
-    } else if cfg!(target_os = "macos") {
-        subdirs("/Volumes")
-    } else {
-        let user = std::env::var("USER").unwrap_or_default();
-        [format!("/media/{user}"), format!("/run/media/{user}"), "/media".to_string()].iter().flat_map(|d| subdirs(d)).collect()
-    };
-    places.extend(drives.iter().map(|d| join(d, FOLDER)));
+    places.extend(paths::drives().iter().map(|d| join(d, FOLDER)));
     let mut found: Vec<String> = Vec::new();
     for p in places {
         if paths::isfile(&join(&p, DATABASE)) && !found.contains(&p) {

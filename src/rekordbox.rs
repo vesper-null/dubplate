@@ -522,6 +522,8 @@ pub struct Report {
     pub serato: usize,
     /// songs that got rekordbox's
     pub rekordbox: usize,
+    /// songs that got VirtualDJ's
+    pub virtualdj: usize,
 }
 
 /// the playlist's id in the stick's record of where it came from: the same name each time, so
@@ -681,7 +683,7 @@ pub fn export_set(
     });
     let mut tracks = Vec::new();
     let mut errors = Vec::new();
-    let (mut with_traktor, mut with_mixxx, mut with_serato, mut with_rekordbox) = (0, 0, 0, 0);
+    let (mut with_traktor, mut with_mixxx, mut with_serato, mut with_rekordbox, mut with_virtualdj) = (0, 0, 0, 0, 0);
     for ((song, r), app) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).zip(&found) {
         match r {
             Some(Ok(t)) => {
@@ -690,6 +692,7 @@ pub fn export_set(
                     Some("Mixxx") => with_mixxx += 1,
                     Some("Serato") => with_serato += 1,
                     Some("rekordbox") => with_rekordbox += 1,
+                    Some("VirtualDJ") => with_virtualdj += 1,
                     _ => {}
                 }
                 tracks.push(t);
@@ -806,6 +809,7 @@ pub fn export_set(
         mixxx: with_mixxx,
         serato: with_serato,
         rekordbox: with_rekordbox,
+        virtualdj: with_virtualdj,
         warnings: warnings_before
             .into_iter()
             .chain(too_fine)
