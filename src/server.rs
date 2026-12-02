@@ -341,6 +341,8 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
         (json!({"error": "The Soulseek connection can only be tested on the computer dubplate is running on."}), false)
     } else if path == "/api/install_ffmpeg" && !here {
         (json!({"error": "ffmpeg can only be installed on the computer dubplate is running on."}), false)
+    } else if path == "/api/rename" && !here {
+        (json!({"error": "Folders can only be renamed on the computer dubplate is running on."}), false)
     } else if matches!(path.as_str(), "/api/update/apply" | "/api/update/rollback" | "/api/update/settings") && !here {
         (json!({"error": "dubplate can only be updated on the computer it's running on."}), false)
     } else {
@@ -947,6 +949,24 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             json!({"files": lib.view().search(s(b, "q"), prefer)})
         }
         "/api/copy" => start_copy(ctx, b),
+        // the folder browser: a new folder, renaming one
+        "/api/mkdir" => match crate::folders::make(s(b, "parent"), s(b, "name")) {
+            Ok(p) => json!({"path": p}),
+            Err(e) => json!({"error": e}),
+        },
+        "/api/rename" => {
+            let busy: Vec<String> = JOBS.lock().unwrap().values().filter(|j| !j.finished).map(|j| j.dest.clone()).collect();
+            let mut keep = lib.roots();
+            keep.push(paths::app_dir());
+            if RB_BUSY.load(std::sync::atomic::Ordering::SeqCst) {
+                json!({"error": "A stick is being made right now. Rename the folder once that's done."})
+            } else {
+                match crate::folders::rename(s(b, "path"), s(b, "name"), &keep, &busy) {
+                    Ok(p) => json!({"path": p, "playlists": crate::folders::playlists_in(&p)}),
+                    Err(e) => json!({"error": e}),
+                }
+            }
+        }
         // BPM, key and loudness (the Library view)
         "/api/analysis/library" => crate::analysis::library(lib, b),
         "/api/duplicates" => crate::analysis::duplicates(lib),

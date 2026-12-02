@@ -18,7 +18,7 @@ static BAD_CHARS: LazyLock<Regex> =
 const MAX_NAME: usize = 240;
 
 /// Windows (and so FAT32 sticks used with it) refuses these names, with any extension
-const RESERVED: &[&str] = &[
+pub(crate) const RESERVED: &[&str] = &[
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
@@ -679,6 +679,38 @@ impl Ledger {
             }
         }
         out
+    }
+
+    /// The folder `from` was renamed `to` (in dubplate's folder browser): what was copied into it,
+    /// or into folders in it, is remembered at the new name. `to` wasn't there before the rename,
+    /// so anything once remembered there is forgotten (a folder of that name since deleted).
+    pub fn moved(from: &str, to: &str) {
+        if normcase(from) == normcase(to) {
+            return; // only the case changed, where case doesn't count: every path still works
+        }
+        let _g = LEDGER_LOCK.lock().unwrap();
+        let mut d = Self::load();
+        if d.is_empty() {
+            return;
+        }
+        let re = |p: &str| crate::folders::under(p, from).map(|rest| format!("{to}{rest}"));
+        let gone = |p: &str| crate::folders::under(p, to).is_some();
+        let mut out: HashMap<String, HashMap<String, String>> = HashMap::with_capacity(d.len());
+        for (k, m) in d.drain() {
+            if gone(&k) {
+                continue;
+            }
+            let m: HashMap<String, String> = m
+                .into_iter()
+                .filter(|(_, c)| !gone(c))
+                .map(|(s, c)| (s, re(&c).unwrap_or(c)))
+                .collect();
+            let k = re(&k).map_or(k, |n| Self::key(&n));
+            out.entry(k).or_default().extend(m);
+        }
+        if let Ok(j) = serde_json::to_vec(&out) {
+            let _ = paths::write_atomic(&Self::file(), &j);
+        }
     }
 }
 

@@ -14,6 +14,7 @@
 mod analysis;
 mod copy;
 mod discover;
+mod folders;
 mod genres;
 mod library;
 mod lists;

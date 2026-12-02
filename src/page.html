@@ -35,6 +35,12 @@ select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:4px 6
 .browser{margin-top:8px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;display:none}
 .browser div{padding:6px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-size:14px}
 .browser div:hover{background:var(--bg)}
+.browser div.brtools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;cursor:default}
+.browser div.brtools:hover{background:none}
+.brtools button{padding:4px 10px;font-size:13px}
+.brtools form{display:flex;gap:6px;flex:1;flex-wrap:wrap}
+.brtools input{flex:1;min-width:10em}
+.brtools .brmsg{margin:2px 0 0;width:100%}
 .small{font-size:13px;color:var(--mute)}
 .summary{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .pill{border-radius:999px;padding:6px 14px;font-weight:600;font-size:14px;cursor:pointer;border:2px solid transparent}
@@ -308,7 +314,7 @@ button.keytip{cursor:pointer}
 <h3>3. Send them somewhere</h3>
 <p>Pick where the set goes in the panel beside the list. Changing it never changes the list: songs already there are just marked.</p>
 <ul>
-<li><b>Copy to a folder</b> (e.g. the music folder Traktor or Mixxx uses): the files are copied exactly as they are.</li>
+<li><b>Copy to a folder</b> (e.g. the music folder Traktor or Mixxx uses): the files are copied exactly as they are. <b>＋ New folder</b> in Browse… makes a folder for the set, named after your list.</li>
 <li><b>Make a USB for the decks</b>: one numbered playlist folder on the stick. Anything older CDJs/XDJs can't play (FLAC, Opus, ALAC, hi-res) is converted to AIFF or MP3; tags and artwork are kept. On the deck, browse the stick in its <b>folder</b> view.</li>
 <li><b>Rekordbox USB</b>: a stick the decks read like one made in rekordbox. Your set becomes a playlist in the deck's library browser (under PLAYLIST) with BPM, key, beat grids and waveforms, without rekordbox. Each song is analysed once and remembered. Several sets can share a stick, and sending a set with the same name again replaces it. The stick's library is backed up before every export, and <b>Restore…</b> puts a backup back. Try a stick on your decks before a gig.</li>
 </ul>
@@ -1137,10 +1143,29 @@ $('#dlmissing').onclick=()=>{const rows=[['Row','Song','Problem','What your libr
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download=LISTNAME+' - missing songs.csv';a.click()};
 
 // ---- Set: sending it
-async function ls(p){const r=await api('/api/ls?path='+encodeURIComponent(p));const b=$('#browser');b.style.display='block';
- b.innerHTML=(r.parent!=null?`<div data-p="${esc(r.parent)}">⬆ Up one level</div>`:'')+(r.path?`<div class="small" style="cursor:default">In <b>${esc(r.path)}</b> (${r.free} free) · click a folder to open it</div><div data-use="${esc(r.path)}" style="color:var(--acc)">✓ ${rbMode()?'Use this stick':'Copy into this folder'}</div>`:`<div class="small" style="cursor:default">This PC: pick a drive</div>`)+(r.error?`<div class="small" style="color:var(--bad)">${esc(r.error)}</div>`:'')+r.dirs.map(d=>`<div data-p="${esc(d.path)}">📁 ${esc(d.name)}</div>`).join('')}
+let BR=null; // what the browser shows
+async function ls(p){const r=BR=await api('/api/ls?path='+encodeURIComponent(p));const b=$('#browser');b.style.display='block';
+ b.innerHTML=(r.parent!=null?`<div data-p="${esc(r.parent)}">⬆ Up one level</div>`:'')+(r.path?`<div class="small" style="cursor:default">In <b>${esc(r.path)}</b> (${r.free} free) · click a folder to open it</div><div data-use="${esc(r.path)}" style="color:var(--acc)">✓ ${rbMode()?'Use this stick':'Copy into this folder'}</div><div class="brtools"><button type="button" data-act="new">＋ New folder</button>${r.parent?'<button type="button" data-act="ren">✎ Rename this folder</button>':''}</div>`:`<div class="small" style="cursor:default">This PC: pick a drive</div>`)+(r.error?`<div class="small" style="color:var(--bad)">${esc(r.error)}</div>`:'')+r.dirs.map(d=>`<div data-p="${esc(d.path)}">📁 ${esc(d.name)}</div>`).join('')}
+// a new folder (named after the list) or a new name for the one open, typed in the browser
+function brForm(kind){const t=$('#browser .brtools'),nu=kind==='new';
+ const v=nu?((LISTNAME&&LISTNAME!=='pasted list'?LISTNAME:'')||'New set').replace(/[<>:"\/\\|?*\x00-\x1f]/g,'-').trim():BR.path.split(/[\\/]/).pop();
+ t.innerHTML=`<form data-form="${kind}"><input type="text" name="n" value="${esc(v)}" spellcheck="false" aria-label="${nu?'Name of the new folder':'New name for this folder'}"><button class="primary">${nu?'Make it':'Rename'}</button><button type="button" data-act="cancel">Cancel</button></form><p class="small brmsg" role="status"></p>`;
+ const i=t.querySelector('input');i.focus();i.select()}
+// paths kept for each kind of destination follow a renamed folder
+function renamed(from,to){const sep=from.includes('\\')?'\\':'/';for(const m in DEST){const d=DEST[m];if(d===from||(d&&d.startsWith(from+sep)))DEST[m]=to+d.slice(from.length)}$('#dest').value=DEST[MODE]||'';remember()}
+$('#browser').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,nu=f.dataset.form==='new',at=BR.path,msg=$('#browser .brmsg'),btns=f.querySelectorAll('button');
+ btns.forEach(x=>x.disabled=true);
+ const res=nu?await api('/api/mkdir',{parent:at,name:f.n.value}):await api('/api/rename',{path:at,name:f.n.value});
+ if(res.error){msg.textContent=res.error;msg.style.color='var(--bad)';btns.forEach(x=>x.disabled=false);f.n.focus();return}
+ if(nu)$('#dest').value=DEST[MODE]=res.path;else renamed(at,res.path);
+ await ls(res.path);if(!nu)checkCopied();if(rbMode())rbBackups();
+ const note=nu?`Made “${res.path.split(/[\\/]/).pop()}”. Click ✓ to ${rbMode()?'use it':'copy into it'}.`:`Renamed.${res.playlists?` The playlist file${res.playlists>1?'s':''} in it still name${res.playlists>1?'':'s'} the old folder: copy the set again with a playlist file to make a new one.`:''}`;
+ $('#browser .brtools').insertAdjacentHTML('beforeend',`<p class="small brmsg" role="status" style="color:${res.playlists?'var(--warn)':'var(--ok)'}">${esc(note)}</p>`)});
+$('#browser').addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.closest('.brtools form')){e.preventDefault();ls(BR.path)}});
 $('#browse').onclick=()=>{const b=$('#browser');if(b.style.display==='block'){b.style.display='none';return}ls($('#dest').value||'~')};
-$('#browser').onclick=e=>{const d=e.target.closest('div');if(!d)return;if(d.dataset.use){$('#dest').value=DEST[MODE]=d.dataset.use;$('#browser').style.display='none';remember();checkCopied();if(rbMode())rbBackups()}else if(d.dataset.p!=null){if(d.dataset.p)$('#dest').value=DEST[MODE]=d.dataset.p;ls(d.dataset.p);if(rbMode())rbBackups()}};
+$('#browser').onclick=e=>{const a=e.target.closest('[data-act]');if(a){if(a.dataset.act==='cancel')ls(BR.path);else brForm(a.dataset.act);return}
+ if(e.target.closest('.brtools'))return;
+ const d=e.target.closest('div');if(!d)return;if(d.dataset.use){$('#dest').value=DEST[MODE]=d.dataset.use;$('#browser').style.display='none';remember();checkCopied();if(rbMode())rbBackups()}else if(d.dataset.p!=null){if(d.dataset.p)$('#dest').value=DEST[MODE]=d.dataset.p;ls(d.dataset.p);if(rbMode())rbBackups()}};
 ['dest','folders','number','playlist','playlist_format'].forEach(k=>$('#'+k).addEventListener('change',remember));
 // Traktor and rekordbox don't run on Linux: without the DJ computer's music folder, their playlists name paths nothing can open (Mixxx runs here too)
 function plHint(){const I=window.INFO||{},f=$('#playlist_format').value,away=f!=='m3u'&&f!=='mixxx'&&$('#playlist').checked&&!I.windows&&!I.mac&&!I.dj_music;

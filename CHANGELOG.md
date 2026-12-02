@@ -77,6 +77,11 @@ list is loaded again.
   - The Serato library in your Music folder and the one on each drive are all found by
     themselves. **Settings → DJ apps** can choose one or switch Serato off, and says whose
     grids and cues win when more than one app knows a song. Terminal: `--skip-serato`.
+- **A folder for each set, made in dubplate.** **Browse…** in Set has **＋ New folder** (named
+  after your list; change it if you like) and **✎ Rename this folder**, so there's no need to
+  open Explorer or Finder first. What dubplate remembers about a folder (songs already copied
+  there) follows it when it's renamed. Nothing is ever deleted, a name that's taken is refused,
+  and dubplate won't rename your library folders or anything in them.
 
 ## 1.0.0-beta.1
 
