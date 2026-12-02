@@ -1539,7 +1539,7 @@ mod tests {
     #[test]
     fn traktor_cues_stay_inside_the_song() {
         use crate::traktor::{Cue, Entry};
-        let cue = |start: f64, len: f64, kind: u8, hot: Option<u8>| Cue { name: String::new(), kind, start_ms: start, len_ms: len, hotcue: hot };
+        let cue = |start: f64, len: f64, kind: u8, hot: Option<u8>| Cue { name: String::new(), kind, start_ms: start, len_ms: len, hotcue: hot, color: None };
         let e = Entry {
             key: Some("Am".into()),
             cues: vec![cue(5000.0, 0.0, 0, Some(0)), cue(99_000.0, 0.0, 0, Some(1)), cue(8000.0, 5000.0, 5, None), cue(1e300, 0.0, 0, None)],

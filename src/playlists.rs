@@ -1,10 +1,12 @@
-//! Playlist files written next to copied songs: .m3u8 (any app), a Traktor .nml, or a rekordbox
-//! collection .xml. Each lists the songs where they were copied to, in the list's order.
+//! Playlist files written next to copied songs: .m3u8 (any app), a Traktor .nml, a Mixxx .m3u8
+//! or a rekordbox collection .xml. Each lists the songs where they were copied to, in the list's
+//! order.
 //!
-//! The .m3u8 names each song relative to itself, so it works from any computer that opens the
-//! folder. Traktor and rekordbox want full paths, as the computer they run on sees them: songs in
-//! the Traktor collection are listed where Traktor has them, songs in the music folder where the
-//! DJ computer has that folder (Settings → DJ apps), and anything else where it is here.
+//! The plain .m3u8 names each song relative to itself, so it works from any computer that opens
+//! the folder. Traktor, Mixxx and rekordbox get full paths, as the computer they run on sees them:
+//! songs in the Traktor collection or Mixxx library are listed where that app has them (so their
+//! grids and cues come along), songs in the music folder where the DJ computer has that folder
+//! (Settings → DJ apps), and anything else where it is here.
 
 use crate::paths::{self, join};
 use crate::traktor::{plain_path, xml_attr, Collection, Song};
@@ -16,6 +18,8 @@ use std::sync::Arc;
 pub enum Format {
     M3u,
     Traktor,
+    /// a .m3u8 with full paths, for Mixxx's Import Playlist
+    Mixxx,
     Rekordbox,
 }
 
@@ -24,13 +28,14 @@ impl Format {
         match s.trim().to_ascii_lowercase().as_str() {
             "" | "m3u" | "m3u8" => Some(Format::M3u),
             "traktor" | "nml" => Some(Format::Traktor),
+            "mixxx" => Some(Format::Mixxx),
             "rekordbox" | "xml" => Some(Format::Rekordbox),
             _ => None,
         }
     }
 }
 
-/// how the computer with Traktor or rekordbox finds the songs
+/// how the computer with Traktor, Mixxx or rekordbox finds the songs
 #[derive(Default)]
 pub struct There {
     /// this computer's music folder
@@ -38,8 +43,9 @@ pub struct There {
     /// the same folder on the DJ computer ("D:\\", "/Volumes/Music"): Settings → DJ apps;
     /// None = the DJ app runs here
     pub at: Option<String>,
-    /// the Traktor collection: a Traktor playlist names its songs the way it does
-    pub traktor: Option<Arc<Collection>>,
+    /// the Traktor collection or Mixxx library, for a playlist for that app: it names the songs
+    /// the app has the way the app does
+    pub app: Option<Arc<Collection>>,
 }
 
 impl There {
@@ -48,7 +54,11 @@ impl There {
         There {
             music: music.to_string(),
             at: crate::discover::setting_str("dj_music"),
-            traktor: if fmt == Format::Traktor { crate::traktor::collection().ok().flatten() } else { None },
+            app: match fmt {
+                Format::Traktor => crate::traktor::collection().ok().flatten(),
+                Format::Mixxx => crate::mixxx::collection().ok().flatten(),
+                _ => None,
+            },
         }
     }
 
@@ -118,17 +128,26 @@ pub fn place(songs: &mut [Song], fmt: Format, there: &There) -> Vec<String> {
         return away; // relative paths
     }
     for s in songs.iter_mut() {
-        // Traktor's own file (with its grid and cues) when the set goes into the library, or
-        // Traktor is elsewhere; a set copied out for Traktor here (a stick for another laptop)
-        // names its copies
-        let own = there.traktor.as_ref().filter(|_| fmt == Format::Traktor && (there.at.is_some() || under(&s.path, &there.music).is_some()));
-        // a converted copy has another size than the library file Traktor knows
+        // the app's own file (with its grid and cues) when the set goes into the library, or
+        // the app is elsewhere; a set copied out for it here (a stick for another laptop) names
+        // its copies
+        let own = there
+            .app
+            .as_ref()
+            .filter(|_| matches!(fmt, Format::Traktor | Format::Mixxx) && (there.at.is_some() || under(&s.path, &there.music).is_some()));
+        // a converted copy has another size than the library file the app knows
         let size = std::fs::metadata(paths::longp(&s.src)).map_or(s.size, |m| m.len());
-        if let Some(e) = own.and_then(|c| c.find(&s.src, size)) {
+        let found = own.and_then(|c| c.find(&s.src, size));
+        if let Some(e) = found.filter(|_| fmt == Format::Traktor) {
             s.loc = Some(e.loc.clone());
+        } else if let Some(e) = found.filter(|e| there.at.is_none() || usable(&e.path, there.mac())) {
+            // Mixxx: the file as its library names it (a library read here, while Mixxx runs on
+            // the DJ computer, names files that computer doesn't have: the next branch then)
+            s.path = e.path.clone();
         } else if let Some(p) = there.moved(&s.path) {
             s.path = p;
-        } else if there.at.is_some() || !usable(&s.path, cfg!(target_os = "macos")) {
+        } else if there.at.is_some() || (fmt != Format::Mixxx && !usable(&s.path, cfg!(target_os = "macos"))) {
+            // Mixxx also runs on Linux: with no DJ computer set, a path here is one it can open
             away.push(s.path.clone());
         }
     }
@@ -159,6 +178,8 @@ fn write_to(dest: &str, name: &str, mut songs: Vec<Song>, fmt: Format, there: &T
             let disk = crate::traktor::mac_startup_disk().or_else(|| there.mac().then(|| "Macintosh HD".to_string()));
             (crate::copy::safe(name), "nml", crate::traktor::playlist_nml(name, songs, disk.as_deref()))
         }
+        // Mixxx's Import Playlist names the playlist after the file
+        Format::Mixxx => (crate::copy::safe(name), "m3u8", mixxx_m3u(songs)),
         Format::Rekordbox => (crate::copy::safe(name), "xml", rekordbox_xml(name, songs)),
     };
     let mut k = 1;
@@ -180,6 +201,21 @@ fn m3u(dest: &str, songs: &[Song]) -> String {
     let mut o = String::from("#EXTM3U\n");
     for s in songs {
         o.push_str(&paths::relpath(&s.path, dest));
+        o.push('\n');
+    }
+    o
+}
+
+/// a playlist for Mixxx: full paths, so it finds the songs it has already (with their grids and
+/// cues), each with its "Artist - Title"
+fn mixxx_m3u(songs: &[Song]) -> String {
+    let line = |t: &str| t.replace(['\r', '\n'], " ");
+    let mut o = String::from("#EXTM3U\n");
+    for s in songs {
+        if !s.artist.is_empty() && !s.title.is_empty() {
+            o.push_str(&format!("#EXTINF:-1,{} - {}\n", line(&s.artist), line(&s.title)));
+        }
+        o.push_str(&line(&plain_path(&s.path)));
         o.push('\n');
     }
     o
@@ -341,6 +377,58 @@ mod tests {
         assert!(a.ends_with("Fri.nml") && b.ends_with("Fri (2).nml"));
         assert_eq!(std::fs::read_to_string(w(Format::M3u)).unwrap(), "#EXTM3U\nx.mp3\n");
         assert!(w(Format::Rekordbox).ends_with("Fri.xml"));
+        let m = w(Format::Mixxx);
+        assert!(m.ends_with("Fri.m3u8"), "{m}");
+        assert_eq!(std::fs::read_to_string(m).unwrap(), format!("#EXTM3U\n#EXTINF:-1,a - b\n{}\n", plain_path(&join(&d, "x.mp3"))));
+    }
+
+    /// a Mixxx playlist names the songs Mixxx has as its library does, the others where the DJ
+    /// computer finds them; and Mixxx runs on Linux, so with no DJ computer a path here is fine
+    #[test]
+    fn mixxx_playlist() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f = tmp.path().join("mixxxdb.sqlite");
+        let db = rusqlite::Connection::open(&f).unwrap();
+        db.execute_batch(
+            "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT, filesize INTEGER, fs_deleted INTEGER);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER, bpm REAL, key_id INTEGER, beats BLOB, beats_version TEXT, samplerate INTEGER, mixxx_deleted INTEGER, genre TEXT, comment TEXT, rating INTEGER, color INTEGER);
+             CREATE TABLE cues (id INTEGER PRIMARY KEY, track_id INTEGER, type INTEGER, position REAL, length REAL, hotcue INTEGER, label TEXT, color INTEGER);
+             CREATE TABLE Playlists (id INTEGER PRIMARY KEY, name TEXT, position INTEGER, hidden INTEGER);
+             CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, position INTEGER);
+             CREATE TABLE crates (id INTEGER PRIMARY KEY, name TEXT);
+             CREATE TABLE crate_tracks (crate_id INTEGER, track_id INTEGER);
+             INSERT INTO track_locations VALUES (1, 'D:/A/a.mp3', 5000, 0), (2, '/home/me/Music/A/a.mp3', 5000, 0);
+             INSERT INTO library VALUES (1, 'A', 'One', '', 1, 0, 0, NULL, NULL, 44100, 0, NULL, NULL, NULL, NULL);",
+        )
+        .unwrap();
+        let pc = Arc::new(Collection::new(crate::mixxx::load(&f.to_string_lossy()).unwrap()));
+        let copied = |dst: &str, src: &str| Song { src: src.into(), ..song(dst, "x", "y") };
+        let set = vec![
+            copied("/home/me/Music/Sets/Fri/001 - a.mp3", "/home/me/Music/A/a.mp3"), // in Mixxx
+            copied("/home/me/Music/Sets/Fri/002 - b.flac", "/home/me/Music/B/b.flac"), // only in the music folder
+            copied("/srv/other/c.mp3", "/srv/other/c.mp3"), // outside it
+        ];
+        // Mixxx on a PC with the music share as D:
+        let there = There { music: "/home/me/Music".into(), at: Some("D:\\".into()), app: Some(pc.clone()) };
+        let mut songs = set.clone();
+        assert_eq!(place(&mut songs, Format::Mixxx, &there), ["/srv/other/c.mp3"]);
+        assert_eq!((songs[0].path.as_str(), songs[1].path.as_str()), ("D:/A/a.mp3", "D:\\Sets\\Fri\\002 - b.flac"));
+        let text = mixxx_m3u(&songs);
+        assert!(text.starts_with("#EXTM3U\n#EXTINF:-1,x - y\nD:/A/a.mp3\n#EXTINF:-1,x - y\nD:/Sets/Fri/002 - b.flac\n"), "{text}");
+        assert_eq!(crate::lists::read_m3u(&text)[1].path, "D:/Sets/Fri/002 - b.flac");
+
+        // Mixxx here: the library's own file for the one it has, everything else as it is
+        db.execute_batch("UPDATE library SET location = 2").unwrap();
+        let here_lib = Arc::new(Collection::new(crate::mixxx::load(&f.to_string_lossy()).unwrap()));
+        let here = There { music: "/home/me/Music".into(), at: None, app: Some(here_lib) };
+        let mut songs = set.clone();
+        assert!(place(&mut songs, Format::Mixxx, &here).is_empty());
+        assert_eq!(songs.iter().map(|s| s.path.as_str()).collect::<Vec<_>>(), ["/home/me/Music/A/a.mp3", set[1].path.as_str(), set[2].path.as_str()]);
+        // a library read here while Mixxx is on the PC: its Linux paths aren't the PC's
+        let odd = There { at: Some("D:\\".into()), ..here };
+        let mut songs = set[..1].to_vec();
+        assert!(place(&mut songs, Format::Mixxx, &odd).is_empty());
+        assert_eq!(songs[0].path, "D:\\Sets\\Fri\\001 - a.mp3");
     }
 
     /// the bug: dubplate on a Linux server, Traktor on a PC with the music share as D:. The
@@ -353,7 +441,7 @@ mod tests {
         let there = There {
             music: "/home/me/Music/".into(),
             at: Some("D:\\".into()),
-            traktor: Some(Arc::new(Collection::new(crate::traktor::parse(nml).unwrap()))),
+            app: Some(Arc::new(Collection::new(crate::traktor::parse(nml).unwrap()))),
         };
         let copied = |dst: &str, src: &str| Song { src: src.into(), ..song(dst, "x", "y") };
         let set = vec![
@@ -385,7 +473,7 @@ mod tests {
         assert_eq!(songs[0].path, set[0].path);
 
         // a Mac with the share mounted: the volume is the share's name
-        let mac = There { music: "/home/me/Music".into(), at: Some("/Volumes/Music".into()), traktor: None };
+        let mac = There { music: "/home/me/Music".into(), at: Some("/Volumes/Music".into()), app: None };
         let mut songs = set[1..2].to_vec();
         assert!(place(&mut songs, Format::Traktor, &mac).is_empty() && mac.mac());
         assert_eq!(songs[0].path, "/Volumes/Music/Sets/Fri/002 - b é.flac");
@@ -394,7 +482,7 @@ mod tests {
 
         // nothing set (Traktor runs here): Linux paths are reported, and a set copied out of the
         // music folder (a stick for another laptop) names its copies, even of Traktor's songs
-        let here = There { music: "/home/me/Music".into(), at: None, traktor: there.traktor.clone() };
+        let here = There { music: "/home/me/Music".into(), at: None, app: there.app.clone() };
         let mut songs = set.clone();
         if !cfg!(target_os = "macos") {
             assert_eq!(place(&mut songs, Format::Traktor, &here).len(), 3); // the first is Traktor's
@@ -422,7 +510,7 @@ mod tests {
         for bad in ["", "Music", "D:x", "\\\\", "//", "~/Music"] {
             assert!(dj_folder(bad).is_err(), "{bad}");
         }
-        let t = There { music: "/m".into(), at: Some("\\\\nas\\Music".into()), traktor: None };
+        let t = There { music: "/m".into(), at: Some("\\\\nas\\Music".into()), app: None };
         assert_eq!(t.moved("/m/A/x.mp3").as_deref(), Some("\\\\nas\\Music\\A\\x.mp3"));
     }
 }

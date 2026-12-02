@@ -55,6 +55,19 @@ list is loaded again.
   the folder on an earlier run go into the playlist where they are, without being copied
   again, and when nothing is new **Make the playlist** just writes it. Before, the playlist
   held only the songs copied that time. Same for `dubplate copy --playlist`.
+- **Mixxx gets everything Traktor gets.**
+  - **Playlist files for Mixxx**: pick **for Mixxx (.m3u8)** next to **Also make a playlist
+    file** (or `--playlist=mixxx`). The songs your Mixxx library has are listed the way Mixxx
+    names them, so they come with their beat grids and cue points. In Mixxx, right-click
+    Playlists → Import Playlist; the playlist is named after the file. This also works when
+    Mixxx runs on another computer (**Settings → DJ apps**).
+  - **Mixxx's colours on rekordbox sticks**: hot cues keep their colour (the nearest one the
+    decks show), and track colours become the nearest of Traktor's seven, in the Library view
+    too. Before, both were dropped.
+  - **Mixxx and Traktor playlists in the terminal**: `dubplate copy mixxx E:\ --rekordbox
+    --from-playlist "Crates / Psy"` takes a playlist or crate straight from Mixxx (`traktor`
+    does the same with your Traktor collection), like **From Mixxx…** in Set.
+  - **.pls playlists** (one of Mixxx's export formats) can be loaded as a list.
 
 ## 1.0.0-beta.1
 

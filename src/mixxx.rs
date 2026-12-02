@@ -1,7 +1,8 @@
 //! Mixxx: its library (mixxxdb.sqlite), read without changing it. Its playlists and crates as
 //! song lists, and its beat grids, keys and cue points for songs that go on a rekordbox stick,
 //! the same way as Traktor's: the library is turned into the shape traktor.rs reads, so the
-//! lookup, the playlists and the cue conversion are shared.
+//! lookup, the playlists and the cue conversion are shared. What Traktor doesn't have comes along
+//! too: hot cue colours, and track colours (as the nearest of Traktor's seven).
 
 use crate::paths::{self, join};
 use crate::traktor::{Collection, Cue, Entry, Nml, Playlist};
@@ -15,6 +16,28 @@ fn key_name(id: i64) -> Option<String> {
         13..=24 => Some(format!("{}m", N[(id - 13) as usize])),
         _ => None,
     }
+}
+
+/// a Mixxx colour (any RGB) as Traktor's nearest: 1-7 = Red, Orange, Yellow, Green, Blue, Violet,
+/// Magenta, by hue; 0 for greys, white and black
+fn traktor_color(rgb: i64) -> u8 {
+    let [r, g, b] = [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255].map(|v| v as f64 / 255.0);
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let d = max - min;
+    if max < 0.2 || d < 0.25 * max {
+        return 0;
+    }
+    let hue = if max == r {
+        60.0 * ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    // the hue each of Traktor's colours stands for (rekordbox's purple and pink fall either side of 300)
+    const HUES: [(f64, u8); 7] = [(0.0, 1), (30.0, 2), (60.0, 3), (120.0, 4), (220.0, 5), (275.0, 6), (320.0, 7)];
+    let off = |h: f64| (hue - h).abs().min(360.0 - (hue - h).abs());
+    HUES.iter().min_by(|a, b| off(a.0).total_cmp(&off(b.0))).map_or(0, |h| h.1)
 }
 
 /// a protobuf varint at `b[*i..]`
@@ -122,16 +145,19 @@ pub fn load(file: &str) -> Result<Nml, String> {
     let err = |e: rusqlite::Error| format!("can't read the Mixxx library {file} ({e})");
     let db = rusqlite::Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(err)?;
     let mut nml = Nml::default();
+    // colours are RGB from Mixxx 2.3 on, when tracks got theirs; before, a cue's was a palette number
+    let rgb = db.prepare("SELECT color FROM library LIMIT 0").is_ok();
+    let (track_color, cue_color) = if rgb { ("l.color", "color") } else { ("NULL", "NULL") };
     let mut by_id: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
     {
         let mut st = db
-            .prepare(
+            .prepare(&format!(
                 "SELECT l.id, tl.location, COALESCE(tl.filesize, 0), COALESCE(l.artist, ''), COALESCE(l.title, ''), COALESCE(l.album, ''),
                         COALESCE(l.bpm, 0), COALESCE(l.key_id, 0), l.beats, COALESCE(l.beats_version, ''), COALESCE(l.samplerate, 0),
-                COALESCE(l.genre, ''), COALESCE(l.comment, ''), COALESCE(l.rating, 0)
+                COALESCE(l.genre, ''), COALESCE(l.comment, ''), COALESCE(l.rating, 0), {track_color}
                  FROM library l JOIN track_locations tl ON tl.id = l.location
-                 WHERE COALESCE(l.mixxx_deleted, 0) = 0 AND COALESCE(tl.fs_deleted, 0) = 0",
-            )
+                 WHERE COALESCE(l.mixxx_deleted, 0) = 0 AND COALESCE(tl.fs_deleted, 0) = 0"
+            ))
             .map_err(err)?;
         let rows = st
             .query_map([], |r| {
@@ -150,11 +176,12 @@ pub fn load(file: &str) -> Result<Nml, String> {
                     r.get::<_, String>(11)?,
                     r.get::<_, String>(12)?,
                     r.get::<_, i64>(13)?,
+                    r.get::<_, Option<i64>>(14)?,
                 ))
             })
             .map_err(err)?;
         for row in rows.flatten() {
-            let (id, location, size, artist, title, album, bpm, key_id, beats, beats_version, rate, genre, comment, rating) = row;
+            let (id, location, size, artist, title, album, bpm, key_id, beats, beats_version, rate, genre, comment, rating, color) = row;
             let grid = (beats_version == "BeatGrid-2.0" && rate > 0).then(|| beats.as_deref().and_then(beatgrid)).flatten();
             let entry = Entry {
                 artist: artist.trim().to_string(),
@@ -171,7 +198,7 @@ pub fn load(file: &str) -> Result<Nml, String> {
                 genre: genre.trim().to_string(),
                 comment: comment.trim().to_string(),
                 rating: rating.clamp(0, 5) as u8,
-                color: 0, // Mixxx's colours are free RGB values: not mapped
+                color: color.map_or(0, traktor_color),
             };
             by_id.insert(id, location.clone());
             nml.entries.insert(location, entry);
@@ -184,11 +211,13 @@ pub fn load(file: &str) -> Result<Nml, String> {
         rows.flatten().collect()
     };
     {
-        let mut st = db.prepare("SELECT track_id, type, position, COALESCE(length, 0), COALESCE(hotcue, -1), COALESCE(label, '') FROM cues").map_err(err)?;
+        let mut st = db.prepare(&format!("SELECT track_id, type, position, COALESCE(length, 0), COALESCE(hotcue, -1), COALESCE(label, ''), {cue_color} FROM cues")).map_err(err)?;
         let rows = st
-            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, f64>(2)?, r.get::<_, f64>(3)?, r.get::<_, i64>(4)?, r.get::<_, String>(5)?)))
+            .query_map([], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, f64>(2)?, r.get::<_, f64>(3)?, r.get::<_, i64>(4)?, r.get::<_, String>(5)?, r.get::<_, Option<i64>>(6)?))
+            })
             .map_err(err)?;
-        for (track, kind, pos, len, hot, label) in rows.flatten() {
+        for (track, kind, pos, len, hot, label, color) in rows.flatten() {
             let (Some(loc), Some(rate)) = (by_id.get(&track), rates.get(&track).filter(|r| **r > 0.0)) else { continue };
             if pos < 0.0 {
                 continue;
@@ -204,7 +233,9 @@ pub fn load(file: &str) -> Result<Nml, String> {
             };
             let hotcue = u8::try_from(hot).ok().filter(|h| *h < 16);
             if let Some(e) = nml.entries.get_mut(loc) {
-                e.cues.push(Cue { name: label.trim().to_string(), kind, start_ms: ms(pos), len_ms: if kind == 5 { ms(len.max(0.0)) } else { 0.0 }, hotcue });
+                // a hot cue's colour (the main cue's is always Mixxx's own orange)
+                let color = color.filter(|_| hotcue.is_some()).map(|c| (c & 0xff_ffff) as u32);
+                e.cues.push(Cue { name: label.trim().to_string(), kind, start_ms: ms(pos), len_ms: if kind == 5 { ms(len.max(0.0)) } else { 0.0 }, hotcue, color });
             }
         }
     }
@@ -322,6 +353,39 @@ mod tests {
         assert_eq!(key_name(0), None);
     }
 
+    /// a library from before Mixxx 2.3: no track colours, and cue colours that aren't RGB
+    #[test]
+    fn old_library_without_colours() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f = tmp.path().join("mixxxdb.sqlite");
+        let db = rusqlite::Connection::open(&f).unwrap();
+        db.execute_batch(
+            "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT, filesize INTEGER, fs_deleted INTEGER);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER, bpm REAL, key_id INTEGER, beats BLOB, beats_version TEXT, samplerate INTEGER, mixxx_deleted INTEGER, genre TEXT, comment TEXT, rating INTEGER);
+             CREATE TABLE cues (id INTEGER PRIMARY KEY, track_id INTEGER, type INTEGER, position REAL, length REAL, hotcue INTEGER, label TEXT, color INTEGER);
+             CREATE TABLE Playlists (id INTEGER PRIMARY KEY, name TEXT, position INTEGER, hidden INTEGER);
+             CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, position INTEGER);
+             CREATE TABLE crates (id INTEGER PRIMARY KEY, name TEXT);
+             CREATE TABLE crate_tracks (crate_id INTEGER, track_id INTEGER);
+             INSERT INTO track_locations VALUES (1, '/music/a.flac', 2048000, 0);
+             INSERT INTO library VALUES (1, 'A', 'One', '', 1, 128.0, 22, NULL, NULL, 44100, 0, NULL, NULL, 3);
+             INSERT INTO cues VALUES (1, 1, 1, 88200, 0, 0, 'Drop', 2);",
+        )
+        .unwrap();
+        let nml = load(&f.to_string_lossy()).unwrap();
+        let a = &nml.entries["/music/a.flac"];
+        assert_eq!((a.bpm, a.rating, a.color, a.cues.len(), a.cues[0].color), (Some(128.0), 3, 0, 1, None));
+    }
+
+    #[test]
+    fn colours() {
+        // Mixxx's own track colours, and rekordbox's pink and purple, as Traktor's 1-7
+        let got: Vec<u8> = [0xC50A08, 0xF08821, 0xF8D200, 0x31B82F, 0x42D4F4, 0x0044FF, 0xAF00CC, 0xF870F8, 0x9028E0, 0x808080, 0xffffff, 0x101010]
+            .map(traktor_color)
+            .to_vec();
+        assert_eq!(got, [1, 2, 3, 4, 5, 5, 6, 7, 6, 0, 0, 0]);
+    }
+
     #[test]
     fn reads_a_library() {
         let tmp = tempfile::tempdir().unwrap();
@@ -329,16 +393,16 @@ mod tests {
         let db = rusqlite::Connection::open(&f).unwrap();
         db.execute_batch(
             "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT, filename TEXT, directory TEXT, filesize INTEGER, fs_deleted INTEGER, needs_verification INTEGER);
-             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER, bpm REAL, key_id INTEGER, beats BLOB, beats_version TEXT, samplerate INTEGER, mixxx_deleted INTEGER, genre TEXT, comment TEXT, rating INTEGER);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER, bpm REAL, key_id INTEGER, beats BLOB, beats_version TEXT, samplerate INTEGER, mixxx_deleted INTEGER, genre TEXT, comment TEXT, rating INTEGER, color INTEGER);
              CREATE TABLE cues (id INTEGER PRIMARY KEY, track_id INTEGER, type INTEGER, position REAL, length REAL, hotcue INTEGER, label TEXT, color INTEGER);
              CREATE TABLE Playlists (id INTEGER PRIMARY KEY, name TEXT, position INTEGER, hidden INTEGER);
              CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, position INTEGER);
              CREATE TABLE crates (id INTEGER PRIMARY KEY, name TEXT);
              CREATE TABLE crate_tracks (crate_id INTEGER, track_id INTEGER);
              INSERT INTO track_locations VALUES (1, '/music/a.flac', 'a.flac', '/music', 2048000, 0, 0), (2, '/music/b.mp3', 'b.mp3', '/music', 1000, 0, 0);
-             INSERT INTO library VALUES (1, 'Artist A', 'Song A', 'Album', 1, 150.0, 22, x'0A09090000000000C062401203089158', 'BeatGrid-2.0', 44100, 0, 'Techno', 'peak time · Hype 8', 4),
-                                        (2, 'Artist B', 'Song B', '', 2, 0, 0, NULL, NULL, 48000, 0, NULL, NULL, NULL);
-             INSERT INTO cues VALUES (1, 1, 1, 88200, 0, 0, 'Drop', 0), (2, 1, 4, 176400, 88200, 1, '', 0), (3, 1, 6, 100, 0, -1, '', 0), (4, 1, 2, 4410, 0, -1, '', 0);
+             INSERT INTO library VALUES (1, 'Artist A', 'Song A', 'Album', 1, 150.0, 22, x'0A09090000000000C062401203089158', 'BeatGrid-2.0', 44100, 0, 'Techno', 'peak time · Hype 8', 4, 12913160),
+                                        (2, 'Artist B', 'Song B', '', 2, 0, 0, NULL, NULL, 48000, 0, NULL, NULL, NULL, NULL);
+             INSERT INTO cues VALUES (1, 1, 1, 88200, 0, 0, 'Drop', 12592678), (2, 1, 4, 176400, 88200, 1, '', NULL), (3, 1, 6, 100, 0, -1, '', 0), (4, 1, 2, 4410, 0, -1, '', 16744448);
              INSERT INTO Playlists VALUES (1, 'Friday', 1, 0), (2, 'AutoDJ', 0, 1), (3, '2026-06-29', 2, 2);
              INSERT INTO PlaylistTracks VALUES (1, 1, 2, 1), (2, 1, 1, 2), (3, 3, 1, 1);
              INSERT INTO crates VALUES (1, 'Peak');
@@ -357,6 +421,12 @@ mod tests {
         let rb = crate::traktor::cues(a);
         let got: Vec<(u8, u32, Option<u32>, &str)> = rb.iter().map(|c| (c.kind, c.time_ms, c.loop_time_ms, c.comment.as_str())).collect();
         assert_eq!(got, [(1, 1000, None, "Drop"), (2, 2000, Some(3000), ""), (0, 50, None, "")]);
+        // the red hot cue stays red; no colour, and the main cue's orange, give rekordbox's own
+        let codes: Vec<u8> = rb.iter().map(|c| c.color_code).collect();
+        assert_eq!(codes, [crate::traktor::hot_cue_code(0xc02626), 0, 0]);
+        let [r, g, bl] = rbl_anlz::cues::export_colour(codes[0], 1);
+        assert!(r > 150 && g < 80 && bl < 80, "{codes:?} is red on a player");
+        assert_eq!((a.color, b.color), (1, 0), "Mixxx's red track is Traktor's red; none is none");
         let names: Vec<(String, usize)> = crate::traktor::playlists_with_songs(&nml);
         assert_eq!(names, [("Friday".to_string(), 2), ("History / 2026-06-29".to_string(), 1), ("Crates / Peak".to_string(), 1)]);
         let rows = crate::traktor::playlist_rows(&nml, Some("Friday")).unwrap();

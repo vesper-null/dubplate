@@ -19,6 +19,8 @@ pub struct Cue {
     pub len_ms: f64,
     /// hot cue 0-7 (Traktor's 1-8), or None
     pub hotcue: Option<u8>,
+    /// its colour as RGB (0xRRGGBB): Mixxx's hot cues have one, Traktor's don't
+    pub color: Option<u32>,
 }
 
 /// a file as Traktor names it: LOCATION's VOLUME ("C:", "Macintosh HD"), DIR ("/:Music/:Burial/:"),
@@ -62,7 +64,8 @@ pub struct Entry {
     pub comment: String,
     /// stars, 0-5
     pub rating: u8,
-    /// Traktor's track colour, 1-7 = Red, Orange, Yellow, Green, Blue, Violet, Magenta (0 none)
+    /// Traktor's track colour, 1-7 = Red, Orange, Yellow, Green, Blue, Violet, Magenta (0 none);
+    /// Mixxx's are turned into the nearest of these
     pub color: u8,
 }
 
@@ -215,6 +218,7 @@ pub fn parse(text: &str) -> Result<Nml, String> {
                     start_ms: start,
                     len_ms: num(c, "LEN").unwrap_or(0.0).max(0.0),
                     hotcue: hot,
+                    color: None,
                 });
             }
             nml.entries.insert(key, en);
@@ -548,8 +552,21 @@ pub fn beats(bpm: f64, anchor_ms: f64, duration_ms: f64) -> Vec<rbl_anlz::Beat> 
     out
 }
 
-/// Traktor's cue points as rekordbox ones: hot cues 1-8 become A-H, other cues and loops become
-/// memory cues. The automatic grid marker and fade markers are left out.
+/// the colour a rekordbox player shows (1-64) nearest to an RGB one
+pub fn hot_cue_code(rgb: u32) -> u8 {
+    let [r, g, b] = [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255].map(|v| v as i32);
+    (1..=64u8)
+        .min_by_key(|&code| {
+            // slot 5 (E) has no default colour, so this is the code's own
+            let [pr, pg, pb] = rbl_anlz::cues::export_colour(code, 5).map(i32::from);
+            (pr - r).pow(2) + (pg - g).pow(2) + (pb - b).pow(2)
+        })
+        .unwrap_or(0)
+}
+
+/// a DJ app's cue points as rekordbox ones: hot cues 1-8 become A-H (in their colour, when they
+/// have one), other cues and loops become memory cues. The automatic grid marker and fade
+/// markers are left out.
 pub fn cues(e: &Entry) -> Vec<rbl_anlz::cues::ExportCue> {
     let mut out = Vec::new();
     for c in &e.cues {
@@ -566,6 +583,7 @@ pub fn cues(e: &Entry) -> Vec<rbl_anlz::cues::ExportCue> {
             time_ms: c.start_ms.round().max(0.0) as u32,
             loop_time_ms: loop_end,
             comment,
+            color_code: c.color.filter(|_| c.hotcue.is_some()).map_or(0, hot_cue_code),
             ..Default::default()
         });
     }

@@ -51,6 +51,7 @@ dubplate find  friday.csv                   # check a list, copy nothing
 dubplate copy  friday.csv ~/Music/Traktor   # copy to a folder
 dubplate copy  friday.csv E:\ --usb         # a plain USB for the decks
 dubplate copy  friday.csv E:\ --rekordbox   # a rekordbox USB: playlist "friday"
+dubplate copy  mixxx E:\ --rekordbox --from-playlist "Crates / Psy"   # a Mixxx crate (or: traktor)
 dubplate restore-stick E:                   # list a rekordbox stick's backups
 dubplate restore-stick E: "2026-11-27 21.04.10"   # put one back
 dubplate update                             # install the newest version</code></pre>
@@ -64,7 +65,7 @@ dubplate update                             # install the newest version</code><
 <tr><td><code>--prefer flac|mp3|any</code></td><td>Which format when you own a song in several (default <code>flac</code>).</td></tr>
 <tr><td><code>--folders</code></td><td>Keep Artist/Album folders instead of one flat folder.</td></tr>
 <tr><td><code>--number</code></td><td>Put the list order in front of file names: <code>001 - …</code></td></tr>
-<tr><td><code>--playlist</code></td><td>Also write <code>playlist.m3u8</code>. <code>--playlist=traktor</code> writes a Traktor <code>NAME.nml</code>, <code>--playlist=rekordbox</code> a rekordbox <code>NAME.xml</code>; those name songs where the DJ computer has them (<a href="settings.html#dj-apps">Settings → DJ apps</a>), and dubplate warns about songs it can only name by this computer's paths. Songs copied there on an earlier run go into the playlist too, without being copied again.</td></tr>
+<tr><td><code>--playlist</code></td><td>Also write <code>playlist.m3u8</code>. <code>--playlist=traktor</code> writes a Traktor <code>NAME.nml</code>, <code>--playlist=mixxx</code> a Mixxx <code>NAME.m3u8</code> with full paths, <code>--playlist=rekordbox</code> a rekordbox <code>NAME.xml</code>; those name songs where the DJ computer has them (<a href="settings.html#dj-apps">Settings → DJ apps</a>), and dubplate warns about songs it can only name by this computer's paths. Songs copied there on an earlier run go into the playlist too, without being copied again.</td></tr>
 <tr><td><code>--skip-traktor</code></td><td>Leave out songs your Traktor collection already has.</td></tr>
 <tr><td><code>--skip-mixxx</code></td><td>Leave out songs your Mixxx library already has.</td></tr>
 <tr><td><code>--strict</code></td><td>Don't copy best guesses.</td></tr>

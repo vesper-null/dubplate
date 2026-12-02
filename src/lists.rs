@@ -85,6 +85,9 @@ pub fn read_list(filename: &str, data: &[u8], playlist: Option<&str>) -> Result<
             if ext == ".m3u" || ext == ".m3u8" || text.trim_start().starts_with("#EXTM3U") {
                 return Ok(read_m3u(&text));
             }
+            if ext == ".pls" || text.trim_start().get(..10).is_some_and(|h| h.eq_ignore_ascii_case("[playlist]")) {
+                return Ok(read_pls(&text));
+            }
             let first = text.trim_start().split('\n').next().unwrap_or("");
             let header_like = HEADER_SPLIT.split(first).any(|c| {
                 let k = norm(c);
@@ -255,6 +258,32 @@ fn rows_from_table(table: Vec<Vec<String>>) -> Vec<Request> {
     out
 }
 
+/// a .pls playlist (Mixxx, Winamp, VLC): File1=…, Title1=…, read as the .m3u it stands for
+pub fn read_pls(text: &str) -> Vec<Request> {
+    let mut songs: std::collections::BTreeMap<u32, (String, String)> = std::collections::BTreeMap::new();
+    for line in text.lines() {
+        let Some((k, v)) = line.trim().split_once('=') else { continue };
+        let k = k.trim().to_ascii_lowercase();
+        let (field, n) = k.split_at(k.find(|c: char| c.is_ascii_digit()).unwrap_or(k.len()));
+        let Ok(n) = n.parse::<u32>() else { continue };
+        let one = |t: &str| t.trim().replace(['\r', '\n'], " ");
+        match field {
+            "file" => songs.entry(n).or_default().0 = one(v),
+            "title" => songs.entry(n).or_default().1 = one(v),
+            _ => {}
+        }
+    }
+    let mut m3u = String::new();
+    for (path, title) in songs.into_values().filter(|(p, _)| !p.is_empty()) {
+        if !title.is_empty() {
+            m3u.push_str(&format!("#EXTINF:-1,{title}\n"));
+        }
+        m3u.push_str(&path);
+        m3u.push('\n');
+    }
+    read_m3u(&m3u)
+}
+
 pub fn read_m3u(text: &str) -> Vec<Request> {
     let mut out = Vec::new();
     let mut extinf: Option<String> = None;
@@ -400,6 +429,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r[0].raw, "Simon & Garfunkel - The Boxer, Part 2");
+    }
+
+    #[test]
+    fn pls() {
+        let text = "[playlist]\nNumberOfEntries=3\nFile2=/m/b.flac\nTitle1=Robyn - Honey\nFile1=C:\\Music\\x.mp3\nLength1=240\nFile3=file:///home/me/c%20d.mp3\nVersion=2\n";
+        let r = read_list("Fri.pls", text.as_bytes(), None).unwrap();
+        let got: Vec<(&str, &str, &str)> = r.iter().map(|q| (q.path.as_str(), q.artist.as_str(), q.title.as_str())).collect();
+        assert_eq!(got, [("C:\\Music\\x.mp3", "Robyn", "Honey"), ("/m/b.flac", "", ""), ("/home/me/c d.mp3", "", "")]);
     }
 
     #[test]

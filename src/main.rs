@@ -107,9 +107,10 @@ struct ServeArgs {
 
 #[derive(Args)]
 struct FindArgs {
-    /// your list: .csv .tsv .xlsx .txt .m3u, or a Traktor .nml
+    /// your list: .csv .tsv .xlsx .txt .m3u .pls, a Traktor .nml, or the word mixxx or traktor
+    /// for that app's own playlists (and Mixxx's crates)
     list: String,
-    /// which playlist, when the .nml (e.g. your whole Traktor collection) has several
+    /// which playlist, when the list (e.g. your whole Traktor collection, or Mixxx) has several
     #[arg(long, value_name = "NAME")]
     from_playlist: Option<String>,
     #[arg(long, value_parser = ["flac", "mp3", "any"], default_value = "flac")]
@@ -121,9 +122,10 @@ struct FindArgs {
 
 #[derive(Args)]
 struct CopyArgs {
-    /// your list: .csv .tsv .xlsx .txt .m3u, or a Traktor .nml
+    /// your list: .csv .tsv .xlsx .txt .m3u .pls, a Traktor .nml, or the word mixxx or traktor
+    /// for that app's own playlists (and Mixxx's crates)
     list: String,
-    /// which playlist, when the .nml (e.g. your whole Traktor collection) has several
+    /// which playlist, when the list (e.g. your whole Traktor collection, or Mixxx) has several
     #[arg(long, value_name = "NAME")]
     from_playlist: Option<String>,
     /// folder to copy into (created if needed)
@@ -135,9 +137,10 @@ struct CopyArgs {
     #[arg(long)]
     number: bool,
     /// also write a playlist file in list order, with the songs copied there before: --playlist
-    /// (playlist.m3u8, for any app), --playlist=traktor (NAME.nml: Traktor's Import Playlist) or
+    /// (playlist.m3u8, for any app), --playlist=traktor (NAME.nml: Traktor's Import Playlist),
+    /// --playlist=mixxx (NAME.m3u8 with full paths: Mixxx's Import Playlist) or
     /// --playlist=rekordbox (NAME.xml)
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "m3u", value_parser = ["m3u", "traktor", "rekordbox"])]
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "m3u", value_parser = ["m3u", "traktor", "mixxx", "rekordbox"])]
     playlist: Option<String>,
     /// leave out songs your Traktor collection already has (the same file, or the same artist
     /// and title); the collection is the one in Settings → DJ apps, or Traktor's usual place
@@ -434,7 +437,35 @@ fn update_cmd(check: bool, rollback: bool) -> i32 {
 
 fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, strict: bool, copy: Option<CopyArgs>) -> i32 {
     let c = colours();
-    if !paths::isfile(list) {
+    // "mixxx" or "traktor" (and no such file here): that app's own playlists (Settings → DJ apps)
+    let app_lists = match list.to_ascii_lowercase().as_str() {
+        _ if paths::isfile(list) => None,
+        "mixxx" => Some(("Mixxx", mixxx::playlists())),
+        "traktor" => Some((
+            "Traktor",
+            traktor::collection_file().and_then(|f| match f {
+                Some(f) => {
+                    let data = std::fs::read(&f).map_err(|e| format!("Couldn't read {f} ({e})"))?;
+                    traktor::parse(&lists::decode(&data)).map(|n| Some(std::sync::Arc::new(n)))
+                }
+                None => Ok(None),
+            }),
+        )),
+        _ => None,
+    };
+    let app_lists = match app_lists {
+        Some((_, Err(e))) => {
+            eprintln!("{}{}{}", c.r, rekordbox::sentence(&e), c.x);
+            return 1;
+        }
+        Some((app, Ok(None))) => {
+            eprintln!("{}No {app} library found on this computer. Choose its folder in the app's Settings → DJ apps.{}", c.r, c.x);
+            return 1;
+        }
+        Some((app, Ok(Some(n)))) => Some((app, n)),
+        None => None,
+    };
+    if app_lists.is_none() && !paths::isfile(list) {
         eprintln!("{}Can't find the list file: {list}{}", c.r, c.x);
         return 1;
     }
@@ -468,25 +499,38 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
         t0.elapsed().as_secs_f64(),
         c.x
     );
-    let data = match std::fs::read(list) {
-        Ok(d) => d,
-        Err(e) => {
-            eprintln!("{}{e}{}", c.r, c.x);
-            return 1;
-        }
+    let data = match &app_lists {
+        Some(_) => Vec::new(),
+        None => match std::fs::read(list) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("{}{e}{}", c.r, c.x);
+                return 1;
+            }
+        },
     };
-    let reqs = match lists::read_list(list, &data, from_playlist) {
+    let read = match &app_lists {
+        Some(("Mixxx", n)) => traktor::playlist_rows(n, from_playlist)
+            .map_err(|e| if e.starts_with("That Traktor file") { "Mixxx has no playlists or crates with songs in them.".to_string() } else { e }),
+        Some((_, n)) => traktor::playlist_rows(n, from_playlist),
+        None => lists::read_list(list, &data, from_playlist),
+    };
+    let reqs = match read {
         Ok(r) if !r.is_empty() => r,
         Ok(_) => {
             eprintln!("{}No songs found in {list}{}", c.r, c.x);
             return 1;
         }
         Err(e) if e == traktor::CHOOSE => {
-            eprintln!("{}{list} has several playlists. Choose one with --from-playlist NAME:{}", c.r, c.x);
-            if let Ok(n) = traktor::parse(&lists::decode(&data)) {
-                for (name, k) in traktor::playlists_with_songs(&n) {
-                    eprintln!("  {name}  ({k} song{})", if k == 1 { "" } else { "s" });
-                }
+            let what = match &app_lists {
+                Some(("Mixxx", _)) => "Mixxx has several playlists and crates".to_string(),
+                Some((app, _)) => format!("{app} has several playlists"),
+                None => format!("{list} has several playlists"),
+            };
+            eprintln!("{}{what}. Choose one with --from-playlist NAME:{}", c.r, c.x);
+            let n = app_lists.as_ref().map(|(_, n)| n.clone()).or_else(|| traktor::parse(&lists::decode(&data)).ok().map(std::sync::Arc::new));
+            for (name, k) in n.iter().flat_map(|n| traktor::playlists_with_songs(n)) {
+                eprintln!("  {name}  ({k} song{})", if k == 1 { "" } else { "s" });
             }
             return 1;
         }
@@ -898,9 +942,14 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 println!("Playlist: {}", p.file);
                 if let Some(first) = p.away.first() {
                     eprintln!(
-                        "{}{} of its songs are listed where only this computer has them (like {first}): Traktor and rekordbox on another computer won't find them. {}{}",
+                        "{}{} of its songs are listed where only this computer has them (like {first}): {} on another computer won't find them. {}{}",
                         c.y,
                         p.away.len(),
+                        match fmt {
+                            playlists::Format::Traktor => "Traktor",
+                            playlists::Format::Mixxx => "Mixxx",
+                            _ => "rekordbox",
+                        },
                         if discover::setting_str("dj_music").is_some() {
                             "Only songs inside your music folder are listed where the DJ computer has them: copy the set into it."
                         } else {
