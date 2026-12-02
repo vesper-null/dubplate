@@ -142,6 +142,9 @@ list is loaded again.
   jump to the panel. The Library's analysis and genres lines take less room, so the songs come up
   sooner, and long genres end in "…". Soulseek shows its counts once something has been
   searched, and Duplicates shows it's working while it compares.
+- **The stick engine is rbxport 1.11.0**: the current OneLibrary database version, the right
+  type for MP4 and M4A files, playlists kept in order, Windows drive names, cue colours on every
+  slot, and the audio kept when a song whose file moved is used again.
 
 ## 1.0.0-beta.1
 
