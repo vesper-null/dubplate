@@ -21,6 +21,7 @@ mod genres;
 mod library;
 mod lists;
 mod mixxx;
+mod mp3;
 mod outside;
 mod paths;
 mod picks;
@@ -825,6 +826,10 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 }
                 if r.engine > 0 {
                     println!("{}{} with Engine DJ's beat grid, key and cue points.{}", c.d, r.engine, c.x);
+                }
+                if r.mp3_moved > 0 {
+                    let mp3s = if r.mp3_moved == 1 { "1 MP3".to_string() } else { format!("{} MP3s", r.mp3_moved) };
+                    println!("{}{mp3s} had them moved by a frame (about 26 ms), to land on the beat on the decks.{}", c.d, c.x);
                 }
                 if let Some(w) = &r.engine_library {
                     println!(

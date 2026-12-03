@@ -526,6 +526,9 @@ pub struct Report {
     pub virtualdj: usize,
     /// songs that got Engine DJ's
     pub engine: usize,
+    /// MP3s whose DJ-app beat grid and cue points were moved a frame (about 26 ms) to land on the
+    /// same audio on the decks (crate::mp3)
+    pub mp3_moved: usize,
     /// the stick's Engine DJ library, when one was written
     pub engine_library: Option<crate::enginestick::Written>,
 }
@@ -681,7 +684,10 @@ pub fn export_set_for(
             apps.iter().find_map(|(name, c)| c.find(&s.path, size).map(|e| (*name, e)))
         })
         .collect();
-    let tk: Vec<Option<&crate::traktor::Entry>> = found.iter().map(|f| f.map(|(_, e)| e)).collect();
+    // each app's times on the decks' timeline (an MP3 the app counts from another frame)
+    let moved: Vec<Option<std::borrow::Cow<crate::traktor::Entry>>> =
+        songs.iter().zip(&found).map(|(s, f)| f.map(|(name, e)| crate::mp3::on_deck_timeline(&s.path, name, e))).collect();
+    let tk: Vec<Option<&crate::traktor::Entry>> = moved.iter().map(Option::as_deref).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     // the results, and how many are in (counted under the same lock so progress never steps back)
     type Results = (Vec<Option<Result<SourceTrack, String>>>, usize);
@@ -708,9 +714,11 @@ pub fn export_set_for(
     let mut tracks = Vec::new();
     let mut errors = Vec::new();
     let (mut with_traktor, mut with_mixxx, mut with_serato, mut with_rekordbox, mut with_virtualdj, mut with_engine) = (0, 0, 0, 0, 0, 0);
-    for ((song, r), app) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).zip(&found) {
+    let mut mp3_moved = 0;
+    for (((song, r), app), m) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).zip(&found).zip(&moved) {
         match r {
             Some(Ok(t)) => {
+                mp3_moved += usize::from(matches!(m, Some(std::borrow::Cow::Owned(_))));
                 match app.map(|(name, _)| name) {
                     Some("Traktor") => with_traktor += 1,
                     Some("Mixxx") => with_mixxx += 1,
@@ -853,6 +861,7 @@ pub fn export_set_for(
         rekordbox: with_rekordbox,
         virtualdj: with_virtualdj,
         engine: with_engine,
+        mp3_moved,
         engine_library,
         warnings: warnings_before
             .into_iter()
@@ -1547,6 +1556,63 @@ pub fn restore(stick: &str, which: &str, library: &[String]) -> Result<Restored,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The proof for the MP3 lead (`DUBPLATE_PROOF_MIXXX=path/to/mixxxdb.sqlite cargo test
+    /// --release mp3_lead_proof -- --ignored --nocapture`): for MP3s Mixxx has a grid for, the gap
+    /// between Mixxx's grid and the stick analyser's beats (rekordbox's timeline), with the
+    /// file's lead. One line per song: lead_frames rate gap_ms bpm path.
+    #[test]
+    #[ignore]
+    fn mp3_lead_proof() {
+        let Ok(db) = std::env::var("DUBPLATE_PROOF_MIXXX") else { return };
+        let per_class: usize = std::env::var("DUBPLATE_PROOF_N").ok().and_then(|n| n.parse().ok()).unwrap_or(80);
+        let nml = crate::mixxx::load(&db).unwrap();
+        let mut by_lead: std::collections::BTreeMap<i64, Vec<(String, f64, f64)>> = Default::default();
+        for e in nml.entries.values() {
+            let (Some(bpm), Some(anchor)) = (e.bpm, e.grid_ms) else { continue };
+            if !e.path.to_ascii_lowercase().ends_with(".mp3") {
+                continue;
+            }
+            let Ok(mut f) = std::fs::File::open(&e.path) else { continue };
+            let lead = rbl_core::mpeg::rekordbox_lead_frames(&mut f);
+            let class = by_lead.entry(lead).or_default();
+            if class.len() < per_class {
+                class.push((e.path.clone(), bpm, anchor));
+            }
+        }
+        let jobs: Vec<(i64, String, f64, f64)> =
+            by_lead.into_iter().flat_map(|(l, v)| v.into_iter().map(move |(p, b, a)| (l, p, b, a))).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..analysis_workers() {
+                s.spawn(|| loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some((lead, path, bpm, anchor)) = jobs.get(i) else { break };
+                    let Ok(rate) = rbl_audio::MonoStream::open(Path::new(path)).map(|s| s.sample_rate()) else { continue };
+                    let Ok((a, _, _)) = analyse_file(Path::new(path)) else { continue };
+                    if (a.tempo.bpm - bpm).abs() / bpm > 0.01 {
+                        continue; // a different tempo: the phase means nothing
+                    }
+                    let period = 60_000.0 / bpm;
+                    let mut gaps: Vec<f64> = a
+                        .tempo
+                        .beats
+                        .iter()
+                        .take(64)
+                        .map(|b| {
+                            let d = (f64::from(b.time_ms) - anchor).rem_euclid(period);
+                            if d > period / 2.0 { d - period } else { d }
+                        })
+                        .collect();
+                    if gaps.is_empty() {
+                        continue;
+                    }
+                    gaps.sort_by(f64::total_cmp);
+                    println!("PROOF {lead} {rate} {:.1} {bpm:.2} {path}", gaps[gaps.len() / 2]);
+                });
+            }
+        });
+    }
 
     /// a click track: a short burst every beat at `bpm`, as a WAV file
     pub fn click_wav(path: &str, bpm: f64, seconds: u32) {

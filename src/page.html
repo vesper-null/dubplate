@@ -1220,6 +1220,7 @@ function followRb(job,stick,P,onEnd){P.wrap.classList.remove('hidden');P.bar.sty
    (r.rekordbox?`<br><span class="small">${r.rekordbox} with rekordbox's beat grid, key and cue points.</span>`:'')+
    (r.virtualdj?`<br><span class="small">${r.virtualdj} with VirtualDJ's beat grid, key and cue points.</span>`:'')+
    (r.engine?`<br><span class="small">${r.engine} with Engine DJ's beat grid, key and cue points.</span>`:'')+
+   (r.mp3_moved?`<br><span class="small">${plural(r.mp3_moved,'MP3')} had them moved by a frame (about 26 ms), to land on the beat on the decks.</span>`:'')+
    (r.engine_library?`<br><span class="small">For Denon, Numark and RANE decks too: an Engine DJ library (${esc(r.engine_library.version)}) with ${plural(r.engine_library.tracks,'song')} in ${plural(r.engine_library.playlists,'playlist')}.</span>`:'')+
    (r.verified?'':'<br><span class="small">The stick couldn\'t be checked after writing - try it on a deck before the gig.</span>')+
    (r.backup?`<br><span class="small">The stick's library from before is backed up (${esc(r.backup)}); you can restore it.</span>`:'')+

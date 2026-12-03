@@ -142,6 +142,13 @@ list is loaded again.
   jump to the panel. The Library's analysis and genres lines take less room, so the songs come up
   sooner, and long genres end in "…". Soulseek shows its counts once something has been
   searched, and Duplicates shows it's working while it compares.
+- **MP3 cue points and beat grids land on the beat.** About one MP3 in four starts with a frame
+  of encoder notes that rekordbox and the decks count as time and the DJ apps don't, or the
+  other way round, so Traktor's, Mixxx's and Serato's grids and cues went onto sticks 26 ms off
+  the beat (a flam on every kick, sync pulling against the grid). Each MP3's start is read and
+  its times moved by that frame where needed; the stick report says how many. Measured on a
+  Mixxx library of 747 MP3s against the stick's own analysis, and on sticks read back. VirtualDJ
+  and Engine DJ haven't been measured, so their times go on as they are.
 - **Pasted tracklists just work.** Lines copied from 1001tracklists, Mixcloud or a YouTube
   description lose their track numbers, times and record labels before dubplate looks for them,
   so `01. [00:00] Bicep - Glue [Ninja Tune]` and `Kerri Chandler - Rain [MADHOUSE] 0:52:10`
