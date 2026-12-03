@@ -142,6 +142,10 @@ list is loaded again.
   jump to the panel. The Library's analysis and genres lines take less room, so the songs come up
   sooner, and long genres end in "…". Soulseek shows its counts once something has been
   searched, and Duplicates shows it's working while it compares.
+- **What you played, from the stick.** After a gig, **Sticks** shows what the decks played from a
+  rekordbox stick (the history Pioneer decks write on it), session by session: copy it as a
+  tracklist for Mixcloud, 1001Tracklists or your notes, save it as a playlist of the songs in your
+  library (.m3u8 for Mixxx, Traktor .nml or rekordbox XML), or open it as a Set.
 - **Buy links next to Find on Soulseek.** A missing song in Set (and another version or a best
   guess) has links that search Bandcamp, Beatport, Juno and Qobuz for it, with or without
   Soulseek. They're plain search links: no account, and dubplate asks these shops nothing.

@@ -1850,6 +1850,42 @@ mod tests {
     }
 
     #[test]
+    fn what_was_played_reads_back_and_stays_when_the_stick_is_written_again() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let songs = setup(tmp.path());
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let st = stick.to_string_lossy().into_owned();
+        export_set(&st, "Friday", &songs[..2], None, &[], &|_| {}).unwrap();
+        assert!(crate::sticks::history(&st).unwrap().is_empty());
+        // a CDJ-3000 writes what it played into exportLibrary.db: Second, then First
+        let conn = rbl_onelibrary::playlists::open_read_write(&stick.join("PIONEER/rekordbox/exportLibrary.db")).unwrap();
+        let ids: Vec<(i64, String)> =
+            conn.prepare("SELECT content_id, title FROM content").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
+        let id = |t: &str| ids.iter().find(|(_, x)| x == t).unwrap().0;
+        conn.execute_batch(&format!(
+            "INSERT INTO history (history_id, sequenceNo, name, attribute, history_id_parent) VALUES (1, 1, 'HISTORY 001', 0, 0);
+             INSERT INTO history_content (history_id, content_id, sequenceNo) VALUES (1, {}, 1), (1, {}, 2);",
+            id("Second"),
+            id("First")
+        ))
+        .unwrap();
+        drop(conn);
+        let got = crate::sticks::history(&st).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].name, "HISTORY 001");
+        let titles: Vec<_> = got[0].songs.iter().map(|s| format!("{} - {}", s.artist, s.title)).collect();
+        assert_eq!(titles, ["Artist - Second", "Artist - First"]);
+        assert!(got[0].songs.iter().all(|s| stick.join(s.file.trim_start_matches('/')).is_file()), "{got:?}");
+        // dubplate writing the stick again keeps it (rbxport carries it over, into export.pdb too)
+        export_set(&st, "Saturday", &songs[2..], None, &[], &|_| {}).unwrap();
+        assert_eq!(crate::sticks::history(&st).unwrap(), got);
+        let snap = rbl_export::snapshot::Snapshot::read(&stick).unwrap();
+        assert_eq!(snap.legacy_history.len(), 1, "{:?}", snap.legacy_history);
+    }
+
+    #[test]
     fn a_copied_stick_gets_its_own_name() {
         // on a real disk (not a RAM disk), so the system can say which volume it is
         let tmp = tempfile::tempdir_in(concat!(env!("CARGO_MANIFEST_DIR"), "/target")).unwrap();

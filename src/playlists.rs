@@ -172,7 +172,33 @@ pub fn write(dest: &str, name: &str, songs: Vec<Song>, fmt: Format, music: &str)
     write_to(dest, name, songs, fmt, &There::load(music, fmt))
 }
 
-fn write_to(dest: &str, name: &str, mut songs: Vec<Song>, fmt: Format, there: &There) -> std::io::Result<Written> {
+fn write_to(dest: &str, name: &str, songs: Vec<Song>, fmt: Format, there: &There) -> std::io::Result<Written> {
+    let (stem, ext, body, away) = render(dest, name, songs, fmt, there);
+    let mut k = 1;
+    loop {
+        let file = if k == 1 { format!("{stem}.{ext}") } else { format!("{stem} ({k}).{ext}") };
+        let path = join(dest, &file);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(paths::longp(&path)) {
+            Ok(mut f) => {
+                f.write_all(body.as_bytes())?;
+                return Ok(Written { file: path, away });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && k < 1000 => k += 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// a playlist to download rather than write here ("NAME.nml" and its text), and the songs it lists
+/// at a path only this computer has. Not `Format::M3u`, whose paths are relative to its folder.
+pub fn download(name: &str, songs: Vec<Song>, fmt: Format, music: &str) -> (String, String, Vec<String>) {
+    let (stem, ext, body, away) = render("", name, songs, fmt, &There::load(music, fmt));
+    (format!("{stem}.{ext}"), body, away)
+}
+
+/// a playlist's file name (without " (2)" or the extension), extension and text, and the songs
+/// listed at a path only this computer has
+fn render(dest: &str, name: &str, mut songs: Vec<Song>, fmt: Format, there: &There) -> (String, &'static str, String, Vec<String>) {
     let away = place(&mut songs, fmt, there);
     let songs = &songs[..];
     let name = if name.trim().is_empty() { "playlist" } else { name.trim() };
@@ -189,19 +215,7 @@ fn write_to(dest: &str, name: &str, mut songs: Vec<Song>, fmt: Format, there: &T
         // VirtualDJ names the list after the file
         Format::VirtualDJ => (crate::copy::safe(name), "vdjfolder", vdjfolder(songs)),
     };
-    let mut k = 1;
-    loop {
-        let file = if k == 1 { format!("{stem}.{ext}") } else { format!("{stem} ({k}).{ext}") };
-        let path = join(dest, &file);
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(paths::longp(&path)) {
-            Ok(mut f) => {
-                f.write_all(body.as_bytes())?;
-                return Ok(Written { file: path, away });
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && k < 1000 => k += 1,
-            Err(e) => return Err(e),
-        }
-    }
+    (stem, ext, body, away)
 }
 
 fn m3u(dest: &str, songs: &[Song]) -> String {

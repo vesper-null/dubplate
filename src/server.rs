@@ -496,6 +496,17 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 None => json!({"error": "not found"}),
             }
         }
+        "/api/stick/history" => {
+            let raw = q.get("stick").map(String::as_str).unwrap_or("").trim();
+            if raw.is_empty() {
+                json!({"history": []})
+            } else {
+                match crate::sticks::history(&rekordbox::stick_path(raw)) {
+                    Ok(h) => json!({"history": h}),
+                    Err(e) => json!({"error": crate::rekordbox::sentence(&e)}),
+                }
+            }
+        }
         "/api/stick/backups" => {
             let raw = q.get("stick").map(String::as_str).unwrap_or("").trim();
             if raw.is_empty() {
@@ -747,6 +758,47 @@ fn decode_b64(s: &str) -> Vec<u8> {
         }
     }
     out
+}
+
+/// a session played from a stick as a playlist to download (.m3u8 for Mixxx or any app, Traktor
+/// .nml, rekordbox .xml), naming the library's own files: the songs found in the library for
+/// sure; the rest are left out (Open as a Set finds them)
+fn history_playlist(ctx: &Ctx, b: &Value) -> Value {
+    let stick = rekordbox::stick_path(s(b, "stick"));
+    let fmt = match s(b, "format") {
+        "nml" => crate::playlists::Format::Traktor,
+        "xml" => crate::playlists::Format::Rekordbox,
+        _ => crate::playlists::Format::Mixxx,
+    };
+    let id = b.get("id").and_then(Value::as_i64);
+    let session = match crate::sticks::history(&stick) {
+        Ok(h) => h.into_iter().find(|p| Some(p.id) == id),
+        Err(e) => return json!({"error": crate::rekordbox::sentence(&e)}),
+    };
+    let Some(session) = session else {
+        return json!({"error": "That session isn't on the stick any more. Look again."});
+    };
+    let prefer = Some(s(b, "prefer")).filter(|p| !p.is_empty()).unwrap_or("flac");
+    ctx.lib.wait_ready();
+    let view = ctx.lib.view();
+    let (mut songs, mut left) = (Vec::new(), Vec::new());
+    for x in &session.songs {
+        let label = if x.artist.is_empty() { x.title.clone() } else { format!("{} - {}", x.artist, x.title) };
+        let req = library::Request { label: Some(label.clone()), artist: x.artist.clone(), title: x.title.clone(), album: x.album.clone(), ..Default::default() };
+        let r = view.match_one(&req, prefer);
+        match r.file.filter(|_| r.status == "found") {
+            Some(f) => songs.push(crate::traktor::Song { path: f.path.clone(), src: f.path, artist: f.artist, title: f.title, album: f.album, size: f.size, loc: None }),
+            None => left.push(label),
+        }
+    }
+    drop(view);
+    if songs.is_empty() {
+        return json!({"error": "None of these songs are in your library as they are. Open it as a Set to look for them."});
+    }
+    let music = discover::setting_str("music").filter(|_| !ctx.music_from_cli).unwrap_or_else(|| ctx.lib.root());
+    let n = songs.len();
+    let (file, body, away) = crate::playlists::download(&session.name, songs, fmt, &music);
+    json!({"file": file, "body": body, "songs": n, "left": left, "away": away.len()})
 }
 
 fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
@@ -1106,6 +1158,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                 }
             }
         }
+        "/api/stick/history/playlist" => history_playlist(ctx, b),
         "/api/copied" => {
             let srcs: Vec<String> = b
                 .get("srcs")

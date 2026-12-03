@@ -187,6 +187,8 @@ button.tile{cursor:pointer}
 .seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--acc)}
 .seg button:disabled{cursor:not-allowed}
 button.mini{padding:3px 10px;font-size:13px}
+.played{padding:10px 0;border-top:1px solid var(--line)}.played:first-child{border-top:0;padding-top:0}
+.played .row{margin-top:6px;flex-wrap:wrap;gap:6px}.played summary{cursor:pointer;margin-top:6px}.played ol{margin:4px 0;padding-left:24px}
 .opts.col{flex-direction:column;gap:8px}
 .opts .stack{flex-direction:column;align-items:stretch;gap:4px}
 .opts .stack input[type=text]{width:100%}
@@ -675,6 +677,32 @@ let SETMSG='';
 function goSettings(sec,msg){SETMSG=msg||'';setSection(sec||'music');if(VIEW==='settings'){openSettings(SETMSG);SETMSG=''}else location.hash='#settings'}
 document.addEventListener('click',e=>{const a=e.target.closest('[data-goto]');if(a){e.preventDefault();goSettings(a.dataset.goto)}});
 
+// text to the clipboard: false when the browser won't (no clipboard over plain http from another computer)
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
+ const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();
+ let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();return ok}
+// what was played from a rekordbox stick (the History the decks write on it), newest session first:
+// copied as a tracklist, saved as a playlist for Mixxx, Traktor or rekordbox, or opened as a Set
+async function playedUI(s){const el=$('#st_played');if(!el)return;
+ let r;try{r=await api('/api/stick/history?stick='+encodeURIComponent(s.path))}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(VIEW!=='sticks'||STICK!==s||!el.isConnected)return;
+ if(r.error){el.innerHTML=`<p class="err">${esc(r.error)}</p>`;return}
+ const h=r.history||[],line=x=>x.artist?`${x.artist} - ${x.title}`:x.title;
+ if(!h.length){el.textContent='Nothing yet. Pioneer decks keep a history of what they play from a stick, on the stick: after a gig, each session shows up here, to copy as a tracklist, save as a playlist or open as a Set.';return}
+ el.innerHTML=h.map((p,k)=>`<div class="played" data-k="${k}"><div><b>${esc(p.name)}</b> · ${plural(p.songs.length,'song')}</div>
+  <div class="row"><button type="button" class="mini" data-act="copy">Copy tracklist</button><button type="button" class="mini" data-act="set">Open as a Set</button><span>Save as</span><button type="button" class="mini" data-act="m3u8" title="For Mixxx (Import Playlist) or any app">.m3u8</button><button type="button" class="mini" data-act="nml">Traktor .nml</button><button type="button" class="mini" data-act="xml">rekordbox .xml</button></div>
+  <details><summary>The songs</summary><ol>${p.songs.map(x=>`<li>${esc(line(x))}</li>`).join('')}</ol></details><div class="pmsg"></div></div>`).join('');
+ el.querySelectorAll('.played').forEach(d=>{const p=h[+d.dataset.k],msg=d.querySelector('.pmsg');
+  d.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{const a=b.dataset.act;
+   if(a==='copy'){msg.textContent=await copyText(p.songs.map((x,i)=>`${i+1}. ${line(x)}`).join('\n')+'\n')?`Copied ${plural(p.songs.length,'song')}, one per line.`:'Your browser won\'t copy from here: open The songs and copy them by hand.';return}
+   if(a==='set'){LISTNAME=p.name;match({songs:p.songs.map(x=>({artist:x.artist,title:x.title,album:x.album}))});return}
+   b.disabled=true;msg.textContent='Looking for the songs in your library…';
+   let x;try{x=await api('/api/stick/history/playlist',{stick:s.path,id:p.id,format:a,prefer:$('#prefer').value})}catch(e){x={error:'dubplate didn\'t answer.'}}
+   b.disabled=false;if(x.error){msg.innerHTML=`<span class="err">${esc(x.error)}</span>`;return}
+   const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([x.body],{type:'application/octet-stream'}));l.download=x.file;l.click();
+   msg.innerHTML=`Saved <b>${esc(x.file)}</b> with ${plural(x.songs,'song')} to your downloads.`
+    +(x.left.length?` Left out, as they aren't in your library as they are: ${x.left.map(esc).join(', ')}. <b>Open as a Set</b> looks for them.`:'')
+    +(x.away?` <span style="color:var(--warn)">${plural(x.away,'song')} in it ${x.away===1?'is':'are'} named where only this computer has ${x.away===1?'it':'them'}: in Settings → DJ apps, say where your DJ computer finds your music folder.</span>`:'')})})}
 // a rekordbox stick's backups (made before every export), with a way to put one back.
 // Used in Set's panel and in the Sticks view: `current` says whether the box still shows that stick.
 async function backupsUI(stick,el,doneEl,current,after){if(!stick){el.innerHTML='';return}
@@ -1354,6 +1382,7 @@ function drawStick(){const s=STICK,m=$('#stickmain');
     ${s.engine&&s.engine!=='other'?`<p class="small" style="margin:6px 0 0">Also an Engine DJ library for Denon, Numark and RANE decks (${esc(s.engine)}), with the same playlists.</p>`:s.engine==='other'?`<p class="small" style="margin:6px 0 0">It also has an Engine DJ library that dubplate didn't make.</p>`:''}
     ${s.sets.length?`<h3 class="subh" style="margin-top:14px">Set folders</h3><table class="plain"><thead><tr><th>Folder</th><th>Songs</th></tr></thead><tbody>${s.sets.map(f=>`<tr><td>${esc(f.name)}</td><td class="small">${f.songs}</td></tr>`).join('')}</tbody></table>`:''}
    </section>
+   ${s.rekordbox?'<section class="card"><h2 class="panelh">Played on this stick</h2><div id="st_played" class="small">Reading what the decks played…</div></section>':''}
    ${kind==='rb'||s.rekordbox?`<section class="card"><h2 class="panelh">Backups of this stick's library</h2><div id="st_backups" class="small"></div></section>`:''}
   </div>
  </div>`;
@@ -1395,7 +1424,8 @@ function drawStick(){const s=STICK,m=$('#stickmain');
   if(kind==='rb')followRb(res.job,s.path,P,end);else followCopy(res.job,P,true,j=>end(j?copyReport(j):'<div class="banner bad">Lost track of the copy.</div>'))};
  if(kind==='usb')drawFfmpeg();
  check();
- if(kind==='rb'||s.rekordbox)backupsUI(s.path,$('#st_backups'),$('#st_done'),()=>VIEW==='sticks'&&STICK===s,refreshStick)}
+ if(kind==='rb'||s.rekordbox)backupsUI(s.path,$('#st_backups'),$('#st_done'),()=>VIEW==='sticks'&&STICK===s,refreshStick);
+ if(s.rekordbox)playedUI(s)}
 
 // ---- Soulseek (through the user's slskd)
 // SOUL[i]: the search for row i of the set: its state, the files found (cands, best first), the ones

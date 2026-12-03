@@ -52,6 +52,8 @@ libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"
+# a stick's exportLibrary.db, to write a deck's History into it in the tests
+rbl-onelibrary = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
 
 [profile.release]
 opt-level = 3

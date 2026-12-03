@@ -454,6 +454,7 @@ dependencies = [
  "rbl-audio",
  "rbl-core",
  "rbl-export",
+ "rbl-onelibrary",
  "rbl-pdb",
  "regex",
  "roxmltree",
