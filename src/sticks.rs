@@ -29,6 +29,11 @@ pub struct Stick {
     pub engine: String,
     /// the schema of the one dubplate made ("3.0.0"), for the page's choice
     pub engine_schema: String,
+    /// its file system and partition map, when it's a drive (not a folder used as a stick)
+    pub format: Option<crate::decks::Format>,
+    /// when the decks in Settings → Sticks → My decks won't read it (or, with none chosen,
+    /// some decks won't)
+    pub warning: Option<crate::decks::Warning>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -148,7 +153,10 @@ pub fn info(path: &str) -> Stick {
         error: None,
         engine: String::new(),
         engine_schema: String::new(),
+        format: crate::decks::format(path),
+        warning: None,
     };
+    s.warning = s.format.as_ref().and_then(|f| crate::decks::check(f, &crate::decks::chosen()));
     if !paths::isdir(path) {
         s.error = Some(format!("{path} isn't there (is the stick plugged in?)"));
         return s;

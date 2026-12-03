@@ -48,12 +48,13 @@
 <div class="note tip"><strong>Want BPM, key and waveforms on the decks?</strong>This kind of stick shows folders and files only. For a stick the decks read like one made in rekordbox, see <a href="rekordbox-usb.html">Rekordbox USB</a>.</div>
 
 <h2 id="get-the-stick-ready">Get the stick ready</h2>
-<p>Pioneer decks read <strong>FAT32</strong> sticks. Most new sticks come formatted as FAT32 already; if yours doesn't, format it once.</p>
+<p>Every Pioneer deck reads <strong>FAT32</strong> sticks with an <strong>MBR</strong> (Master Boot Record) partition map. Small sticks usually come that way; big new ones often come as <strong>exFAT</strong>, which only the CDJ-3000 generation reads (CDJ-3000, CDJ-3000X, XDJ-AZ, OPUS-QUAD, OMNIS-DUO, XDJ-XZ, XDJ-RX3), and a Mac or Windows may give a big drive a <strong>GPT</strong> partition map, which no Pioneer deck is sure to read. Denon, Numark and RANE decks read exFAT and FAT32 either way.</p>
+<p>Tick your decks in <a href="settings.html#sticks">Settings → Sticks → My decks</a> and dubplate warns you in Sticks (and at the command line) when a stick is in a format one of them won't read, before anything is written. With no decks ticked it says which decks won't read it. The <strong>On the stick</strong> panel shows the stick's format, like <em>FAT32 (MBR)</em>.</p>
 <div class="note careful"><strong>Formatting erases everything on the stick.</strong>Copy off anything you want to keep first.</div>
 <ul>
-<li><strong>Windows:</strong> in File Explorer, right-click the stick → <strong>Format…</strong> → File system <strong>FAT32</strong> → Start. Windows only offers FAT32 for sticks up to 32 GB; for a bigger stick use a formatting tool that offers FAT32.</li>
-<li><strong>Linux:</strong> in the Disks app, select the stick → the gear button → <strong>Format Partition…</strong> → choose <strong>For use with all systems and devices (FAT)</strong>.</li>
-<li><strong>Mac:</strong> Disk Utility → select the stick → <strong>Erase</strong> → Format <strong>MS-DOS (FAT)</strong>.</li>
+<li><strong>Windows:</strong> in File Explorer, right-click the stick → <strong>Format…</strong> → File system <strong>FAT32</strong> → Start. Windows only offers FAT32 for sticks up to 32 GB; for a bigger stick use a free tool such as Rufus (Boot selection <strong>Non bootable</strong>, Partition scheme <strong>MBR</strong>, File system <strong>FAT32</strong>).</li>
+<li><strong>Linux:</strong> in the Disks app, select the stick → the menu button → <strong>Format Disk…</strong> → <strong>Compatible with all systems and devices (MBR / DOS)</strong>, then <strong>+</strong> to make a partition → <strong>For use with all systems and devices (FAT)</strong>.</li>
+<li><strong>Mac:</strong> Disk Utility → <strong>View → Show All Devices</strong> → select the stick itself (not the volume under it) → <strong>Erase</strong> → Format <strong>MS-DOS (FAT)</strong>, Scheme <strong>Master Boot Record</strong>.</li>
 </ul>
 
 <h2 id="make-the-stick">Make the stick</h2>

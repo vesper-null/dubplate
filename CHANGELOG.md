@@ -142,6 +142,17 @@ list is loaded again.
   jump to the panel. The Library's analysis and genres lines take less room, so the songs come up
   sooner, and long genres end in "…". Soulseek shows its counts once something has been
   searched, and Duplicates shows it's working while it compares.
+- **A stick your decks can't read is caught before the gig.** Tick your decks in **Settings →
+  Sticks → My decks** (Pioneer models, and Denon, Numark or RANE decks). When a stick is in a
+  format one of them won't read, Sticks says so before anything is written ("This stick is
+  exFAT, and your XDJ-1000 won't read it: format it FAT32 with an MBR partition map"), the
+  stick is marked ⚠ in the list, and the command line says it too. It knows exFAT (only the
+  CDJ-3000 generation of Pioneer decks reads it), GPT partition maps (big drives formatted on a
+  Mac or by Windows; Pioneer decks want MBR) and NTFS, APFS or ext4. With no decks ticked it
+  says which decks won't read the stick. **On the stick** shows its format, like FAT32 (MBR).
+  The decks also set what a rekordbox stick converts: FLAC stays FLAC when every one of them
+  plays it, else it becomes AIFF, and choosing "Leave them as they are" for an XDJ-1000 says
+  it won't play them. Denon, Numark or RANE decks turn on the stick's Engine DJ library.
 - **MP3 cue points and beat grids land on the beat.** About one MP3 in four starts with a frame
   of encoder notes that rekordbox and the decks count as time and the DJ apps don't, or the
   other way round, so Traktor's, Mixxx's and Serato's grids and cues went onto sticks 26 ms off

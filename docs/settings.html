@@ -64,6 +64,13 @@
 <dt>When more than one knows a song</dt><dd>Shown when you use more than one of them: whose grids, keys and cues a rekordbox stick gets.</dd>
 <dt>On the DJ computer, your music folder is at</dt><dd>For <a href="copy-folder.html#options">Traktor, Mixxx, rekordbox and VirtualDJ playlist files</a> when those apps run on another computer that opens your music folder over the network. Write where that computer finds it: the drive letter the shared folder is mapped to, like <code>D:\</code> (or <code>D:\Music</code> when the drive is a folder above it), or on a Mac <code>/Volumes/Music</code>. Use a drive letter rather than <code>\\server\…</code>: Traktor may not find songs on a network path. Playlists then name songs in your music folder there, so copy sets into it (a <code>Sets</code> folder, say). Songs in your Traktor collection or your Mixxx, rekordbox or VirtualDJ library are named the way that app names them, so they keep their beat grids and cue points. Leave it empty when your DJ app runs on the same computer as dubplate.</dd>
 </dl>
+<h3 id="sticks">Sticks</h3>
+<p><strong>My decks</strong>: tick the decks you play on (Pioneer DJ / AlphaTheta models, and Denon DJ, Numark or RANE decks, which run Engine DJ). dubplate then:</p>
+<ul>
+<li>warns you in <strong>Sticks</strong>, and at the command line, when a stick is in a format one of them can't read: exFAT for Pioneer decks older than the CDJ-3000 generation, a GPT partition map for any Pioneer deck, NTFS for every Pioneer deck. See <a href="usb-sticks.html#get-the-stick-ready">Get the stick ready</a> for formatting it.</li>
+<li>leaves FLAC as it is on rekordbox sticks only when every one of them plays FLAC; otherwise songs are converted to AIFF (you can still choose in Sticks). Decks marked <em>no FLAC</em> in the list don't play it.</li>
+<li>with a Denon, Numark or RANE deck ticked, adds an Engine DJ library to rekordbox sticks unless you choose otherwise.</li>
+</ul>
 <h3>Soulseek</h3>
 <p>The address and API key for slskd, and whether finished downloads move into your music folder (into <code>Singles</code> unless you name another folder). See <a href="missing-songs.html#fetch-them-through-soulseek">Fetch them through Soulseek</a>.</p>
 <h3>Analysis</h3>

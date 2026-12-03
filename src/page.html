@@ -74,7 +74,10 @@ td select{width:100%}
 @keyframes barslide{from{transform:translateX(0)}to{transform:translateX(233%)}}
 @media (prefers-reduced-motion:reduce){.bar.busy i{animation:none;width:100%;opacity:.45}}
 .banner{border-radius:10px;padding:12px 14px;margin-top:12px}
-.banner.ok{background:var(--ok-bg);color:var(--ok)}.banner.bad{background:var(--bad-bg);color:var(--bad)}
+.banner.ok{background:var(--ok-bg);color:var(--ok)}.banner.bad{background:var(--bad-bg);color:var(--bad)}.banner.warn{background:var(--warn-bg);color:var(--warn)}
+.deckgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 16px;margin:8px 0 4px}
+.deckgrid label{display:flex;gap:7px;align-items:baseline;cursor:pointer;font-size:14.5px}
+.deckgrid .small{white-space:nowrap}
 .hidden{display:none!important}
 .fieldlabel{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
 .tip{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);color:var(--mute);background:var(--card);
@@ -496,6 +499,7 @@ button.keytip{cursor:pointer}
     <nav class="setnav" id="setnav">
       <a href="#settings" data-sec="music" class="on">Music folders</a>
       <a href="#settings" data-sec="dj">DJ apps</a>
+      <a href="#settings" data-sec="sticks">Sticks</a>
       <a href="#settings" data-sec="soul">Soulseek</a>
       <a href="#settings" data-sec="analysis">Analysis</a>
       <a href="#settings" data-sec="genres">Genres</a>
@@ -564,6 +568,11 @@ button.keytip{cursor:pointer}
       <label class="fieldlabel" for="set_djmusic">On the DJ computer, your music folder is at<button type="button" class="tip" data-tip="Where the computer with Traktor, Mixxx, rekordbox or VirtualDJ finds this music folder: the drive letter the shared folder is mapped to, like D:\ (or D:\Music if the drive is a folder above it). Use a drive letter: Traktor may not find songs on a \\server\… path. On a Mac: /Volumes/Music. Leave it empty when your DJ app runs on this computer.">?</button></label>
       <input type="text" id="set_djmusic" spellcheck="false" placeholder="this computer (e.g. D:\ on another one)" style="width:100%">
       <p class="small" style="margin:4px 0 0">Only songs inside your music folder can be renamed this way: copy sets into it (e.g. a Sets folder) when you make Traktor, Mixxx, rekordbox or VirtualDJ playlists for another computer.</p>
+      </div>
+      <div class="setsec hidden" data-sec="sticks"><h2 class="panelh">Sticks</h2>
+        <h3 class="subh">My decks<button type="button" class="tip" data-tip="Pioneer decks read sticks formatted FAT16, FAT32 or HFS+ on an MBR partition map; only the CDJ-3000 generation (CDJ-3000, CDJ-3000X, XDJ-AZ, OPUS-QUAD, OMNIS-DUO, XDJ-XZ, XDJ-RX3, on current firmware) also reads exFAT, and none reads NTFS. Denon, Numark and RANE decks (Engine DJ) read exFAT, FAT32, NTFS, HFS+ and ext4. FAT32 on MBR plays everywhere.">?</button></h3>
+        <p class="small" style="margin:4px 0 0">Tick the decks you play on. dubplate then warns you when a stick is in a format one of them can't read (a stick that shows nothing on the deck), and a rekordbox stick leaves FLAC as it is only when every one of them plays it.</p>
+        <div id="decks"></div>
       </div>
       <div class="setsec hidden" data-sec="soul"><h2 class="panelh">Soulseek (slskd)</h2>
   <p class="small" style="margin-top:-4px">Connect your own <a href="https://github.com/slskd/slskd" target="_blank" rel="noopener">slskd</a> to look for missing songs on Soulseek. dubplate searches and shows you what it found; nothing downloads until you confirm.</p>
@@ -1244,13 +1253,19 @@ const addName=()=>ADD.names[addKey()]??(addSrc()==='set'?(LISTNAME&&LISTNAME!=='
 // Set's folder or a DJ app (a stick has its own memory) -> [result, place in the list]
 const setSongs=()=>RESULTS.map((r,i)=>[r,i+1]).filter(([r])=>r.file&&(r.checked||there(r)));
 // what older decks can't play becomes, for each kind of stick (the keys the Set panel kept them under)
-const CONV={usb:store.get('usb_format')||'aiff',rb:store.get('rb_convert')||'aiff'};
+// (a rekordbox stick's default follows Settings → Sticks → My decks: FLAC stays only when every deck plays it)
+const CONV={usb:store.get('usb_format')||'',rb:store.get('rb_convert')||''};
+const convNow=kind=>CONV[kind]||(kind==='rb'&&((window.INFO||{}).decks||{}).convert)||'aiff';
+// the user's decks that won't play what “Leave them as they are” leaves
+function noFlac(){const D=(window.INFO||{}).decks||{all:[],chosen:[]};return D.all.filter(d=>D.chosen.includes(d.id)&&!d.flac).map(d=>d.name)}
+const FMTTIP='Formatting erases everything on the stick, so copy anything you want to keep first. Windows: for sticks over 32 GB Windows only offers exFAT or NTFS; the free tool Rufus does FAT32 on an MBR map (Boot selection: Non bootable, Partition scheme: MBR, File system: FAT32). Mac: Disk Utility → View → Show All Devices, pick the stick itself (not the volume under it), Erase → Format: MS-DOS (FAT), Scheme: Master Boot Record. Linux: Disks → the stick → Format Disk (MBR / DOS), then + a FAT partition.';
 const CONVS={usb:[['aiff','AIFF (lossless)'],['mp3','MP3 320 kbps (smaller)']],
  rb:[['aiff','AIFF (lossless)'],['mp3','MP3 320 kbps (smaller)'],['wav','WAV (lossless, no tags)'],['none','Leave them as they are']]};
 // an Engine DJ library beside the rekordbox one (Denon, Numark, RANE decks), for the versions dubplate writes
 function engineChoice(s){const V=(window.INFO||{}).engine_versions||[];if(!V.length)return'';
  if(s.engine==='other')return`<p class="small" style="margin:8px 0 0">This stick has an Engine DJ library that dubplate didn't make, so that one stays as it is; the playlist goes into the rekordbox library.</p>`;
- const cur=store.get('rb_engine')||'';
+ const D=(window.INFO||{}).decks||{all:[],chosen:[]},eng=D.all.some(d=>d.engine&&D.chosen.includes(d.id));
+ const cur=store.get('rb_engine')??(eng?V[0][0]:'');
  return`<label class="stackl"><span>Also for Denon, Numark and RANE decks<button type="button" class="tip" data-tip="${esc(STTIP.engine)}">?</button></span><select id="st_engine"><option value="">${s.engine_schema?'Yes, as it has now ('+esc(s.engine)+')':'No, Pioneer decks only'}</option>${V.map(([v,l])=>`<option value="${v}" ${!s.engine_schema&&cur===v?'selected':''}>Yes: ${esc(l)}</option>`).join('')}</select></label>`}
 const STTIP={name_rb:'The playlist the decks show under PLAYLIST in the stick\'s library browser. Adding a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.',
  name_usb:'The songs go into this folder on the stick, numbered in your list\'s order (001, 002…), so the deck\'s folder view plays them in order. Use a different name for each set.',
@@ -1278,7 +1293,7 @@ async function loadSticks(){let r;try{r=await api('/api/sticks')}catch(e){r={sti
  const picked=STICKS.filter(s=>s.picked&&!(r.sticks||[]).some(x=>x.path===s.path));STICKS=[...(r.sticks||[]),...picked];
  if(STICK){const n=STICKS.find(s=>s.path===STICK.path);if(n)STICK=n}
  drawStickList();if(!STICK&&STICKS.length===1)STICK=STICKS[0];if(!STICKBUSY)drawStick()} // (a stick being written keeps its progress)
-function drawStickList(){$('#sticklist').innerHTML=STICKS.length?STICKS.map((s,k)=>`<button type="button" class="stick ${STICK&&STICK.path===s.path?'on':''}" data-k="${k}"><b>${esc(s.name)}</b><span>${s.rekordbox?`rekordbox${s.engine&&s.engine!=='other'?' + Engine DJ':''} library · ${plural(s.playlists.length,'playlist')}`:s.sets.length?plural(s.sets.length,'set folder'):s.error?'not readable':'empty'}</span><span>${s.free?esc(s.free)+' free'+(s.total?' of '+esc(s.total):''):''}</span></button>`).join('')
+function drawStickList(){$('#sticklist').innerHTML=STICKS.length?STICKS.map((s,k)=>`<button type="button" class="stick ${STICK&&STICK.path===s.path?'on':''}" data-k="${k}"><b>${s.warning&&s.warning.bad?'<span style="display:inline;font-size:inherit;color:var(--bad)" title="Your decks won&#39;t read this stick as it is">⚠</span> ':''}${esc(s.name)}</b><span>${s.rekordbox?`rekordbox${s.engine&&s.engine!=='other'?' + Engine DJ':''} library · ${plural(s.playlists.length,'playlist')}`:s.sets.length?plural(s.sets.length,'set folder'):s.error?'not readable':'empty'}</span><span>${s.free?esc(s.free)+' free'+(s.total?' of '+esc(s.total):''):''}</span></button>`).join('')
   :'<p class="small" style="margin:0 0 8px">No USB sticks found. Plug one in and click <b>Look again</b>, or choose a folder.</p>'}
 $('#sticklist').onclick=e=>{const b=e.target.closest('[data-k]');if(!b||STICKBUSY)return;STICK=STICKS[+b.dataset.k];drawStickList();drawStick()};
 $('#sticksreload').onclick=()=>{if(!STICKBUSY)loadSticks()};
@@ -1292,6 +1307,7 @@ function drawStick(){const s=STICK,m=$('#stickmain');
  const apps=[['traktor','Traktor playlist'],['mixxx','Mixxx playlist or crate'],['serato','Serato crate'],['rekordbox','rekordbox playlist'],['virtualdj','VirtualDJ list'],['engine','Engine DJ playlist']].filter(([a])=>I[a]);
  m.innerHTML=`<div class="grid2">
   <section class="card"><h2 class="panelh">Add to this stick</h2>
+   ${s.warning?`<div class="banner ${s.warning.bad?'bad':'warn'}" style="margin:0 0 14px">⚠ ${esc(s.warning.text)} <button type="button" class="tip" data-tip="${esc(FMTTIP)}">?</button></div>`:''}
    <h3 class="subh">1. What</h3>
    <div class="seg" role="radiogroup" aria-label="What goes on the stick">${seg('src','set',src==='set','The set in Set')}${seg('src','folder',src==='folder','A folder')}</div>
    ${src==='set'?'<p class="small" id="st_what" style="margin:8px 0 0"></p>'
@@ -1304,7 +1320,8 @@ function drawStick(){const s=STICK,m=$('#stickmain');
     :'A numbered folder for the deck\'s <b>folder</b> view. Use a stick formatted as <b>FAT32</b>, the one format every Pioneer deck reads.'}</p>
    <h3 class="subh" style="margin-top:18px">3. Make it</h3>
    <label class="stackl"><span>${kind==='rb'?'Playlist name':'Folder name on the stick'}<button type="button" class="tip" data-tip="${esc(STTIP['name_'+kind])}">?</button></span><input type="text" id="st_name" spellcheck="false" value="${esc(addName())}"></label>
-   <label class="stackl"><span>Songs older decks can't play become<button type="button" class="tip" data-tip="${esc(STTIP['conv_'+kind])}">?</button></span><select id="st_conv">${CONVS[kind].map(([v,l])=>`<option value="${v}" ${CONV[kind]===v?'selected':''}>${l}</option>`).join('')}</select></label>
+   <label class="stackl"><span>Songs older decks can't play become<button type="button" class="tip" data-tip="${esc(STTIP['conv_'+kind])}">?</button></span><select id="st_conv">${CONVS[kind].map(([v,l])=>`<option value="${v}" ${convNow(kind)===v?'selected':''}>${l}</option>`).join('')}</select></label>
+   ${kind==='rb'?'<p class="small" id="st_flac" style="margin:4px 0 0;color:var(--warn)"></p>':''}
    ${kind==='rb'?engineChoice(s):''}
    ${kind==='usb'?'<p class="small" id="st_ffmpeg" style="margin:8px 0 0"></p>':''}
    <div class="row" style="margin-top:14px"><button class="primary" type="button" id="st_go"></button><span class="small" id="st_hint"></span></div>
@@ -1313,7 +1330,7 @@ function drawStick(){const s=STICK,m=$('#stickmain');
   </section>
   <div>
    <section class="card"><h2 class="panelh">On the stick</h2>
-    <p class="small" style="margin:-6px 0 10px;overflow-wrap:anywhere">${esc(s.path)}${s.free?` · ${esc(s.free)} free${s.total?' of '+esc(s.total):''}`:''}</p>
+    <p class="small" style="margin:-6px 0 10px;overflow-wrap:anywhere">${esc(s.path)}${s.format?` · ${esc(s.format.fs)}${s.format.map?' ('+esc(s.format.map)+')':''}`:''}${s.free?` · ${esc(s.free)} free${s.total?' of '+esc(s.total):''}`:''}</p>
     ${s.error?`<p class="err">${esc(s.error)}</p>`:''}
     ${s.rekordbox?(s.playlists.length?`<table class="plain"><thead><tr><th>Playlist</th><th>Songs</th></tr></thead><tbody>${s.playlists.map(p=>`<tr><td>${esc(p.name)}</td><td class="small">${p.songs}</td></tr>`).join('')}</tbody></table>`:'<p class="small">A rekordbox library with no playlists yet.</p>')+`<p class="small" style="margin:8px 0 0">${plural(s.tracks,'song')} in its rekordbox library.</p>`:'<p class="small">No rekordbox library yet.</p>'}
     ${s.engine&&s.engine!=='other'?`<p class="small" style="margin:6px 0 0">Also an Engine DJ library for Denon, Numark and RANE decks (${esc(s.engine)}), with the same playlists.</p>`:s.engine==='other'?`<p class="small" style="margin:6px 0 0">It also has an Engine DJ library that dubplate didn't make.</p>`:''}
@@ -1340,7 +1357,8 @@ function drawStick(){const s=STICK,m=$('#stickmain');
  m.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{if(STICKBUSY||kind===b.dataset.kind)return;STICKKIND[s.path]=b.dataset.kind;drawStick()});
  m.querySelectorAll('[data-app]').forEach(b=>b.onclick=()=>{const a=b.dataset.app;TOSTICK=s.path;ADD.src='set';LISTNAME={traktor:'Traktor',mixxx:'Mixxx',serato:'Serato',rekordbox:'rekordbox',virtualdj:'VirtualDJ',engine:'Engine DJ'}[a];match({source:a})});
  nm.oninput=()=>{ADD.names[addKey()]=nm.value;label();clearTimeout(ADD.t);ADD.t=setTimeout(check,500)};
- cv.onchange=()=>{CONV[kind]=cv.value;store.set(kind==='rb'?'rb_convert':'usb_format',cv.value)};
+ const flacNote=()=>{const el=$('#st_flac');if(!el)return;const no=cv.value==='none'?noFlac():[];el.textContent=no.length?`Your ${no.join(', ')} won't play FLAC or ALAC files left as they are.`:''};
+ cv.onchange=()=>{CONV[kind]=cv.value;store.set(kind==='rb'?'rb_convert':'usb_format',cv.value);flacNote()};flacNote();
  const ev=$('#st_engine');if(ev)ev.onchange=()=>{if(!s.engine_schema)store.set('rb_engine',ev.value)};
  if(src==='folder'){const fi=$('#st_folder'),setF=f=>{ADD.folder=f;fi.value=f;nm.value=addName()};
   $('#st_browse').onclick=()=>{const b=$('#br_st');if(b.style.display==='block'){b.style.display='none';return}pick(b,ADD.folder||I.root||'~','Use this folder',setF)};
@@ -1562,10 +1580,16 @@ function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<d
  $('#addslskdfolder').classList.toggle('hidden',!dl||has);if(dl)$('#addslskdfolder').textContent='+ Add slskd’s download folder';
  $('#slskdfolderinfo').textContent=SLSKD&&SLSKD.downloads&&!SLSKD.downloads_here?`slskd saves downloads to “${SLSKD.downloads}”, which isn't a folder on this computer (slskd probably runs in Docker, where folders have other names). Use “+ Add a folder…” to pick the same folder as this computer sees it.`:(dl&&!has?`slskd saves downloads to ${dl}. Add it so songs you download are found.`:'')}
 async function openSettings(msg){SET=await api('/api/settings');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
- $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();$('#set_key').value='';keyState();gkState();
+ $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();$('#set_key').value='';keyState();gkState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
  $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true)}
+// My decks: Pioneer, then Engine DJ (Denon, Numark, RANE)
+function decksView(){const D=SET.decks||{all:[],chosen:[]},on=new Set(D.chosen);
+ const box=(d)=>`<label><input type="checkbox" data-deck="${esc(d.id)}" ${on.has(d.id)?'checked':''}> <span>${esc(d.name)}${d.engine?'':`${d.flac?'':' <span class="small">no FLAC</span>'}${d.exfat?' <span class="small">exFAT</span>':''}`}</span></label>`;
+ $('#decks').innerHTML=`<h3 class="subh" style="margin-top:14px;font-size:14px">Pioneer DJ / AlphaTheta</h3><div class="deckgrid">${D.all.filter(d=>!d.engine).map(box).join('')}</div>`+
+  `<h3 class="subh" style="margin-top:14px;font-size:14px">Engine DJ</h3><div class="deckgrid">${D.all.filter(d=>d.engine).map(box).join('')}</div>`}
+const decksTicked=()=>$$('#decks [data-deck]').filter(b=>b.checked).map(b=>b.dataset.deck);
 function traktorView(){const T=SET.traktor||{};$('#set_djmusic').value=SET.dj_music||'';$('#traktor_off').checked=!!T.off;$('#set_traktor').value=T.off?'':(T.folder||'');$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=!!T.off;
  $('#traktorinfo').innerHTML=T.off?'Not used.':T.error?`<span style="color:var(--bad)">${esc(T.error)}</span>`:T.file?`<span style="color:var(--ok)">✓ ${T.songs.toLocaleString()} songs</span> in ${esc(T.file)}${T.folder?'':' (found automatically)'}`:'No Traktor collection found on this computer. Choose its folder if you use Traktor.'}
 $('#traktor_off').onchange=e=>{$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=e.target.checked};
@@ -1641,10 +1665,13 @@ $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body=
  const vf=$('#virtualdj_off').checked?'off':$('#set_virtualdj').value.trim(),V=SET.virtualdj||{};if(vf!==(V.off?'off':(V.folder||'')))body.virtualdj_folder=vf;
   const ef=$('#engine_off').checked?'off':$('#set_engine').value.trim(),E=SET.engine||{};if(ef!==(E.off?'off':(E.folder||'')))body.engine_folder=ef;
  if(!$('#preferbox').classList.contains('hidden')&&$('#set_prefer').value!==(SET.dj_prefer||'traktor'))body.dj_prefer=$('#set_prefer').value;
+ const dk=decksTicked();if(JSON.stringify(dk)!==JSON.stringify((SET.decks||{}).chosen||[]))body.decks=dk;
  if(!Object.keys(body).length){$('#setmsg').textContent='Nothing changed.';return}
  const r=await api('/api/settings',body);if(r.error){$('#setmsg').innerHTML=`<span style="color:var(--bad)">${esc(r.error)}</span>`;return}
- SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();$('#set_key').value='';keyState();gkState();
- $('#setmsg').innerHTML='<span style="color:var(--ok)">✓ Saved.</span> Reading the library again…';await info();if(RESULTS.length)render();
+ SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();$('#set_key').value='';keyState();gkState();
+ // new decks: the conversion follows them again, and the sticks' warnings change
+ if(body.decks){CONV.rb='';store.set('rb_convert','');}
+ $('#setmsg').innerHTML='<span style="color:var(--ok)">✓ Saved.</span> Reading the library again…';await info();if(RESULTS.length)render();if(body.decks&&STICKS.length)loadSticks();
  const done=async()=>{const i=await api('/api/info');if(i.scanning)return setTimeout(done,1000);info();
   $('#setmsg').innerHTML=`<span style="color:var(--ok)">✓ Saved.</span> ${i.count.toLocaleString()} songs in your library folders.`+(window.LAST?' <a href="#set" id="rematch">Look for your list again</a>':'');
   const rm=$('#rematch');if(rm)rm.onclick=()=>match(window.LAST)};setTimeout(done,800)};

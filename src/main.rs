@@ -13,6 +13,7 @@
 
 mod analysis;
 mod copy;
+mod decks;
 mod discover;
 mod enginedj;
 mod enginestick;
@@ -191,9 +192,10 @@ struct CopyArgs {
     rekordbox: bool,
     /// what --rekordbox converts songs older decks can't play (FLAC, ALAC, AAC, Ogg, hi-res;
     /// Opus and WMA need ffmpeg) to;
-    /// none = copy them as they are (CDJ-2000NXS2 / CDJ-3000 and newer play FLAC)
-    #[arg(long, value_parser = ["aiff", "mp3", "wav", "none"], default_value = "aiff")]
-    convert: String,
+    /// none = copy them as they are (CDJ-2000NXS2 / CDJ-3000 and newer play FLAC).
+    /// Default: aiff, or none when every deck in Settings → Sticks → My decks plays FLAC
+    #[arg(long, value_parser = ["aiff", "mp3", "wav", "none"])]
+    convert: Option<String>,
     /// with --rekordbox: also make the stick play on Denon, Numark and RANE decks (an Engine DJ
     /// library beside the rekordbox one, with the same songs and playlists). VERSION is the
     /// Engine DJ version the decks run: 4.1 (or newer), 4.0.1, 3.2, 2.4… A stick dubplate gave one
@@ -239,6 +241,14 @@ fn colours() -> C {
         d: c("\x1b[2m"),
         x: c("\x1b[0m"),
         on,
+    }
+}
+
+/// a word before writing a stick the decks in Settings → Sticks → My decks won't read (or, with
+/// none chosen, that some decks won't)
+fn stick_warning(dest: &str, c: &C) {
+    if let Some(w) = decks::format(dest).and_then(|f| decks::check(&f, &decks::chosen())) {
+        println!("{}{}{}{}", if w.bad { c.r } else { c.y }, if w.bad { "⚠ " } else { "" }, w.text, c.x);
     }
 }
 
@@ -781,6 +791,14 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
             return incomplete;
         }
         println!("\nMaking the rekordbox playlist {}{name}{} on {}{dest}{} ({} song{})", c.b, c.x, c.b, c.x, songs.len(), if songs.len() == 1 { "" } else { "s" });
+        stick_warning(&dest, &c);
+        let mine = decks::chosen();
+        if a.convert.as_deref() == Some("none") {
+            let no: Vec<&str> = decks::no_flac(&mine).iter().map(|d| d.name).collect();
+            if !no.is_empty() {
+                println!("{}Your {} won't play FLAC (or ALAC) files left as they are.{}", c.y, no.join(", "), c.x);
+            }
+        }
         if a.dry_run {
             println!("{}(dry run: nothing was written){}", c.d, c.x);
             return incomplete;
@@ -793,7 +811,7 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 return incomplete;
             }
         };
-        let r = rekordbox::export_set_for(&dest, &name, &songs, rekordbox::parse_convert(&a.convert), engine, &lib.roots(), &|p| {
+        let r = rekordbox::export_set_for(&dest, &name, &songs, rekordbox::parse_convert(a.convert.as_deref().unwrap_or(decks::default_convert(&decks::chosen()))), engine, &lib.roots(), &|p| {
             if on {
                 let count = if p.total > 0 { format!("{}/{}", p.done, p.total) } else { String::new() };
                 print!("\r  {:<10} {count:<9} {:<50}", p.stage, p.current.chars().take(50).collect::<String>());
@@ -944,6 +962,7 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
         }
     }
     let (target, plan) = if let Some(t) = usb_target.clone() {
+        stick_warning(&dest, &c);
         let (ff, fp) = copy::ffmpeg_path();
         if ff.is_none() {
             println!("{}ffmpeg isn't installed: songs the decks can't play (FLAC etc.) can't be converted; MP3, WAV and AIFF are copied. Install ffmpeg first.{}", c.y, c.x);

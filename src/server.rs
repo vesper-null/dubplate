@@ -458,7 +458,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(), "music_away": music_away,
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "engine_versions": crate::enginestick::VERSIONS.iter().map(|v| [v.0, v.1]).collect::<Vec<_>>(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "engine_versions": crate::enginestick::VERSIONS.iter().map(|v| [v.0, v.1]).collect::<Vec<_>>(), "decks": crate::decks::view(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -1211,6 +1211,8 @@ fn settings_view(ctx: &Ctx) -> Value {
         "virtualdj": virtualdj_view(),
         "engine": engine_view(),
         "dj_prefer": crate::mixxx::preferred(),
+        // the decks the sticks are for (Settings → Sticks → My decks)
+        "decks": crate::decks::view(),
         // where Traktor's / rekordbox's computer has the music folder, for playlist files
         "dj_music": discover::setting_str("dj_music"),
         "analysis_auto": crate::analysis::auto_on(),
@@ -1480,6 +1482,8 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
         Some("") => Some(None),
         Some(f) => Some(Some(crate::playlists::dj_folder(f)?)),
     };
+    // the decks the sticks are for: a list of ids from decks::DECKS
+    let decks = b.get("decks").map(crate::decks::check_setting).transpose()?;
     let prefer = match b.get("dj_prefer").and_then(Value::as_str) {
         None => None,
         Some(p @ ("traktor" | "mixxx" | "serato" | "rekordbox" | "virtualdj" | "engine")) => Some(p.to_string()),
@@ -1582,6 +1586,9 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
             lib.set_extra(&folders);
             rescan = true;
         }
+    }
+    if let Some(d) = decks {
+        discover::save_setting("decks", Value::from(d));
     }
     match traktor {
         Some(Some(f)) => discover::save_setting("traktor_folder", Value::from(f)),
