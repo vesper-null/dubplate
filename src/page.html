@@ -100,6 +100,7 @@ pre.yaml{background:var(--bg);border:1px solid var(--line);border-radius:9px;pad
 .soul .pickline{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
 .soul select{width:100%;margin-top:6px}
 .soulacts{display:flex;gap:4px 14px;flex-wrap:wrap;margin-top:6px;font-size:12.5px}
+.soulacts .buy{color:var(--mute)}
 .cands{display:flex;flex-direction:column;gap:6px}
 .cands.none{opacity:.5}
 .cand{display:flex;gap:8px;align-items:flex-start}
@@ -341,6 +342,7 @@ button.keytip{cursor:pointer}
 </ul>
 <h3>Finding missing songs on Soulseek</h3>
 <p>If you use <a href="https://github.com/slskd/slskd" target="_blank" rel="noopener">slskd</a> (a Soulseek client), connect it in <b>Settings → Soulseek</b>. Then <b>🔎 Find on Soulseek</b> looks for the red and purple songs (a yellow best guess that's wrong has its own <b>🔎 Find on Soulseek</b> link). dubplate picks the best file for each (the right version, good quality, someone who can send it soon) and shows it under the song, with other choices in a menu. Untick or change any, then click <b>Download</b>. When the downloads finish, dubplate reads your library again and they turn green, ready to copy. Add slskd's download folder under <b>Settings → Music folders → Also look in</b> so they're found. The <b>Soulseek</b> view shows every search and download; songs are searched one at a time, as slskd allows.</p>
+<p>Red, purple and yellow songs also have <b>Buy</b> links that search Bandcamp, Beatport, Juno and Qobuz for them, with or without Soulseek: plain links, no account. Choose which shops in <b>Settings → Buy links</b>.</p>
 <h3>Settings</h3>
 <p><b>Settings</b> (in the bar at the top): your main music folder, other folders to also look in (a second drive, a downloads folder), your Traktor collection and your Mixxx, Serato and rekordbox libraries (for beat grids and cue points on rekordbox sticks), and the Soulseek connection. Settings can only be changed on the computer dubplate runs on.</p>
 <h3>It remembers what it copied</h3>
@@ -501,6 +503,7 @@ button.keytip{cursor:pointer}
       <a href="#settings" data-sec="dj">DJ apps</a>
       <a href="#settings" data-sec="sticks">Sticks</a>
       <a href="#settings" data-sec="soul">Soulseek</a>
+      <a href="#settings" data-sec="buy">Buy links</a>
       <a href="#settings" data-sec="analysis">Analysis</a>
       <a href="#settings" data-sec="genres">Genres</a>
       <a href="#settings" data-sec="display">Display</a>
@@ -597,6 +600,10 @@ button.keytip{cursor:pointer}
   <div class="row" style="margin-top:10px"><button id="testslskd">Test connection</button><button id="disconnect" class="hidden" title="Remove the saved API key from dubplate">Disconnect</button><span id="slskdstatus" class="small"></span></div>
   <label style="cursor:pointer;display:flex;gap:8px;align-items:flex-start;margin-top:18px"><input type="checkbox" id="set_move" style="margin-top:4px"> <span>Move finished downloads into my music folder<br><span class="small">When a song dubplate asked slskd for has downloaded, it's moved out of slskd's folder into the folder below, inside your main music folder, and named “Artist - Title” from its tags. Nothing is ever overwritten, and files dubplate didn't ask for are left alone. Off: downloads stay where slskd saves them.</span></span></label>
   <div class="row indent" style="margin-top:6px"><label class="small" for="set_movef">Folder</label><input type="text" id="set_movef" spellcheck="false" placeholder="Singles" style="max-width:240px"></div>
+      </div>
+      <div class="setsec hidden" data-sec="buy"><h2 class="panelh">Buy links</h2>
+  <p class="small" style="margin-top:-4px">Songs that aren't in your library get links that search these shops for them: next to <b>🔎 Find on Soulseek</b> in Set (Soulseek or not), in a song's details in Library, and beside songs you don't have. They're plain links: no account, and dubplate asks these shops nothing.</p>
+  <div class="deckgrid" id="buyboxes"></div>
       </div>
       <div class="setsec hidden" data-sec="analysis"><h2 class="panelh">Analysis</h2>
         <label style="cursor:pointer;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="set_auto" style="margin-top:4px"> <span>Analyse new songs automatically<br><span class="small">When dubplate finds new or changed songs in your library (for example ones you downloaded), it works out their BPM, key and loudness in the background. Off: only when you click <b>Analyse</b> in the Library view.</span></span></label>
@@ -868,11 +875,22 @@ $('#drawer').addEventListener('click',e=>{const t=e.target;if(t.dataset.play)pla
 // ---- genres online (Settings → Genres)
 const GSRC={mb:'MusicBrainz',dc:'Discogs',lf:'Last.fm'};
 const genOn=()=>GENON&&Object.keys(GSRC).some(k=>GENON[k]);
+// shops that sell songs, for buy links (Settings → Buy links): plain searches, no account.
+// Qobuz's shop is per country: the browser's, when it's one of these
+const QOBUZ={US:'us-en',GB:'gb-en',IE:'ie-en',AU:'au-en',NZ:'nz-en',FR:'fr-fr',DE:'de-de',AT:'at-de',IT:'it-it',ES:'es-es',NL:'nl-nl'};
+const STORES=[['bandcamp','Bandcamp',q=>`https://bandcamp.com/search?q=${q}`],['beatport','Beatport',q=>`https://www.beatport.com/search?q=${q}`],
+ ['juno','Juno',q=>`https://www.junodownload.com/search/?q%5Ball%5D%5B%5D=${q}`,'Juno Download'],
+ ['qobuz','Qobuz',q=>`https://www.qobuz.com/${QOBUZ[((navigator.language||'').split('-')[1]||'').toUpperCase()]||'us-en'}/search?q=${q}`]];
+const linkTo=(n,u,t)=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(t)}">${n}</a>`;
+// the chosen shops' searches for a song (all of them until some are chosen in Settings)
+function buyLinks(x){const q=encodeURIComponent(`${x.artist||''} ${x.title||''}`.trim()),on=(window.INFO&&INFO.buy)||STORES.map(s=>s[0]);
+ return STORES.filter(s=>on.includes(s[0])).map(([,n,u,full])=>linkTo(n,u(q),'Search '+(full||n)))}
+const buySpan=r=>{const L=buyLinks(splitLabel(r));return L.length?`<span class="buy">Buy: ${L.join(' · ')}</span>`:''};
 // searches for a song elsewhere (links only: nothing is asked of these sites by dubplate)
 function lookLinks(x){const both=`${x.artist||''} ${x.title||''}`.trim(),q=encodeURIComponent(both);
- const L=[['Beatport',`https://www.beatport.com/search?q=${q}`,'Search Beatport'],['Bandcamp',`https://bandcamp.com/search?q=${q}`,'Search Bandcamp'],['Discogs',`https://www.discogs.com/search/?q=${q}&type=all`,'Search Discogs'],
+ const L=[['Discogs',`https://www.discogs.com/search/?q=${q}&type=all`,'Search Discogs'],
   ['RYM',`https://rateyourmusic.com/search?searchterm=${encodeURIComponent(x.artist||x.title||'')}&searchtype=a`,'Look up the artist on Rate Your Music'],['Chosic',`https://duckduckgo.com/?q=${encodeURIComponent('site:chosic.com '+both)}`,'A web search on chosic.com (it has no search of its own to link to)']];
- return L.map(([n,u,t])=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(t)}">${n}</a>`).join(' · ')}
+ return [...buyLinks(x),...L.map(([n,u,t])=>linkTo(n,u,t))].join(' · ')}
 function genCard(j){const on=genOn(),names=Object.keys(GSRC).filter(k=>GENON&&GENON[k]).map(k=>GSRC[k]);j=j||{};const running=j.state==='running';
  $('#genctl').classList.toggle('hidden',!on);$('#gengo').classList.toggle('hidden',running);$('#genstop').classList.toggle('hidden',!running);$('#genscope').disabled=$('#genagain').disabled=running;
  $('#gencard').classList.toggle('quiet',!on&&!j.state);
@@ -1402,9 +1420,10 @@ function candLine(c){return `<span class="badge ${c.good?'good':c.other_version?
 const waitText=S=>S.state==='searching'?(S.note?`Searching Soulseek… <span style="color:var(--warn)">${esc(S.note)}</span>`:'Searching Soulseek…'):S.ahead==null?'Waiting to search…':S.ahead===0?'Next to search':`Waiting to search (${S.ahead} ahead, one at a time)`;
 const soulOn=()=>!!(window.INFO&&INFO.soulseek);
 function soulBlock(i){const r=RESULTS[i],S=SOUL[i],Ds=downsFor(r);
- if(!S&&!Ds.length&&!WORDS[i])return soulOn()?`<div class="soulacts"><a data-soul="${i}">🔎 Find on Soulseek</a><a data-soulwords="${i}">with other words…</a></div>`:'';
+ const bl=buySpan(r);
+ if(!S&&!Ds.length&&!WORDS[i])return soulOn()?`<div class="soulacts"><a data-soul="${i}">🔎 Find on Soulseek</a><a data-soulwords="${i}">with other words…</a>${bl}</div>`:bl?`<div class="soulacts">${bl}</div>`:'';
  let h=Ds.map(D=>`<div class="dline">${downLine(D,i)}</div>`).join('');
- const acts=again=>`<div class="soulacts"><a data-soulwords="${i}">Search with other words…</a><a data-soul="${i}">${again}</a></div>`;
+ const acts=again=>`<div class="soulacts"><a data-soulwords="${i}">Search with other words…</a><a data-soul="${i}">${again}</a>${bl}</div>`;
  if(S){
   if(S.state==='waiting'||S.state==='searching')h+=`<div>🔎 ${waitText(S)} <span class="small">(${esc(S.query||'')})</span></div>`;
   else if(S.state==='error')h+=`<div style="color:var(--bad)">Soulseek: ${esc(S.error)}</div>${acts('Try again')}`;
@@ -1422,7 +1441,7 @@ function candList(r,i,S){const n=S.cands.length,ks=S.cands.map((c,k)=>k).filter(
    (tk?'<span class="small got">asked for</span>':off?'':`<button type="button" class="dl1" data-souldl1="${i}:${k}" title="Download this file now" aria-label="Download this file now">⬇</button>`)+'</div>'}).join('')+'</div>';
  const c0=S.cands[ks[0]];
  if(!S.none&&!c0.good)h+=`<div class="note">${c0.other_version?'This is a different version than the one on your list.':'Not an exact match - check it before downloading.'}</div>`;
- return h+`<div class="soulacts">${n>1?`<a data-soulopen="${i}">${S.open?'Show fewer ▴':`All ${n} files ▾`}</a>`:''}<a data-soulnone="${i}">${S.none?'Show them again':'None of these is right'}</a><a data-soulwords="${i}">Search with other words…</a><a data-soul="${i}">Search again</a></div>`}
+ return h+`<div class="soulacts">${n>1?`<a data-soulopen="${i}">${S.open?'Show fewer ▴':`All ${n} files ▾`}</a>`:''}<a data-soulnone="${i}">${S.none?'Show them again':'None of these is right'}</a><a data-soulwords="${i}">Search with other words…</a><a data-soul="${i}">Search again</a>${buySpan(r)}</div>`}
 // one download: where it's at (bare: without the file's name or links, for the Soulseek view)
 function downLine(D,i,bare){const st=D.state||'',file=bare?'':` <span class="small">· ${esc(baseName(D.filename))}</span>`,again=bare?'':` <a data-soulretry="${i}:${DOWNS.indexOf(D)}">Choose another file</a>`;
  if(st.includes('Succeeded'))return '✓ Downloaded'+(D.moved?` and moved into ${esc(D.moved)}`:'')+(D.found?' · in your library':D.inlib?' · in your library, not matched to this song':D.looked?' · <span style="color:var(--warn)">not found in your library folders</span>':' · looking for it in your library…')+file;
@@ -1580,7 +1599,7 @@ function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<d
  $('#addslskdfolder').classList.toggle('hidden',!dl||has);if(dl)$('#addslskdfolder').textContent='+ Add slskd’s download folder';
  $('#slskdfolderinfo').textContent=SLSKD&&SLSKD.downloads&&!SLSKD.downloads_here?`slskd saves downloads to “${SLSKD.downloads}”, which isn't a folder on this computer (slskd probably runs in Docker, where folders have other names). Use “+ Add a folder…” to pick the same folder as this computer sees it.`:(dl&&!has?`slskd saves downloads to ${dl}. Add it so songs you download are found.`:'')}
 async function openSettings(msg){SET=await api('/api/settings');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
- $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();$('#set_key').value='';keyState();gkState();
+ $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();buyView();$('#set_key').value='';keyState();gkState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
  $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true)}
@@ -1590,6 +1609,8 @@ function decksView(){const D=SET.decks||{all:[],chosen:[]},on=new Set(D.chosen);
  $('#decks').innerHTML=`<h3 class="subh" style="margin-top:14px;font-size:14px">Pioneer DJ / AlphaTheta</h3><div class="deckgrid">${D.all.filter(d=>!d.engine).map(box).join('')}</div>`+
   `<h3 class="subh" style="margin-top:14px;font-size:14px">Engine DJ</h3><div class="deckgrid">${D.all.filter(d=>d.engine).map(box).join('')}</div>`}
 const decksTicked=()=>$$('#decks [data-deck]').filter(b=>b.checked).map(b=>b.dataset.deck);
+function buyView(){const on=new Set(SET.buy||[]);$('#buyboxes').innerHTML=STORES.map(([id,n,,full])=>`<label><input type="checkbox" data-buy="${id}" ${on.has(id)?'checked':''}> <span>${full||n}</span></label>`).join('')}
+const buyTicked=()=>$$('#buyboxes [data-buy]').filter(b=>b.checked).map(b=>b.dataset.buy);
 function traktorView(){const T=SET.traktor||{};$('#set_djmusic').value=SET.dj_music||'';$('#traktor_off').checked=!!T.off;$('#set_traktor').value=T.off?'':(T.folder||'');$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=!!T.off;
  $('#traktorinfo').innerHTML=T.off?'Not used.':T.error?`<span style="color:var(--bad)">${esc(T.error)}</span>`:T.file?`<span style="color:var(--ok)">✓ ${T.songs.toLocaleString()} songs</span> in ${esc(T.file)}${T.folder?'':' (found automatically)'}`:'No Traktor collection found on this computer. Choose its folder if you use Traktor.'}
 $('#traktor_off').onchange=e=>{$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=e.target.checked};
@@ -1666,9 +1687,10 @@ $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body=
   const ef=$('#engine_off').checked?'off':$('#set_engine').value.trim(),E=SET.engine||{};if(ef!==(E.off?'off':(E.folder||'')))body.engine_folder=ef;
  if(!$('#preferbox').classList.contains('hidden')&&$('#set_prefer').value!==(SET.dj_prefer||'traktor'))body.dj_prefer=$('#set_prefer').value;
  const dk=decksTicked();if(JSON.stringify(dk)!==JSON.stringify((SET.decks||{}).chosen||[]))body.decks=dk;
+ const by=buyTicked();if(JSON.stringify(by)!==JSON.stringify(SET.buy||[]))body.buy=by;
  if(!Object.keys(body).length){$('#setmsg').textContent='Nothing changed.';return}
  const r=await api('/api/settings',body);if(r.error){$('#setmsg').innerHTML=`<span style="color:var(--bad)">${esc(r.error)}</span>`;return}
- SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();$('#set_key').value='';keyState();gkState();
+ SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();buyView();$('#set_key').value='';keyState();gkState();
  // new decks: the conversion follows them again, and the sticks' warnings change
  if(body.decks){CONV.rb='';store.set('rb_convert','');}
  $('#setmsg').innerHTML='<span style="color:var(--ok)">✓ Saved.</span> Reading the library again…';await info();if(RESULTS.length)render();if(body.decks&&STICKS.length)loadSticks();

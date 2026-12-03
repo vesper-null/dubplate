@@ -142,6 +142,11 @@ list is loaded again.
   jump to the panel. The Library's analysis and genres lines take less room, so the songs come up
   sooner, and long genres end in "…". Soulseek shows its counts once something has been
   searched, and Duplicates shows it's working while it compares.
+- **Buy links next to Find on Soulseek.** A missing song in Set (and another version or a best
+  guess) has links that search Bandcamp, Beatport, Juno and Qobuz for it, with or without
+  Soulseek. They're plain search links: no account, and dubplate asks these shops nothing.
+  Choose which shops in **Settings → Buy links**; a song's details in Library and the songs you
+  don't have use the same ones.
 - **A stick your decks can't read is caught before the gig.** Tick your decks in **Settings →
   Sticks → My decks** (Pioneer models, and Denon, Numark or RANE decks). When a stick is in a
   format one of them won't read, Sticks says so before anything is written ("This stick is

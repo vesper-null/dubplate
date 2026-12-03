@@ -162,6 +162,7 @@ pub fn format(path: &str) -> Option<Format> {
 }
 
 /// a file system's name as decks' manuals write it, from Linux's name for it (and the FAT width)
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
 fn fs_name(kind: &str, version: &str) -> String {
     match kind {
         "vfat" | "msdos" | "fat" => match version {
@@ -178,6 +179,7 @@ fn fs_name(kind: &str, version: &str) -> String {
 }
 
 /// udev's record of a partition (/run/udev/data/b<major>:<minor>)
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
 fn from_udev(text: &str) -> Format {
     let get = |k: &str| text.lines().find_map(|l| l.strip_prefix("E:")?.strip_prefix(k)?.strip_prefix('=')).unwrap_or("");
     Format {
@@ -192,6 +194,7 @@ fn from_udev(text: &str) -> Format {
 }
 
 /// the file system mounted from device `majmin` ("8:17"), from /proc/self/mountinfo
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
 fn from_mountinfo(text: &str, majmin: &str) -> Option<String> {
     text.lines().find_map(|l| {
         let mut w = l.split(' ');

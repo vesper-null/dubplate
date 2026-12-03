@@ -458,7 +458,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(), "music_away": music_away,
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "engine_versions": crate::enginestick::VERSIONS.iter().map(|v| [v.0, v.1]).collect::<Vec<_>>(), "decks": crate::decks::view(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "engine_versions": crate::enginestick::VERSIONS.iter().map(|v| [v.0, v.1]).collect::<Vec<_>>(), "decks": crate::decks::view(), "buy": buy_stores(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -1197,6 +1197,26 @@ fn install_ffmpeg() {
 
 // ---------------------------------------------------------------------------- settings
 
+/// the shops a missing song can get buy links to (Settings → Buy links), in the order they're
+/// shown; the page has their search addresses
+const STORES: [&str; 4] = ["bandcamp", "beatport", "juno", "qobuz"];
+
+/// the shops chosen for buy links: all of them until some are chosen
+fn buy_stores() -> Vec<String> {
+    let settings = discover::load_settings();
+    let chosen = settings.get("buy").and_then(Value::as_array);
+    STORES.iter().filter(|s| chosen.is_none_or(|c| c.iter().any(|v| v.as_str() == Some(**s)))).map(|s| s.to_string()).collect()
+}
+
+/// the shops ticked in Settings → Buy links (ids from STORES), in STORES' order
+fn check_buy(v: &Value) -> Result<Vec<String>, String> {
+    let list = v.as_array().ok_or("The shops are a list.")?;
+    if let Some(bad) = list.iter().find(|x| !x.as_str().is_some_and(|s| STORES.contains(&s))) {
+        return Err(format!("Unknown shop: {bad}."));
+    }
+    Ok(STORES.iter().filter(|s| list.iter().any(|x| x.as_str() == Some(**s))).map(|s| s.to_string()).collect())
+}
+
 fn settings_view(ctx: &Ctx) -> Value {
     let lib = &ctx.lib;
     json!({
@@ -1229,6 +1249,8 @@ fn settings_view(ctx: &Ctx) -> Value {
         },
         // songs that fit from outside the library (ListenBrainz, then Last.fm)
         "outside": crate::outside::on(),
+        // the shops missing songs get buy links to (Settings → Buy links)
+        "buy": buy_stores(),
     })
 }
 
@@ -1484,6 +1506,8 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     };
     // the decks the sticks are for: a list of ids from decks::DECKS
     let decks = b.get("decks").map(crate::decks::check_setting).transpose()?;
+    // the shops for buy links
+    let buy = b.get("buy").map(check_buy).transpose()?;
     let prefer = match b.get("dj_prefer").and_then(Value::as_str) {
         None => None,
         Some(p @ ("traktor" | "mixxx" | "serato" | "rekordbox" | "virtualdj" | "engine")) => Some(p.to_string()),
@@ -1586,6 +1610,9 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
             lib.set_extra(&folders);
             rescan = true;
         }
+    }
+    if let Some(s) = buy {
+        discover::save_setting("buy", Value::from(s));
     }
     if let Some(d) = decks {
         discover::save_setting("decks", Value::from(d));
@@ -2394,5 +2421,13 @@ mod tests {
         assert_eq!(decode_url("a%20b+c%2Fd"), "a b c/d");
         assert_eq!(decode_url("100%"), "100%");
         assert_eq!(decode_b64("aGVsbG8gd29ybGQ="), b"hello world");
+    }
+
+    #[test]
+    fn buy_links_go_to_known_shops_in_their_order() {
+        assert_eq!(check_buy(&serde_json::json!(["qobuz", "bandcamp", "qobuz"])).unwrap(), ["bandcamp", "qobuz"]);
+        assert!(check_buy(&serde_json::json!([])).unwrap().is_empty());
+        assert_eq!(check_buy(&serde_json::json!(["amazon"])).unwrap_err(), "Unknown shop: \"amazon\".");
+        assert!(check_buy(&serde_json::json!("bandcamp")).is_err());
     }
 }
