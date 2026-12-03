@@ -40,7 +40,7 @@ pub(crate) struct Tags {
     comment: String,
     pub(crate) year: u16,
     track: u32,
-    bitrate: u32,
+    pub(crate) bitrate: u32,
     sample_rate: u32,
     bit_depth: u16,
 }

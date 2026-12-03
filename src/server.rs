@@ -1029,11 +1029,17 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         "/api/duplicates" => crate::analysis::duplicates(lib),
         "/api/analysis/start" => {
             let folder = s(b, "folder").trim();
-            let (all, scope) = if folder.is_empty() {
+            // or these songs (the ones for a stick that weren't analysed yet)
+            let listed: Vec<String> = b.get("paths").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            let (all, scope) = if folder.is_empty() && listed.is_empty() {
                 (lib.file_stamps(), "the whole library".to_string())
             } else {
-                let f = paths::abspath(&paths::expanduser(folder));
-                let songs = crate::sticks::folder_songs(&f, 100_000);
+                let (songs, scope) = if listed.is_empty() {
+                    let f = paths::abspath(&paths::expanduser(folder));
+                    (crate::sticks::folder_songs(&f, 100_000), f)
+                } else {
+                    (listed, "the songs for the stick".to_string())
+                };
                 let stamps = songs
                     .into_iter()
                     .filter(|p| ctx.local_only || in_library(ctx, p))
@@ -1043,7 +1049,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                         Some((p, m.len(), t))
                     })
                     .collect();
-                (stamps, f)
+                (stamps, scope)
             };
             let todo = crate::analysis::todo(&all);
             if todo.is_empty() {
@@ -1054,6 +1060,18 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     Err(e) => json!({"error": e}),
                 }
             }
+        }
+        // songs that may not sound as good as their files say: of a set or a folder before a
+        // stick is made, or of a download just finished ("measure": analysed now if need be)
+        "/api/quality" => {
+            let folder = s(b, "folder").trim();
+            let songs: Vec<String> = if folder.is_empty() {
+                b.get("paths").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
+            } else {
+                crate::sticks::folder_songs(&paths::abspath(&paths::expanduser(folder)), 5000)
+            };
+            let songs: Vec<String> = songs.into_iter().filter(|p| ctx.local_only || in_library(ctx, p)).collect();
+            crate::analysis::suspects(&songs, b.get("measure").and_then(Value::as_bool).unwrap_or(false))
         }
         "/api/analysis/pause" => {
             crate::analysis::pause(b.get("on").and_then(Value::as_bool).unwrap_or(true));

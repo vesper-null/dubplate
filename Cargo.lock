@@ -456,6 +456,7 @@ dependencies = [
  "rbl-export",
  "rbl-onelibrary",
  "rbl-pdb",
+ "realfft",
  "regex",
  "roxmltree",
  "rusqlite",

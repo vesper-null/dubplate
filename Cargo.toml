@@ -36,6 +36,8 @@ rbl-core = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
 rbl-export = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
 rbl-pdb = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
 lofty = "0.25"
+# where a song's highs stop (suspect files), the FFT rbxport already builds in
+realfft = "3.5"
 # reading the Mixxx library (the same SQLite rbxport builds in)
 rusqlite = "0.40"
 # Engine DJ's performance data (zlib), already built in for rbxport

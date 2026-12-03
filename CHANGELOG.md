@@ -142,6 +142,17 @@ list is loaded again.
   jump to the panel. The Library's analysis and genres lines take less room, so the songs come up
   sooner, and long genres end in "…". Soulseek shows its counts once something has been
   searched, and Duplicates shows it's working while it compares.
+- **Suspect files are caught: fake FLACs and low bitrates.** The analysis now also measures where
+  a song's sound stops. An MP3 or AAC encoder cuts the highs off sharply (about 16 kHz at 128k,
+  18.6 at 192k), and turning the file into a FLAC later doesn't bring them back. A song whose
+  sound stops that early is **suspect**, with the reason ("a FLAC, but the sound stops at
+  16.7 kHz, like a 128k MP3"), and so is a lossy file below 160k. Library has a **Highs** column,
+  a **suspect** tile and filter, and the reason in a song's details. After a Soulseek download,
+  dubplate analyses the file at once: if it's suspect, Set says so under the song and offers the
+  next file found, which becomes the song's file when it comes. Before a stick is made, Sticks
+  lists the suspect songs going on it (and can analyse the ones that weren't yet). It says
+  "suspect", never "fake": a few masters are cut that low on purpose. Songs analysed before are
+  only decoded again to measure this (no new BPM or key), about 0.2 s a song.
 - **What you played, from the stick.** After a gig, **Sticks** shows what the decks played from a
   rekordbox stick (the history Pioneer decks write on it), session by session: copy it as a
   tracklist for Mixcloud, 1001Tracklists or your notes, save it as a playlist of the songs in your

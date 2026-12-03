@@ -27,6 +27,7 @@ mod outside;
 mod paths;
 mod picks;
 mod playlists;
+mod quality;
 mod rekordbox_app;
 mod virtualdj;
 mod serato;

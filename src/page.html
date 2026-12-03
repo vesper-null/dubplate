@@ -831,6 +831,7 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
   tile('analysed','acc',r.analysed,`analysed${r.pending?` · ${r.pending.toLocaleString()} to go`:''}`,'Only the songs dubplate has analysed')+
   tile('differs','warn',r.differs,r.traktor?`differ from ${esc(app)}`:'no DJ app collection',r.traktor?`Songs where ${app}'s BPM or key isn't what dubplate heard. Rekordbox sticks get ${app}'s.`:'No Traktor collection or Mixxx library found: see Settings.')+
   (r.genre_checked?tile('genre','warn',r.genre_differs,'genre differs',`Songs whose own genre says something else than the genres found online (${r.genre_checked.toLocaleString()} songs have some)`):'')+
+  (r.analysed?tile('suspect','warn',r.suspect,'suspect','Songs that may not sound as good as their files say: the sound stops early, like a low-bitrate MP3 (open one to see why)'):'')+
   tile('errors','bad',r.errors,'couldn\'t be read','Songs dubplate couldn\'t read: open one to see why');
  const running=!!j.running;$('#anago').classList.toggle('hidden',running);$('#anascope').classList.toggle('hidden',running);
  $('#anapause').classList.toggle('hidden',!running);$('#anastop').classList.toggle('hidden',!running);$('#anapause').textContent=j.paused?'Go on':'Pause';
@@ -846,7 +847,7 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
    `<div style="margin-top:14px"><b>Most common keys</b> <span class="small">(click one to show its songs)</span></div><div class="kbars">${r.keys.slice(0,8).map(([k,n])=>`<span><button type="button" class="cam keytip" data-key="${esc(k)}" data-tip="${esc(keyTip(k))}">${esc(keyText(k))}</button></span><i style="width:${100*n/r.keys[0][1]}%"></i><span>${n.toLocaleString()}</span>`).join('')}</div>`}
  else $('#chartbody').textContent='Analyse your library to see its BPMs and keys here.';
  $('#hypebox').classList.toggle('hidden',!r.hyped&&!$('#hypef').value);
- $('#libchips').innerHTML=[['','All'],['analysed','Analysed'],['todo','Not analysed'],['differs',`Differs from ${app}`],['genre','Genre differs'],['errors','Couldn\'t be read']].filter(([k])=>(k!=='differs'||r.traktor)&&(k!=='genre'||r.genre_checked||LIBQ.show==='genre'))
+ $('#libchips').innerHTML=[['','All'],['analysed','Analysed'],['todo','Not analysed'],['differs',`Differs from ${app}`],['genre','Genre differs'],['suspect','Suspect'],['errors','Couldn\'t be read']].filter(([k])=>(k!=='differs'||r.traktor)&&(k!=='genre'||r.genre_checked||LIBQ.show==='genre')&&(k!=='suspect'||r.suspect||LIBQ.show==='suspect'))
   .map(([k,t])=>`<button type="button" class="fc ${LIBQ.show===k?'on':''}" data-show="${k}">${esc(t)}</button>`).join('')}
 // the browse column: what the songs (under the other filters) are filed under, with counts
 function drawGroups(){const box=$('#grouplist'),G=GROUPS[LIBQ.group];
@@ -861,10 +862,13 @@ function drawGroups(){const box=$('#grouplist'),G=GROUPS[LIBQ.group];
  box.innerHTML=head+list.slice(0,MAX).map(([n,c])=>folder&&n===HERE?`<div class="grp here"><span>${esc(n)}</span><small>${c.toLocaleString()}</small></div>`
   :`<button type="button" class="grp ${!folder&&LIBQ.in===n?'on':''}" data-in="${esc(folder?parts.concat(n).join('/'):n)}"><span>${name(n)}</span><small>${c.toLocaleString()}</small></button>`).join('')+
   (list.length>MAX?`<p class="small" style="margin:6px 2px">${(list.length-MAX).toLocaleString()} more: type above to find one.</p>`:'')+(g.length&&!list.length?'<p class="small" style="margin:6px 2px">None match.</p>':'')}
+// where a song's sound stops (suspect ones marked, why on hover)
+const kHz=c=>(c/1000).toFixed(1)+' kHz';
+const highs=x=>x.suspect?`<span class="tag guess" title="${esc(x.suspect)}">suspect</span>${x.cut?' '+kHz(x.cut):''}`:x.cut?kHz(x.cut):x.cut===0?'<span title="No sharp cut: the sound goes on to the top, or fades out gently">no cut</span>':'';
 function drawLibTable(){const r=LIB,hy=r.hyped>0||!!$('#hypef').value,col=(k,t,c)=>`<th data-sort="${k}" class="${LIBQ.sort===k?'on':''} ${c||''}">${t}${LIBQ.sort===k?(LIBQ.desc?' ↓':' ↑'):''}</th>`;
- $('#libres').innerHTML=LIBROWS.length?`<table class="plain"><thead><tr><th></th>${col('title','Song')}${col('bpm','BPM')}${col('key','Key')}${hy?col('hype','Hype'):''}${col('lufs','Loudness','c-lufs')}${col('secs','Length','c-len')}</tr></thead><tbody>`+
+ $('#libres').innerHTML=LIBROWS.length?`<table class="plain"><thead><tr><th></th>${col('title','Song')}${col('bpm','BPM')}${col('key','Key')}${hy?col('hype','Hype'):''}${col('lufs','Loudness','c-lufs')}${col('cut','<span title="Where the sound stops. An MP3 encoder cuts the highs off: a sharp stop below 19 kHz is suspect.">Highs</span>','c-highs')}${col('secs','Length','c-len')}</tr></thead><tbody>`+
   LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td>${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.genre_differs?` <span class="tag intk" title="${esc('Found online: '+x.online.genres.join(', '))}">genre differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
-   `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs">${fmtLufs(x.lufs)}</td><td class="small c-len">${fmtSecs(x.secs)}</td></tr>`).join('')+'</tbody></table>'
+   `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs">${fmtLufs(x.lufs)}</td><td class="small c-highs">${highs(x)}</td><td class="small c-len">${fmtSecs(x.secs)}</td></tr>`).join('')+'</tbody></table>'
   :`<p class="small">${r.total?'No songs match.':'Your library is empty, or still being read.'}</p>`;
  $('#libcount').textContent=r.matched?`${LIBROWS.length.toLocaleString()} of ${r.matched.toLocaleString()} songs`:'';
  $('#libmore').classList.toggle('hidden',LIBROWS.length>=r.matched);syncPlay()}
@@ -876,6 +880,7 @@ function drawDrawer(x){const d=$('#drawer');LIBSEL=x;if(!x){d.classList.add('hid
   <dt>Key</dt><dd>${x.camelot?`${keyChip(x.camelot)} ${ki&&KEYNOTE!=='musical'?esc(ki.long):''}`:'–'}${x.tk_key?` <span class="small">· ${app} ${tkc?keyChip(tkc):esc(x.tk_key)}</span>`:''}</dd>
   <dt>Loudness</dt><dd>${x.lufs!=null?fmtLufs(x.lufs)+(x.lra!=null?` <span class="small">· range ${x.lra.toFixed(1)} LU</span>`:''):'–'}</dd>
   <dt>Length</dt><dd>${fmtSecs(x.secs)||'–'}</dd>
+  ${x.suspect||x.cut!=null?`<dt>Highs</dt><dd>${x.suspect?`<span style="color:var(--warn)">⚠ Suspect: ${esc(x.suspect)}.</span>`:x.cut?`The sound stops at ${kHz(x.cut)}.`:'No sharp cut: the sound goes on to the top.'}${x.kbps?` <span class="small">· ${x.kbps} kbps</span>`:''}</dd>`:''}
   ${x.genre_shown?`<dt>Genre</dt><dd>${esc(x.genre_shown)}</dd>`:''}
   ${x.online?`<dt>Online</dt><dd>${x.online.genres.length?`${esc(x.online.genres.join(', '))} <span class="small">· ${esc(x.online.from.join(', '))}, for its ${x.online.level}</span>`:'<span class="small">nothing found</span>'}</dd>`:''}
   ${x.app&&(x.tk_color||x.tk_hype||x.tk_rating)?`<dt>${app}</dt><dd>${x.tk_color?cdot(x.tk_color)+COLORS[x.tk_color]+' ':''}${x.tk_hype?`${hypeChip(x.tk_hype)} hype `:''}${stars(x.tk_rating)}</dd>`:''}
@@ -883,6 +888,7 @@ function drawDrawer(x){const d=$('#drawer');LIBSEL=x;if(!x){d.classList.add('hid
   ${x.tk_cues?`<dt>Cues</dt><dd>${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
   ${x.error?`<dt>Problem</dt><dd style="color:var(--bad)">${esc(x.error)}</dd>`:''}
  </dl>
+ ${x.suspect?'<p class="small">An encoder cuts the highs off, and making a FLAC of the file later doesn\'t bring them back. Suspect, not proven fake: a few masters are cut that low on purpose. Listen to the hi-hats on a good system before you play it out.</p>':''}
  ${x.genre_differs?`<p class="small">Its genre${x.app&&x.genre_shown?` (from ${app})`:''} says something else than the genres found online.</p>`:''}
  ${x.differs?`<p class="small">${app} has another BPM or key for this song. Rekordbox sticks get ${app}'s, with its beat grid and cue points.</p>`:''}
  ${x.app&&(x.tk_color||x.tk_rating||x.genre_shown)?`<p class="small">${app}'s colour, stars, genre and comment go on rekordbox sticks too.</p>`:''}
@@ -1044,7 +1050,8 @@ function fileCell(r,i){
  const ok=canPick(r)&&!r.picked&&(r.status==='guess'||r.status==='version');
  if(r.note||r.picked||ok)h+=`<div class="note ${r.picked?'mine':''}">${esc(r.note)}${ok?` <a class="act" data-keep="${i}">That's the one</a>`:''}${r.picked&&canPick(r)?` <a class="act" data-forget="${i}">Forget my choice</a>`:''}</div>`;
  if(r.alternatives.length){h+=`<div class="sugg"><select data-alt="${i}"><option value="">${r.alternatives.length} other version${r.alternatives.length>1?'s':''} in your library…</option>`+r.alternatives.map((a,k)=>`<option value="${k}">${esc(a.rel)}</option>`).join('')+`</select></div>`}
- return h+(r.status==='version'||r.status==='guess'?soulBlock(i):'')}
+ // (and under a song whose download came suspect: the warning, the next file, how that one's going)
+ return h+(r.status==='version'||r.status==='guess'||downsFor(r).some(D=>D.suspect)?soulBlock(i):'')}
 // BPM and key of an analysed song; colour, hype and genre from the DJ app
 function factChip(p){const x=FACTS[p];return x&&x.bpm?` <span class="bpm">${Math.round(x.bpm)} BPM</span>${x.camelot?' '+keyChip(x.camelot):''}`:''}
 function djChip(p){const d=DJ[p];return d?(d.color?' '+cdot(d.color):'')+(d.hype?' '+hypeChip(d.hype):'')+genreChip(d.genre):''}
@@ -1178,6 +1185,10 @@ $('#tbody').onclick=async e=>{const t=e.target,d=t.dataset;
  if(d.soulwords!=null){const i=+d.soulwords;if(WORDS[i])delete WORDS[i];else{const S=SOUL[i],a=splitLabel(RESULTS[i]);WORDS[i]={q:S&&S.query||[a.artist,a.title].filter(Boolean).join(' ')}}
   render();const q=document.querySelector(`[data-soulq="${i}"]`);if(q){q.focus();q.select()}return}
  if(d.soulgo!=null){searchWords(+d.soulgo);return}
+ // the next file instead of a suspect download: it becomes the song's file when it comes
+ if(d.soulnext!=null){const [i,n,k]=d.soulnext.split(':').map(Number),D=DOWNS[n],S=SOUL[i];if(!D||!S||!S.cands[k])return;
+  D.replaced=true;const c=S.cands.find(c=>c.username===D.username&&c.filename===D.filename);if(c)c.suspect=true;
+  PINNED.delete(D.song);downloadFiles([[i,k]]);return}
  if(d.soulretry!=null){const [i,n]=d.soulretry.split(':').map(Number),D=DOWNS[n],S=SOUL[i];if(D)D.dismissed=true;
   if(S&&S.cands&&S.cands.length){const c=D&&S.cands.find(c=>c.username===D.username&&c.filename===D.filename);if(c)c.failed=true;
    if(!S.cands.some(c=>!c.failed)){findOnSoulseek([i]);return}
@@ -1346,6 +1357,22 @@ $('#sticksreload').onclick=()=>{if(!STICKBUSY)loadSticks()};
 $('#stickpick').onclick=()=>{const b=$('#br_stick');if(b.style.display==='block'){b.style.display='none';return}
  pick(b,STICK?STICK.path:'~','Use this as the stick',async f=>{const s=await api('/api/stick?path='+encodeURIComponent(f));s.picked=true;STICKS=STICKS.filter(x=>x.path!==s.path);STICKS.push(s);STICK=s;drawStickList();drawStick()})};
 async function refreshStick(){if(!STICK)return;const s=await api('/api/stick?path='+encodeURIComponent(STICK.path));s.picked=STICK.picked;STICKS=STICKS.map(x=>x.path===s.path?s:x);STICK=s;drawStickList();drawStick()}
+// before a stick is made: its songs that may not sound as good as their files say (from the
+// analysis; the ones not analysed yet can be, from here)
+const QUAL={key:'',res:null,t:null};
+async function stickQuality(again){if(!$('#st_quality'))return;
+ const body=addSrc()==='folder'?(ADD.folder?{folder:ADD.folder}:null):{paths:setSongs().map(([r])=>r.file.path)};
+ if(!body||body.paths&&!body.paths.length){$('#st_quality').innerHTML='';return}
+ const key=JSON.stringify(body);
+ if(again||QUAL.key!==key){QUAL.key=key;QUAL.res=null;let res;try{res=await api('/api/quality',body)}catch(e){return}if(QUAL.key!==key)return;QUAL.res=res}
+ const r=QUAL.res,box=$('#st_quality');if(!r||!box||r.error)return;
+ const sus=r.suspect||[],un=(r.unchecked||[]).length,one=sus.length===1;
+ box.innerHTML=(sus.length?`<details><summary style="color:var(--warn);cursor:pointer">⚠ ${one?'One song':sus.length+' songs'} may not sound as good as ${one?'its file says':'their files say'}</summary><ul style="margin:6px 0 0;padding-left:18px">${sus.map(x=>`<li><b>${esc(x.name)}</b>: ${esc(x.why)}</li>`).join('')}</ul><p style="margin:6px 0 0">Suspect, not proven fake: listen to the highs (hi-hats, cymbals) before you play ${one?'it':'them'} out.</p></details>`:'')+
+  (un?`<div style="margin-top:${sus.length?6:0}px">${r.analysing?`Analysing… ${plural(un,'song')} still to check for quality.`:`${plural(un,'song')} not analysed yet, so not checked for quality. <a id="st_qcheck">Check ${un===1?'it':'them'} now</a>`}</div>`:'')+
+  (!sus.length&&!un?'✓ No suspect files: dubplate checked where each song\'s sound stops.':'');
+ clearTimeout(QUAL.t);if(r.analysing&&un)QUAL.t=setTimeout(()=>stickQuality(true),2000);
+ const a=$('#st_qcheck');if(a)a.onclick=async()=>{a.textContent='Starting…';let s;try{s=await api('/api/analysis/start',{paths:r.unchecked})}catch(e){s={error:'dubplate didn\'t answer.'}}
+  if(s.error){a.outerHTML=`<span style="color:var(--bad)">${esc(s.error)}</span>`;return}stickQuality(true)}}
 function drawStick(){const s=STICK,m=$('#stickmain');
  if(!s){m.innerHTML='<section class="card"><p class="small" style="margin:0">Plug in a USB stick and pick it on the left, or choose a folder to use as one.</p></section>';return}
  const I=window.INFO||{},away=I.here===false,kind=away?'usb':(STICKKIND[s.path]||(s.rekordbox||!s.sets.length?'rb':'usb')),src=addSrc();
@@ -1370,6 +1397,7 @@ function drawStick(){const s=STICK,m=$('#stickmain');
    ${kind==='rb'?'<p class="small" id="st_flac" style="margin:4px 0 0;color:var(--warn)"></p>':''}
    ${kind==='rb'?engineChoice(s):''}
    ${kind==='usb'?'<p class="small" id="st_ffmpeg" style="margin:8px 0 0"></p>':''}
+   <div id="st_quality" class="small" style="margin:12px 0 0"></div>
    <div class="row" style="margin-top:14px"><button class="primary" type="button" id="st_go"></button><span class="small" id="st_hint"></span></div>
    <div id="st_progress" class="hidden"><div class="bar"><i id="st_bar"></i></div><div class="small" id="st_text"></div></div>
    <div id="st_done">${STICKMSG[s.path]||''}</div>
@@ -1398,7 +1426,7 @@ function drawStick(){const s=STICK,m=$('#stickmain');
   const ts=$('#st_toset');if(ts)ts.onclick=()=>{TOSTICK=s.path;ADD.src='set';location.hash='#set'};
   go.textContent=kind==='rb'?`Make the playlist with ${plural(n,'song')}`:n||!on?`Copy ${plural(n,'song')} to the stick`:'They\'re all on the stick already';
   go.disabled=STICKBUSY||!n};
- label();
+ label();stickQuality();
  const check=()=>{if(kind==='usb'&&src==='set'&&RESULTS.length)stickThere(s,name())};
  m.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{if(STICKBUSY||src===b.dataset.src)return;ADD.src=b.dataset.src;drawStick()});
  m.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{if(STICKBUSY||kind===b.dataset.kind)return;STICKKIND[s.path]=b.dataset.kind;drawStick()});
@@ -1407,7 +1435,7 @@ function drawStick(){const s=STICK,m=$('#stickmain');
  const flacNote=()=>{const el=$('#st_flac');if(!el)return;const no=cv.value==='none'?noFlac():[];el.textContent=no.length?`Your ${no.join(', ')} won't play FLAC or ALAC files left as they are.`:''};
  cv.onchange=()=>{CONV[kind]=cv.value;store.set(kind==='rb'?'rb_convert':'usb_format',cv.value);flacNote()};flacNote();
  const ev=$('#st_engine');if(ev)ev.onchange=()=>{if(!s.engine_schema)store.set('rb_engine',ev.value)};
- if(src==='folder'){const fi=$('#st_folder'),setF=f=>{ADD.folder=f;fi.value=f;nm.value=addName()};
+ if(src==='folder'){const fi=$('#st_folder'),setF=f=>{ADD.folder=f;fi.value=f;nm.value=addName();stickQuality()};
   $('#st_browse').onclick=()=>{const b=$('#br_st');if(b.style.display==='block'){b.style.display='none';return}pick(b,ADD.folder||I.root||'~','Use this folder',setF)};
   fi.oninput=()=>{ADD.folder=fi.value.trim()};fi.onchange=()=>setF(fi.value.trim())}
  go.onclick=async()=>{const nmv=name(),conv=cv.value,eng=ev&&kind==='rb'?ev.value:'';let body;
@@ -1467,14 +1495,18 @@ function candList(r,i,S){const n=S.cands.length,ks=S.cands.map((c,k)=>k).filter(
  let h=S.failed?`<div style="color:var(--bad);margin-bottom:4px">✕ ${esc(S.failed)} Pick another file below.</div>`:'';
  if(S.none)h+='<div class="nonote">You said none of these is right: nothing is downloaded for this song.</div>';
  h+=`<div class="cands ${S.none?'none':''}">`+ks.map(k=>{const c=S.cands[k],tk=taken(r,c),off=tk||c.failed||S.none;
-  return `<div class="cand"><label class="pickline"><input type="checkbox" data-soulsel="${i}:${k}" ${S.sel.includes(k)&&!off?'checked':''} ${off?'disabled':''} aria-label="Download this file"><span>${candLine(c)}${c.failed?' <span class="badge bad">didn\'t work</span>':''}<span class="path">${esc(c.folder)}</span></span></label>`+
+  return `<div class="cand"><label class="pickline"><input type="checkbox" data-soulsel="${i}:${k}" ${S.sel.includes(k)&&!off?'checked':''} ${off?'disabled':''} aria-label="Download this file"><span>${candLine(c)}${c.failed?' <span class="badge bad">didn\'t work</span>':''}${c.suspect?' <span class="badge warn">suspect</span>':''}<span class="path">${esc(c.folder)}</span></span></label>`+
    (tk?'<span class="small got">asked for</span>':off?'':`<button type="button" class="dl1" data-souldl1="${i}:${k}" title="Download this file now" aria-label="Download this file now">⬇</button>`)+'</div>'}).join('')+'</div>';
  const c0=S.cands[ks[0]];
  if(!S.none&&!c0.good)h+=`<div class="note">${c0.other_version?'This is a different version than the one on your list.':'Not an exact match - check it before downloading.'}</div>`;
  return h+`<div class="soulacts">${n>1?`<a data-soulopen="${i}">${S.open?'Show fewer ▴':`All ${n} files ▾`}</a>`:''}<a data-soulnone="${i}">${S.none?'Show them again':'None of these is right'}</a><a data-soulwords="${i}">Search with other words…</a><a data-soul="${i}">Search again</a>${buySpan(r)}</div>`}
+// after a suspect download: the next file found for the song, to download instead
+function nextOffer(D,i){const S=SOUL[i],r=RESULTS[i];if(D.replaced||!r)return '';
+ const k=S&&S.state==='done'?S.cands.findIndex(c=>!c.failed&&!taken(r,c)):-1,c=S&&S.cands[k];
+ return c?` <a data-soulnext="${i}:${DOWNS.indexOf(D)}:${k}">⬇ Download the next file instead</a> <span class="small">(${esc(c.quality)} · ${esc(c.name)} · from ${esc(c.username)})</span>`:` <a data-soul="${i}">🔎 Search Soulseek again</a>`}
 // one download: where it's at (bare: without the file's name or links, for the Soulseek view)
 function downLine(D,i,bare){const st=D.state||'',file=bare?'':` <span class="small">· ${esc(baseName(D.filename))}</span>`,again=bare?'':` <a data-soulretry="${i}:${DOWNS.indexOf(D)}">Choose another file</a>`;
- if(st.includes('Succeeded'))return '✓ Downloaded'+(D.moved?` and moved into ${esc(D.moved)}`:'')+(D.found?' · in your library':D.inlib?' · in your library, not matched to this song':D.looked?' · <span style="color:var(--warn)">not found in your library folders</span>':' · looking for it in your library…')+file;
+ if(st.includes('Succeeded'))return '✓ Downloaded'+(D.moved?` and moved into ${esc(D.moved)}`:'')+(D.found?' · in your library':D.inlib?' · in your library, not matched to this song':D.looked?' · <span style="color:var(--warn)">not found in your library folders</span>':' · looking for it in your library…')+file+(D.checking?' · <span class="small">checking how it sounds…</span>':'')+(D.suspect?`<div style="color:var(--warn)">⚠ Suspect: ${esc(D.suspect)}.${bare?'':nextOffer(D,i)}</div>`:'');
  if(D.gone)return `<span style="color:var(--bad)">✕ slskd no longer lists this download.</span>${file}${again}`;
  if(st.startsWith('Completed'))return `<span style="color:var(--bad)">✕ Download ${esc((st.split(',')[1]||'failed').trim().toLowerCase())}.</span>${file}${again}`;
  if(st.includes('InProgress'))return `⬇ Downloading… ${Math.round(D.percent||0)}%${file}`;
@@ -1584,8 +1616,14 @@ async function afterDownloads(fresh){$('#soulmsg').textContent='Downloads finish
   // download as its file); without an answer from dubplate: the row at least found something new
   const got=!!(r&&r.file)&&(fd?(!!D.path&&[r.file,...r.alternatives].some(f=>samePath(f.path,D.path))||D.inlib&&PINNED.has(D.song)):(r.status==='found'||r.status==='guess')&&!(D.guess&&r.file.path===D.guess));
   if(got){D.found=true;found++}else if(D.inlib||D.moved)stillMoved++;else still++}
+ // do the files that came sound as good as they say? (each one analysed now, if it wasn't)
+ const came=fresh.filter(D=>D.path);let sus=0;
+ if(came.length){came.forEach(D=>D.checking=true);$('#soulmsg').textContent='Checking how the downloads sound…';render();
+  let q=null;try{q=await api('/api/quality',{paths:came.map(D=>D.path),measure:true})}catch(e){}
+  for(const D of came){D.checking=false;const x=q&&q.suspect&&q.suspect.find(x=>samePath(x.path,D.path));D.suspect=x?x.why:null;sus+=x?1:0}}
  $('#soulmsg').innerHTML=(found?`✓ ${found} download${found>1?'s are':' is'} now in your library and ready to copy.`:'')+
   (moved?` ${plural(moved,'download')} moved into “${esc(mv.folder)}” in your main music folder.`:'')+
+  (sus?` <span style="color:var(--warn)">⚠ ${sus===1?'One download':sus+' downloads'} may not sound as good as ${sus===1?'its file says':'their files say'}: see under the song.</span>`:'')+
   (notMoved.length?` <span style="color:var(--warn)">${plural(notMoved.length,'download')} couldn't be moved (${esc(notMoved[0])}), so ${notMoved.length===1?'it stays':'they stay'} in slskd's folder.</span>`:'')+
   (stillMoved?` <span style="color:var(--warn)">${stillMoved} downloaded but still not matched to your list: use “Search the library myself…” under the song.</span>`:'')+
   (still?` <span style="color:var(--warn)">${still} downloaded but not found in your library folders. Is slskd's download folder one of them? <a href="#settings" data-goto="music">Settings → Music folders</a></span>`:'');
