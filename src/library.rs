@@ -2,7 +2,7 @@
 
 use crate::paths::{self, abspath, basename, dirname, expanduser, is_audio, join, splitext, SEP};
 use crate::text::{
-    clean_pasted, clean_title, close_matches, first_artist, norm, ratio, round3, same_version, split_version,
+    clean_pasted, clean_pasted_both, clean_title, close_matches, first_artist, norm, ratio, round3, same_version, split_version,
     tokens, FREE_TEXT_SPLIT,
 };
 use regex::Regex;
@@ -863,6 +863,21 @@ impl View<'_> {
     }
 
     fn best_match(&self, req: &Request, prefer: &str) -> MatchResult {
+        // a tracklist line's last "(…)" can be its label or its version ("(Hyperdub)", "(Acoustic)"): the
+        // song with it when the library has that exact one, else the line without it
+        if req.title.trim().is_empty() && req.path.trim().is_empty() {
+            if let (_, Some(kept)) = clean_pasted_both(req.raw.trim()) {
+                let r = self.best_match_as(req, prefer, Some(&kept));
+                if r.status == "found" {
+                    return r;
+                }
+            }
+        }
+        self.best_match_as(req, prefer, None)
+    }
+
+    /// `pasted`: the free text to match, already cleaned (else req.raw goes through clean_pasted)
+    fn best_match_as(&self, req: &Request, prefer: &str, pasted: Option<&str>) -> MatchResult {
         let mut artist = req.artist.trim().to_string();
         let mut title = req.title.trim().to_string();
         let mut album = req.album.trim().to_string();
@@ -959,7 +974,7 @@ impl View<'_> {
 
         // 2. free text "Artist - Title" (or just words), without a pasted tracklist's numbers, times and labels
         if title.is_empty() && !raw.is_empty() {
-            raw = clean_pasted(&raw);
+            raw = pasted.map_or_else(|| clean_pasted(&raw), str::to_string);
             let bits: Vec<&str> = FREE_TEXT_SPLIT
                 .split(&raw)
                 .map(str::trim)

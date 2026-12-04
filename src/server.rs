@@ -411,13 +411,17 @@ fn machine_name() -> Option<String> {
 /// a song file inside the music library. Judged by the path itself with ".." resolved, so it
 /// can't step out of the library - while songs in a library folder that is a shortcut
 /// (symlink) to another drive still count.
-fn in_library(ctx: &Ctx, p: &str) -> bool {
-    let p_norm = paths::normcase(&paths::abspath(p));
+/// `p` when it is an audio file in the library, as the path to open: made absolute, with "." and ".."
+/// taken out. Only that path was checked: the one asked for can leave the library through a symlinked
+/// folder ("link/../x.flac" opens a file next to wherever the link points)
+fn library_file(ctx: &Ctx, p: &str) -> Option<String> {
+    let abs = paths::abspath(p);
+    let p_norm = paths::normcase(&abs);
     let inside = |root: &String| {
         let r = paths::normcase(root);
         p_norm.starts_with(&format!("{}{}", r.trim_end_matches(paths::SEP), paths::SEP))
     };
-    ctx.lib.roots().iter().any(inside) && paths::isfile(p) && is_audio(p)
+    (ctx.lib.roots().iter().any(inside) && paths::isfile(&abs) && is_audio(&abs)).then_some(abs)
 }
 
 /// a request from someone at this computer: not from the network, and not passed on by a
@@ -688,10 +692,11 @@ fn parse_range(h: Option<&str>, size: u64) -> Range {
 }
 
 fn play(ctx: &Ctx, req: tiny_http::Request, p: &str) {
-    if !in_library(ctx, p) {
+    let Some(p) = library_file(ctx, p) else {
         let _ = req.respond(json_response(404, &json!({"error": "not found"})));
         return;
-    }
+    };
+    let p = p.as_str();
     let Ok(mut f) = std::fs::File::open(p) else {
         let _ = req.respond(json_response(404, &json!({"error": "not found"})));
         return;
@@ -1042,7 +1047,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                 };
                 let stamps = songs
                     .into_iter()
-                    .filter(|p| ctx.local_only || in_library(ctx, p))
+                    .filter_map(|p| if ctx.local_only { Some(p) } else { library_file(ctx, &p) })
                     .filter_map(|p| {
                         let m = std::fs::metadata(paths::longp(&p)).ok()?;
                         let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
@@ -1070,7 +1075,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             } else {
                 crate::sticks::folder_songs(&paths::abspath(&paths::expanduser(folder)), 5000)
             };
-            let songs: Vec<String> = songs.into_iter().filter(|p| ctx.local_only || in_library(ctx, p)).collect();
+            let songs: Vec<String> = songs.into_iter().filter_map(|p| if ctx.local_only { Some(p) } else { library_file(ctx, &p) }).collect();
             crate::analysis::suspects(&songs, b.get("measure").and_then(Value::as_bool).unwrap_or(false))
         }
         "/api/analysis/pause" => {
@@ -2042,9 +2047,10 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
                 .filter_map(|it| {
                     let src = it.get("src")?.as_str()?.to_string();
                     // reachable from the network: only songs from the library can be copied
-                    let ok = paths::isfile(&src) && (ctx.local_only || in_library(ctx, &src));
+                    let src = if ctx.local_only { Some(src) } else { library_file(ctx, &src) };
+                    let src = src.filter(|s| paths::isfile(s))?;
                     let keep = it.get("keep").and_then(Value::as_bool).unwrap_or(false);
-                    ok.then(|| {
+                    Some({
                         let item = Item {
                             src,
                             rel: it
@@ -2232,10 +2238,8 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
             a.iter()
                 .filter_map(|it| {
                     let src = it.get("src")?.as_str()?.to_string();
-                    let ok = paths::isfile(&src) && (ctx.local_only || in_library(ctx, &src));
-                    if !ok {
-                        return None;
-                    }
+                    let src = if ctx.local_only { Some(src) } else { library_file(ctx, &src) };
+                    let src = src.filter(|s| paths::isfile(s))?;
                     let rel = it.get("rel").and_then(Value::as_str).unwrap_or_else(|| paths::basename(&src)).to_string();
                     // dubplate's reading of the file name, for songs without tags
                     let t = crate::library::parse_track(src.clone(), rel, 0);
@@ -2475,16 +2479,24 @@ mod tests {
             port: 8765,
         };
         let r = root.to_string_lossy().into_owned();
-        assert!(in_library(&ctx, &paths::join(&r, "in.mp3")));
-        assert!(!in_library(
-            &ctx,
-            &paths::join(&r, &format!("..{}out.mp3", paths::SEP))
-        ));
-        assert!(!in_library(
-            &ctx,
-            &tmp.path().join("out.mp3").to_string_lossy()
-        ));
-        assert!(!in_library(&ctx, &paths::join(&r, "nope.mp3")));
+        let in_library = |p: &str| library_file(&ctx, p);
+        assert_eq!(in_library(&paths::join(&r, "in.mp3")), Some(paths::join(&r, "in.mp3")));
+        assert!(in_library(&paths::join(&r, &format!("..{}out.mp3", paths::SEP))).is_none());
+        assert!(in_library(&tmp.path().join("out.mp3").to_string_lossy()).is_none());
+        assert!(in_library(&paths::join(&r, "nope.mp3")).is_none());
+        // a symlinked folder in the library: "link/../x" is checked as <library>/x, so that's what is opened,
+        // never the x next to where the link points (that one used to be served)
+        #[cfg(unix)]
+        {
+            let away = tmp.path().join("away");
+            std::fs::create_dir_all(away.join("sub")).unwrap();
+            std::fs::write(away.join("secret.mp3"), b"outside").unwrap();
+            std::fs::write(away.join("in.mp3"), b"outside").unwrap();
+            std::os::unix::fs::symlink(away.join("sub"), root.join("link")).unwrap();
+            assert!(in_library(&format!("{r}/link/../secret.mp3")).is_none());
+            assert_eq!(in_library(&format!("{r}/link/../in.mp3")), Some(paths::join(&r, "in.mp3")));
+            assert!(in_library(&format!("{r}/link/../../away/secret.mp3")).is_none());
+        }
     }
 
     #[test]

@@ -568,23 +568,33 @@ pub fn playlist_nml(name: &str, songs: &[Song], mac_disk: Option<&str>) -> Strin
 
 // ---------------------------------------------------------------------------- to rekordbox
 
+/// a grid that can be right: the stick keeps the tempo ×100 in 16 bits, and an anchor a day away is
+/// nonsense (far enough out, adding a beat no longer moves the time: the beats never ended)
+pub fn grid_ok(bpm: f64, anchor_ms: f64) -> bool {
+    (1.0..=655.0).contains(&bpm) && (-86_400_000.0..=86_400_000.0).contains(&anchor_ms)
+}
+
 /// beats for the stick from Traktor's grid: one tempo, beat 1 on the anchor, from the first
-/// beat at or after the start to the end of the song
+/// beat at or after the start to the end of the song. A grid that can't be right (a damaged
+/// collection: no tempo, a tempo or anchor out of range) gives none, and never more than MAX_BEATS
 pub fn beats(bpm: f64, anchor_ms: f64, duration_ms: f64) -> Vec<rbl_anlz::Beat> {
+    const MAX_BEATS: usize = 100_000; // 5½ hours at 300 BPM
+    if !grid_ok(bpm, anchor_ms) || duration_ms.is_nan() || duration_ms <= 0.0 {
+        return Vec::new();
+    }
+    let end = duration_ms.min(f64::from(u32::MAX));
     let period = 60_000.0 / bpm;
     let tempo_x100 = (bpm * 100.0).round() as u16;
     let first = (-anchor_ms / period).ceil() as i64; // beats before the anchor, as a negative count
     let mut out = Vec::new();
-    let mut k = first;
-    loop {
+    for k in first..first + MAX_BEATS as i64 + 2 {
         let t = anchor_ms + k as f64 * period;
-        if t > duration_ms {
+        if t > end || out.len() >= MAX_BEATS {
             break;
         }
         if t >= 0.0 {
             out.push(rbl_anlz::Beat { beat_number: (k.rem_euclid(4) + 1) as u16, tempo_x100, time_ms: t.round() as u32 });
         }
-        k += 1;
     }
     out
 }
@@ -704,6 +714,23 @@ mod tests {
         let b = beats(120.0, 1200.0, 3000.0);
         assert_eq!(b.iter().map(|x| (x.time_ms, x.beat_number)).collect::<Vec<_>>(), [(200, 3), (700, 4), (1200, 1), (1700, 2), (2200, 3), (2700, 4)]);
         assert_eq!(b[0].tempo_x100, 12000);
+        // a damaged grid gives no beats instead of looping forever or filling the memory
+        for (bpm, anchor, dur) in [
+            (0.0, 0.0, 3000.0),
+            (f64::NAN, 0.0, 3000.0),
+            (-120.0, 0.0, 3000.0),
+            (1e12, 0.0, 3000.0),
+            (120.0, f64::NAN, 3000.0),
+            (120.0, f64::NEG_INFINITY, 3000.0),
+            (120.0, -5e21, 3000.0),
+            (120.0, 1e300, 3000.0),
+            (120.0, 0.0, f64::NAN),
+            (120.0, 0.0, -1.0),
+        ] {
+            assert!(beats(bpm, anchor, dur).is_empty(), "{bpm} {anchor} {dur}");
+        }
+        assert_eq!(beats(120.0, 0.0, f64::INFINITY).len(), 100_000);
+        assert_eq!(beats(120.0, -86_400_000.0, 1000.0).len(), 3); // 0, 500, 1000
         let c = cues(e);
         // AutoGrid set as hot cue 1 -> A; "Drop" on hot cue 4 -> D (kind 5); the loop -> memory;
         // the fade-in marker is left out

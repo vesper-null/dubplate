@@ -335,12 +335,14 @@ pub fn read_m3u(text: &str) -> Vec<Request> {
 
 /// "file:///home/me/My%20Song.mp3" (how VLC and some apps save playlists) -> a normal path
 pub(crate) fn file_uri_to_path(line: &str) -> String {
-    if line.len() < 7 || !line[..7].eq_ignore_ascii_case("file://") {
+    // compare bytes: a line may have a multi-byte character across byte 7 or 10
+    let starts = |s: &str, p: &str| s.as_bytes().get(..p.len()).is_some_and(|b| b.eq_ignore_ascii_case(p.as_bytes()));
+    if !starts(line, "file://") {
         return line.to_string();
     }
     let rest = &line[7..];
     // "file://localhost/home/x.mp3" = "file:///home/x.mp3" (the local computer)
-    let rest = if rest.len() > 9 && rest[..10].eq_ignore_ascii_case("localhost/") {
+    let rest = if starts(rest, "localhost/") {
         &rest[9..]
     } else {
         rest
@@ -467,6 +469,18 @@ mod tests {
         assert_eq!(r[0].path, "/Users/me/a.mp3");
         assert_eq!(r[1].path, "/home/b.mp3");
         assert_eq!(r[2].path, "C:/M/c.mp3");
+    }
+
+    #[test]
+    fn multibyte_characters_where_the_uri_prefix_would_end() {
+        // these used to panic: byte 7 ("file://") and byte 10 ("localhost/") fell inside a character
+        assert_eq!(file_uri_to_path("Ünïcödé Ärtist/song.flac"), "Ünïcödé Ärtist/song.flac");
+        assert_eq!(file_uri_to_path("file://abcdefghiä/x.mp3"), "//abcdefghiä/x.mp3");
+        assert_eq!(file_uri_to_path("file://localhosté/x.mp3"), "//localhosté/x.mp3");
+        assert_eq!(file_uri_to_path("filé"), "filé");
+        let r = read_m3u("#EXTM3U\nÜnïcödé Ärtist/song.flac\nfile:///Mü/ö.mp3\n");
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[1].path, "/Mü/ö.mp3");
     }
 
     #[test]

@@ -358,8 +358,11 @@ fn decoded_copy(src: &str) -> Result<String, String> {
 /// Traktor's BPM, key and cue points for a song (its beat grid goes into the analysis itself)
 fn with_traktor(mut t: SourceTrack, tk: Option<&crate::traktor::Entry>) -> SourceTrack {
     if let Some(e) = tk {
-        if let (Some(bpm), Some(_)) = (e.bpm, e.grid_ms) {
-            t.bpm_x100 = (bpm * 100.0).round() as u32;
+        // (a damaged grid isn't used: the BPM stays the analysis's, like its beats)
+        if let (Some(bpm), Some(anchor)) = (e.bpm, e.grid_ms) {
+            if crate::traktor::grid_ok(bpm, anchor) {
+                t.bpm_x100 = (bpm * 100.0).round() as u32;
+            }
         }
         if let Some(k) = &e.key {
             t.key = k.clone();
@@ -408,7 +411,7 @@ pub(crate) fn analysis_workers() -> usize {
 
 pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>) -> Result<SourceTrack, String> {
     // Traktor's beat grid, when the collection has one for this song
-    let grid = tk.and_then(|e| Some((e.bpm?, e.grid_ms?)));
+    let grid = tk.and_then(|e| Some((e.bpm?, e.grid_ms?))).filter(|&(b, a)| crate::traktor::grid_ok(b, a));
     let key = cache_key(&song.path, &grid.map(|(b, a)| format!("{b} {a}")).unwrap_or_default());
     if let Some(t) = key.as_deref().and_then(load_cached) {
         return Ok(with_traktor(t, tk));

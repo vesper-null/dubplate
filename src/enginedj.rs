@@ -69,8 +69,9 @@ pub(crate) fn inflate(blob: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// a sample rate audio can have (a damaged one would put every cue at infinity)
 fn sample_rate(r: f64) -> Option<f64> {
-    (r.is_finite() && r > 0.0).then_some(r)
+    (8_000.0..=384_000.0).contains(&r).then_some(r)
 }
 
 /// beatData -> the sample rate (what positions count in) and the beat grid, as a tempo and the
@@ -96,10 +97,11 @@ pub(crate) fn beat_data(blob: &[u8]) -> Option<(f64, Option<(f64, f64)>)> {
     let moved = markers(&mut b).unwrap_or_default();
     let m = if moved.len() >= 2 { moved } else { analysed };
     let grid = match m[..] {
-        [(s0, b0), (s1, b1), ..] if b1 > b0 && s1 > s0 => {
-            let per_beat = (s1 - s0) / (b1 - b0) as f64;
+        // (beat numbers far apart enough to overflow: a damaged grid)
+        [(s0, b0), (s1, b1), ..] if s1 > s0 => b1.checked_sub(b0).filter(|&n| n > 0).and_then(|n| {
+            let per_beat = (s1 - s0) / n as f64;
             usable_bpm(60.0 * rate / per_beat).map(|bpm| (bpm, (s0 - b0 as f64 * per_beat).rem_euclid(4.0 * per_beat) / rate * 1000.0))
-        }
+        }),
         _ => None,
     };
     Some((rate, grid))
@@ -461,7 +463,11 @@ mod tests {
 
     /// beatData: 44.1 kHz, a grid of (sample, beat) markers as analysed and as moved
     fn beat_blob(analysed: &[(f64, i64)], moved: &[(f64, i64)]) -> Vec<u8> {
-        let mut b = 44100f64.to_be_bytes().to_vec();
+        beat_blob_at(44100.0, analysed, moved)
+    }
+
+    fn beat_blob_at(rate: f64, analysed: &[(f64, i64)], moved: &[(f64, i64)]) -> Vec<u8> {
+        let mut b = rate.to_be_bytes().to_vec();
         b.extend(1e7f64.to_be_bytes());
         b.push(1);
         for grid in [analysed, moved] {
@@ -594,6 +600,17 @@ mod tests {
         // the analysis's grid when the DJ didn't move it: beat 0 at 1 s, so a downbeat at 1000 ms
         assert_eq!(beat_data(&beat_blob(&[(44100.0, 0), (44100.0 + 4.0 * 22050.0, 4)], &[])).unwrap().1.map(|g| (g.0, g.1.round())), Some((120.0, 1000.0)));
         assert!(beat_data(&[]).is_none() && beat_data(&[0, 0, 0, 9, 1, 2, 3]).is_none());
+        // beat numbers so far apart that b1 - b0 overflowed (a panic in debug builds): no grid
+        let r = beat_data(&beat_blob(&[(0.0, -2), (44100.0, i64::MAX)], &[])).unwrap();
+        assert_eq!((r.0, r.1), (44100.0, None));
+        // a sample rate no audio has would put every cue at infinity: not read
+        for rate in [1e-300, 0.0, -44100.0, 100.0, 1e9, f64::INFINITY, f64::NAN] {
+            assert!(beat_data(&beat_blob_at(rate, &[(0.0, 0), (22050.0, 1)], &[])).is_none(), "{rate}");
+            assert!(track_rate(&compress(&rate.to_be_bytes())).is_none(), "{rate}");
+        }
+        for rate in [8000.0, 48000.0, 384_000.0] {
+            assert_eq!(beat_data(&beat_blob_at(rate, &[(0.0, 0), (rate / 2.0, 1)], &[])).unwrap().1.map(|g| g.0), Some(120.0));
+        }
         // the circle of fifths, majors then their minors
         let keys: Vec<_> = [0, 1, 2, 9, 10, 23, 24, -1].iter().map(|k| key_name(*k)).collect();
         assert_eq!(keys, [Some("C"), Some("Am"), Some("G"), Some("Dbm"), Some("B"), Some("Dm"), None, None].map(|k| k.map(String::from)));

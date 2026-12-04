@@ -193,6 +193,25 @@ fn free_text_and_filenames() {
 }
 
 #[test]
+fn a_tracklist_lines_round_tag_can_be_the_version() {
+    let f = fixture();
+    for rel in ["Me/Test Band/Quiet (2020)/Test Band - Quiet - 01 - Halo.flac", "Me/Test Band/Quiet (2020)/Test Band - Quiet - 02 - Halo (Acoustic).flac"] {
+        let p = join(&f.root, &rel.replace('/', &paths::SEP.to_string()));
+        std::fs::create_dir_all(paths::dirname(&p)).unwrap();
+        std::fs::write(&p, rel.as_bytes()).unwrap();
+    }
+    f.lib.scan(|_| {});
+    let raw = |s: &str| f.lib.view().match_one(&Request { raw: s.into(), ..Default::default() }, "flac");
+    // a tracklist line's "(…)" used to be dropped as a label, so the plain song came back as found
+    assert_match(&raw("01. [00:00] Test Band - Halo (Acoustic)"), "found", Some("Halo (Acoustic)"));
+    assert_match(&raw("01. [00:00] Test Band - Halo (Acoustic) [Some Label] 3:45"), "found", Some("Halo (Acoustic)"));
+    // a label in round brackets still goes
+    assert_match(&raw("01. [00:00] Test Band - Halo (Hyperdub)"), "found", Some("Halo"));
+    assert_match(&raw("01. [00:00] Test Band - Halo"), "found", Some("Halo"));
+    assert_match(&raw("3. Burial – Archangel (Hyperdub)"), "missing", None);
+}
+
+#[test]
 fn never_overwrites_and_never_touches_the_source() {
     let f = fixture();
     let src = join(&f.root, &LIBRARY[0].replace('/', &paths::SEP.to_string()));

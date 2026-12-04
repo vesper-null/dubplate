@@ -189,6 +189,13 @@ list is loaded again.
 - **The stick engine is rbxport 1.11.0**: the current OneLibrary database version, the right
   type for MP4 and M4A files, playlists kept in order, Windows drive names, cue colours on every
   slot, and the audio kept when a song whose file moved is used again.
+- **Fixed, from a bug search:** a playlist with an accented name in the wrong place (`Ünïcödé
+  Ärtist/song.flac`) no longer fails to load; a tracklist line ending in `(Acoustic)`,
+  `(Unplugged)`, `(Sped Up)` and the like finds that version when you have it, instead of the
+  plain one (the brackets were taken for a record label); a linked folder inside your music
+  can't be used to play or copy a file from outside it; and a damaged beat grid or sample rate
+  in a DJ app's collection is left out (the stick's own analysis is used) instead of hanging or
+  crashing.
 
 ## 1.0.0-beta.1
 

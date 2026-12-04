@@ -418,6 +418,12 @@ static LABELISH: LazyLock<Regex> = LazyLock::new(|| {
 /// A label in round brackets ("(Hyperdub)") only goes on a line that looks like a tracklist's, since round
 /// brackets usually hold a version ("(Four Tet Remix)").
 pub fn clean_pasted(line: &str) -> String {
+    clean_pasted_both(line).0
+}
+
+/// clean_pasted, and when a "(…)" at the end went only because the line looks like a tracklist's, the line
+/// with it kept: it can be the label or the version ("(Hyperdub)", "(Acoustic)"), so the matcher tries both
+pub fn clean_pasted_both(line: &str) -> (String, Option<String>) {
     let mut s = line.trim();
     let mut tracklist = false;
     let head = TL_HEAD.find(s).map_or(0, |m| m.end());
@@ -431,6 +437,7 @@ pub fn clean_pasted(line: &str) -> String {
         (!r.is_empty() && !r.ends_with(['-', '–', '—'])).then(|| r.to_string())
     };
     let mut s = s.to_string();
+    let mut kept = None;
     loop {
         let cut = if let Some(m) = TL_TAIL_TIME.find(&s) {
             tracklist = true;
@@ -440,7 +447,11 @@ pub fn clean_pasted(line: &str) -> String {
             let inner = c.get(1).or_else(|| c.get(2)).map_or("", |g| g.as_str());
             let label = LABELISH.is_match(inner) || (!VERSIONISH.is_match(inner) && (square || tracklist));
             tracklist |= square;
-            if label { rest(&s, c.get(0).unwrap().start()) } else { None }
+            let cut = if label { rest(&s, c.get(0).unwrap().start()) } else { None };
+            if cut.is_some() && !square && !LABELISH.is_match(inner) {
+                kept = Some(s.clone());
+            }
+            cut
         } else {
             None
         };
@@ -449,7 +460,7 @@ pub fn clean_pasted(line: &str) -> String {
             None => break,
         }
     }
-    s
+    (s, kept)
 }
 
 /// a tracklist line for a song nobody has named: "ID - ID", "Bicep - ID", "ID (Bicep Remix)"
@@ -567,6 +578,17 @@ mod tests {
             ("Artist - (Untitled)", "Artist - (Untitled)"),
         ] {
             assert_eq!(clean_pasted(line), want, "{line}");
+        }
+        // a round tag that went only because the line is a tracklist's is offered back
+        for (line, want) in [
+            ("3. Burial – Archangel (Hyperdub)", Some("Burial – Archangel (Hyperdub)")),
+            ("01. Artist - Song (Acoustic) [Label] 3:45", Some("Artist - Song (Acoustic)")),
+            ("12) Four Tet - Baby (Ninja Tune) [Text Records]", Some("Four Tet - Baby (Ninja Tune)")),
+            ("1. Burial - Archangel (Hyperdub Records)", None),
+            ("Robyn - Dancing On My Own (Kleerup)", None),
+            ("01. Bicep - Glue [Ninja Tune]", None),
+        ] {
+            assert_eq!(clean_pasted_both(line).1.as_deref(), want, "{line}");
         }
         for line in ["ID - ID", "05. [12:00] ID - ID [ID]", "Bicep - ID", "ID - ID (Bicep Remix)", "ID"] {
             assert!(is_unknown_id(line), "{line}");
