@@ -158,14 +158,21 @@ pub(crate) fn read_tags(path: &str) -> Tags {
 
 /// decode the file and analyse it the way rekordbox's Normal analysis does (one tempo fitted to
 /// the whole song): beat grid, BPM, key, and every waveform the decks draw
-fn analyse_file(path: &Path) -> Result<(rbl_analysis::Analysis, rbl_anlz::RekordboxWaves, f64), String> {
+fn analyse_file(path: &Path) -> Result<Analysed, String> {
+    let stream = rbl_audio::MonoStream::open(path).map_err(|e| format!("can't read the audio ({e})"))?;
+    analyse_stream(stream, std::fs::metadata(path).map_or(0, |m| m.len()))
+}
+
+/// the beat grid, waveforms and length in seconds of a song
+type Analysed = (rbl_analysis::Analysis, rbl_anlz::RekordboxWaves, f64);
+
+/// `analyse_file` on a file already open (`bytes` long)
+fn analyse_stream(mut stream: rbl_audio::MonoStream, bytes: u64) -> Result<Analysed, String> {
     let options = rbl_analysis::AnalysisPreset::Rekordbox.options();
-    let mut stream = rbl_audio::MonoStream::open(path).map_err(|e| format!("can't read the audio ({e})"))?;
     let rate = stream.sample_rate();
     let mut creator = rbl_analysis::wave_creator::WaveCreator::new(rate);
     // (an estimate is only trusted up to what the file's size allows: a broken header can claim
     // hours)
-    let bytes = std::fs::metadata(path).map_or(0, |m| m.len());
     let plausible = bytes.saturating_mul(16);
     if let Some(frames) = stream.expected_frames() {
         creator.reserve(frames.min(plausible));
@@ -229,16 +236,19 @@ fn analyse_file(path: &Path) -> Result<(rbl_analysis::Analysis, rbl_anlz::Rekord
 }
 
 /// where the analysis of this exact file (path, size, date) is kept; `grid` is the Traktor beat
-/// grid it was made with, if any (another grid is another analysis)
-fn cache_key(path: &str, grid: &str) -> Option<String> {
+/// grid it was made with, if any (another grid is another analysis), and `converted` rbxport's
+/// name for the conversion the stick gets, if any (that analysis is of the converted file)
+fn cache_key(path: &str, grid: &str, converted: &str) -> Option<String> {
     let m = std::fs::metadata(path).ok()?;
     let mtime = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
     let grid = if grid.is_empty() { String::new() } else { format!("\ntraktor {grid}") };
-    let h = sha1_smol::Sha1::from(format!("{CACHE_VERSION}\n{path}\n{}\n{mtime}{grid}", m.len())).digest().to_string();
+    let converted = if converted.is_empty() { String::new() } else { format!("\nconverted {converted}") };
+    let h = sha1_smol::Sha1::from(format!("{CACHE_VERSION}\n{path}\n{}\n{mtime}{grid}{converted}", m.len())).digest().to_string();
     Some(join(&join(&paths::app_dir(), "analysis"), &h[..2]).to_string() + &format!("{}{}", paths::SEP, &h[2..]))
 }
 
-fn load_cached(base: &str) -> Option<SourceTrack> {
+/// a saved analysis, and how far the song's times move on the stick (see `analyse_for_stick`)
+fn load_cached(base: &str) -> Option<(SourceTrack, f64)> {
     let mut t: SourceTrack = serde_json::from_slice(&std::fs::read(format!("{base}.json")).ok()?).ok()?;
     if !t.source_path.is_file() {
         return None; // a decoded copy (see `decoded_copy`) that has been cleared away
@@ -248,14 +258,18 @@ fn load_cached(base: &str) -> Option<SourceTrack> {
             t.analysis.push((ext.to_string(), b));
         }
     }
-    (t.analysis.len() == 3).then_some(t)
+    let shift = std::fs::read_to_string(format!("{base}.shift")).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0.0);
+    (t.analysis.len() == 3).then_some((t, shift))
 }
 
-fn save_cached(base: &str, t: &SourceTrack) {
+fn save_cached(base: &str, t: &SourceTrack, shift: f64) {
     let mut meta = t.clone();
     meta.analysis.clear(); // the analysis files are stored as they are, next to it
     for (ext, bytes) in &t.analysis {
         let _ = paths::write_atomic(&format!("{base}.{ext}"), bytes);
+    }
+    if shift != 0.0 {
+        let _ = paths::write_atomic(&format!("{base}.shift"), shift.to_string().as_bytes());
     }
     if let Ok(j) = serde_json::to_vec(&meta) {
         let _ = paths::write_atomic(&format!("{base}.json"), &j);
@@ -409,17 +423,72 @@ pub(crate) fn analysis_workers() -> usize {
     n.min((n / 2).clamp(4, 8))
 }
 
-pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>) -> Result<SourceTrack, String> {
+/// rbxport's conversions for the stick, when it converts songs: the format, and where it keeps
+/// the converted files
+pub type Convert<'a> = Option<(rbl_audio::compatibility::Format, &'a rbl_export::cache::PreparationCache)>;
+
+/// rbxport's name for a stick's conversion
+fn audio_format(c: CompatibilityFormat) -> rbl_audio::compatibility::Format {
+    use rbl_audio::compatibility::Format;
+    match c {
+        CompatibilityFormat::Wav => Format::Wav,
+        CompatibilityFormat::Aiff => Format::Aiff,
+        CompatibilityFormat::Mp3 => Format::Mp3,
+    }
+}
+
+/// Analyses what goes on the stick for a file: the file itself, or the file rbxport converts it
+/// to. That is made here, where rbxport takes it from when it writes the stick (converted once).
+/// A converted file has its own timeline: a FLAC's MP3 plays 51 ms later, an MP3's AIFF earlier.
+/// With the analysis comes how far a time in the file moves on the stick, in ms: the DJ apps'
+/// grids and cues for it move that much.
+fn analyse_for_stick(path: &str, convert: Convert) -> Result<(Analysed, f64), String> {
+    let p = Path::new(path);
+    let Some((format, cache)) = convert.filter(|(_, c)| c.needs_conversion(p).unwrap_or(false)) else {
+        return analyse_file(p).map(|a| (a, 0.0));
+    };
+    // opened while the cache holds the file and read after: another song's conversion may clear
+    // it out meanwhile, and an open file stays readable
+    let open = |out: &Path| -> Result<(rbl_audio::MonoStream, u64, f64), String> {
+        let stream = rbl_audio::MonoStream::open(out).map_err(|e| format!("can't read the converted audio ({e})"))?;
+        Ok((stream, std::fs::metadata(out).map_or(0, |m| m.len()), crate::mp3::deck_lead_ms(out)))
+    };
+    let (stream, bytes, lead) = match cache.with_converted(p, format, &mut |_, _| {}, &|| false, |out, _, _| Ok(open(out))) {
+        Ok(opened) => opened?,
+        // nowhere to keep converted songs (a full or read-only disk): converted for the analysis
+        // here, and again on the stick
+        Err(rbl_export::ExportError::Io(e))
+            if matches!(e.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem) =>
+        {
+            static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let out = std::env::temp_dir().join(format!("dubplate-{}-{n}.{}", std::process::id(), format.extension()));
+            let made = rbl_audio::compatibility::convert(p, &out, format).map_err(|e| format!("can't convert it ({e})"));
+            let a = made.and_then(|_| analyse_file(&out)).map(|a| (a, crate::mp3::deck_lead_ms(&out) - crate::mp3::deck_lead_ms(p)));
+            let _ = std::fs::remove_file(&out);
+            return a;
+        }
+        Err(e) => return Err(format!("can't convert it ({e})")),
+    };
+    Ok((analyse_stream(stream, bytes)?, lead - crate::mp3::deck_lead_ms(p)))
+}
+
+pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>, convert: Convert) -> Result<SourceTrack, String> {
     // Traktor's beat grid, when the collection has one for this song
     let grid = tk.and_then(|e| Some((e.bpm?, e.grid_ms?))).filter(|&(b, a)| crate::traktor::grid_ok(b, a));
-    let key = cache_key(&song.path, &grid.map(|(b, a)| format!("{b} {a}")).unwrap_or_default());
-    if let Some(t) = key.as_deref().and_then(load_cached) {
-        return Ok(with_traktor(t, tk));
+    // a song the stick gets converted has the converted file's analysis (one it can't tell
+    // about is taken to be converted: it goes on the stick from ffmpeg's FLAC copy)
+    let converted = convert.filter(|(_, c)| c.needs_conversion(Path::new(&song.path)).unwrap_or(true));
+    let key = cache_key(&song.path, &grid.map(|(b, a)| format!("{b} {a}")).unwrap_or_default(), converted.map_or("", |(f, _)| f.profile()));
+    // the DJ app's grid and cues, moved as the song's times move on the stick
+    let moved = |shift: f64| tk.map(|e| crate::mp3::moved(e, shift));
+    if let Some((t, shift)) = key.as_deref().and_then(load_cached) {
+        return Ok(with_traktor(t, moved(shift).as_ref()));
     }
     let mut tags = read_tags(&song.path);
     // a format the analyser can't decode (Opus, WMA, DSD, …) goes on the stick from a FLAC copy
     // ffmpeg makes; a damaged file of a kind it does read is reported as it is
-    let (source, (analysis, waves, duration)) = match analyse_file(Path::new(&song.path)) {
+    let (source, ((analysis, waves, duration), shift)) = match analyse_for_stick(&song.path, convert) {
         Ok(a) => (song.path.clone(), a),
         Err(first) => {
             // a format it doesn't decode goes through ffmpeg (which is named if it's missing);
@@ -436,7 +505,7 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>) -> Result<Source
                 return Err(first);
             }
             let copy = decoded_copy(&song.path).map_err(|e| format!("{first}; {e}"))?;
-            match analyse_file(Path::new(&copy)) {
+            match analyse_for_stick(&copy, convert) {
                 Ok(a) => {
                     tags.fill_from(read_tags(&copy)); // what the copy says, where the original said nothing
                     (copy, a)
@@ -450,7 +519,7 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>) -> Result<Source
     };
     let path = Path::new(&source);
     let beats: Vec<rbl_anlz::Beat> = match grid {
-        Some((bpm, anchor)) => crate::traktor::beats(bpm, anchor, duration * 1000.0),
+        Some((bpm, anchor)) => crate::traktor::beats(bpm, anchor + shift, duration * 1000.0),
         None => analysis
             .tempo
             .beats
@@ -491,9 +560,9 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>) -> Result<Source
         ..SourceTrack::default()
     };
     if let Some(k) = key {
-        save_cached(&k, &t);
+        save_cached(&k, &t, shift);
     }
-    Ok(with_traktor(t, tk))
+    Ok(with_traktor(t, moved(shift).as_ref()))
 }
 
 /// rbxport's progress as songs done of the songs in the stage. An event about one file counts
@@ -702,6 +771,11 @@ pub fn export_set_for(
     let moved: Vec<Option<std::borrow::Cow<crate::traktor::Entry>>> =
         songs.iter().zip(&found).map(|(s, f)| f.map(|(name, e)| crate::mp3::on_deck_timeline(&s.path, name, e))).collect();
     let tk: Vec<Option<&crate::traktor::Entry>> = moved.iter().map(Option::as_deref).collect();
+    // converted songs are kept (up to CONVERTED_KEEP) for the next stick: a backup stick with the
+    // same set is copied, not converted again. They're converted while the songs are analysed
+    // (the analysis is of the converted file). A full disk here only means converting on the stick.
+    let conversions = rbl_export::cache::PreparationCache::new(std::path::PathBuf::from(join(&paths::app_dir(), "converted")));
+    let conv = convert.map(|c| (audio_format(c), &conversions));
     let next = std::sync::atomic::AtomicUsize::new(0);
     // the results, and how many are in (counted under the same lock so progress never steps back)
     type Results = (Vec<Option<Result<SourceTrack, String>>>, usize);
@@ -722,7 +796,7 @@ pub fn export_set_for(
                     progress(Progress { stage: "analysing".into(), done: g.1, total, current: current.clone() });
                 }
                 // a file that trips up the decoder leaves out that song, not the whole set
-                let r = std::panic::catch_unwind(|| prepare(songs[i], tk[i]))
+                let r = std::panic::catch_unwind(|| prepare(songs[i], tk[i], conv))
                     .unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into()));
                 let mut g = results.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 g.0[i] = Some(r);
@@ -789,9 +863,6 @@ pub fn export_set_for(
     let n = tracks.len();
     let playlist = SourcePlaylist { id: playlist_id(name), name: name.to_string(), track_indices: (0..n).collect(), ..Default::default() };
     // add to what the stick holds (other playlists stay), as rekordbox's "Export Playlist" does
-    // converted songs are kept (up to CONVERTED_KEEP) for the next stick: a backup stick with the
-    // same set is copied, not converted again. A full disk here only means converting on the stick.
-    let conversions = rbl_export::cache::PreparationCache::new(std::path::PathBuf::from(join(&paths::app_dir(), "converted")));
     let options = ExportOptions { compatibility: convert, keep_unlisted: true, cache: Some(&conversions), ..Default::default() };
 
     let _lock = lock_stick(stick)?;
@@ -1698,6 +1769,110 @@ mod tests {
         assert_eq!(t.key, "Am");
     }
 
+    /// a click every beat at `bpm` from `first_ms` in, as a 32-bit float WAV at 44.1 kHz (one the
+    /// decks don't play, so the stick gets it converted)
+    fn float_clicks(path: &Path, bpm: f64, first_ms: f64, seconds: u32) {
+        let rate = 44_100u32;
+        let (first, beat) = ((first_ms * 44.1) as u32, (60.0 / bpm * f64::from(rate)) as u32);
+        let data: Vec<u8> = (0..rate * seconds)
+            .map(|i| if i >= first && (i - first) % beat < 400 { if (i / 20) % 2 == 0 { 0.6f32 } else { -0.6 } } else { 0.0 })
+            .flat_map(f32::to_le_bytes)
+            .collect();
+        let mut w = b"RIFF".to_vec();
+        w.extend((36 + data.len() as u32).to_le_bytes());
+        w.extend(b"WAVEfmt ");
+        for (v, n) in [(16u32, 4), (3, 2), (1, 2), (rate, 4), (rate * 4, 4), (4, 2), (32, 2)] {
+            w.extend(&v.to_le_bytes()[..n]);
+        }
+        w.extend(b"data");
+        w.extend((data.len() as u32).to_le_bytes());
+        w.extend(data);
+        std::fs::write(path, w).unwrap();
+    }
+
+    /// where each click starts in a file, in ms on the decks' timeline (rbxport decodes as they play)
+    fn clicks_ms(path: &Path) -> Vec<f64> {
+        let mut s = rbl_audio::MonoStream::open(path).unwrap();
+        let rate = f64::from(s.sample_rate());
+        let mut all = Vec::new();
+        while let Some((chunk, _)) = s.next_frames() {
+            all.extend_from_slice(chunk);
+        }
+        let mut out = Vec::new();
+        let mut quiet_from = 0;
+        for (i, x) in all.iter().enumerate() {
+            if i >= quiet_from && x.abs() > 0.25 {
+                out.push(i as f64 * 1000.0 / rate);
+                quiet_from = i + (rate / 10.0) as usize;
+            }
+        }
+        out
+    }
+
+    /// how far each click is from the nearest beat of the song's analysis, in ms
+    fn grid_errors(t: &SourceTrack, clicks: &[f64]) -> Vec<f64> {
+        let dat = &t.analysis.iter().find(|(e, _)| e == "DAT").unwrap().1;
+        let beats: Vec<f64> = rbl_anlz::parse(dat).unwrap().beat_grid().unwrap().iter().map(|b| f64::from(b.time_ms)).collect();
+        assert!(beats.len() > 10 && clicks.len() > 10, "{} beats, {} clicks", beats.len(), clicks.len());
+        clicks.iter().map(|c| beats.iter().map(|b| b - c).min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap()).collect()
+    }
+
+    fn median(mut v: Vec<f64>) -> f64 {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    }
+
+    #[test]
+    fn a_converted_song_keeps_its_grid_and_cues_on_its_audio() {
+        use crate::traktor::{Cue, Entry};
+        use rbl_audio::compatibility::Format;
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var("LOCALAPPDATA", tmp.path().join("app"));
+        let src = tmp.path().join("Artist - Clicks.wav");
+        float_clicks(&src, 120.0, 300.0, 20);
+        let song = |p: &Path| Song { path: p.to_string_lossy().into_owned(), artist: "Artist".into(), title: "Clicks".into(), album: String::new() };
+        let cache = rbl_export::cache::PreparationCache::new(tmp.path().join("converted"));
+        let stick_file = |src: &Path, f: Format| cache.with_converted(src, f, &mut |_, _| {}, &|| false, |p, _, reused| Ok((p.to_path_buf(), reused))).unwrap();
+        // Traktor's grid and a hot cue on the song's own clicks (beat 1 at 300 ms, a click every 500)
+        let hot = |ms: f64| Cue { name: String::new(), kind: 0, start_ms: ms, len_ms: 0.0, hotcue: Some(0), color: None };
+        let traktor = |grid: f64, cue: f64| Entry { bpm: Some(120.0), grid_ms: Some(grid), cues: vec![hot(cue)], ..Default::default() };
+
+        // FLAC-like (PCM) -> MP3: the MP3 plays 51 ms later on the decks, its grid and cue with it
+        let t = prepare(&song(&src), Some(&traktor(300.0, 2300.0)), Some((Format::Mp3, &cache))).unwrap();
+        let (mp3, reused) = stick_file(&src, Format::Mp3);
+        assert!(reused, "converted once, for the analysis, and the stick takes that file");
+        assert!((crate::mp3::deck_lead_ms(&mp3) - 2257.0 / 44.1).abs() < 0.01, "{}", crate::mp3::deck_lead_ms(&mp3));
+        let clicks = clicks_ms(&mp3);
+        assert!((clicks[0] - 300.0 - 51.2).abs() < 2.0, "the MP3's first click at {}", clicks[0]);
+        let errors = grid_errors(&t, &clicks);
+        assert!(errors.iter().all(|e| e.abs() <= 2.0), "Traktor's grid against the stick's clicks: {errors:?}");
+        let cue = t.cues.as_ref().unwrap()[0].time_ms;
+        assert!((f64::from(cue) - clicks[4]).abs() <= 2.0, "cue {cue}, click {}", clicks[4]);
+        // the analyser's own grid sits on the stick's clicks as it does on the song's
+        let own = median(grid_errors(&prepare(&song(&src), None, None).unwrap(), &clicks_ms(&src)));
+        let stick = median(grid_errors(&prepare(&song(&src), None, Some((Format::Mp3, &cache))).unwrap(), &clicks));
+        assert!((stick - own).abs() <= 2.0, "analysed grid: {own} ms from the song's clicks, {stick} from the stick's");
+        // saved: the same again without converting or analysing
+        let again = prepare(&song(&src), Some(&traktor(300.0, 2300.0)), Some((Format::Mp3, &cache))).unwrap();
+        assert_eq!((again.analysis, again.cues), (t.analysis, t.cues));
+
+        // an MP3 the decks don't play (22.05 kHz) -> AIFF: the AIFF starts earlier than the MP3
+        let Some(low) = ffmpeg_song(&tmp.path().join("low.mp3"), &["-i", &src.to_string_lossy(), "-map", "1:a", "-ar", "22050", "-c:a", "libmp3lame", "-b:a", "128k"]) else {
+            eprintln!("no ffmpeg: the MP3 -> AIFF half is skipped");
+            return;
+        };
+        let low = Path::new(&low);
+        let first = clicks_ms(low)[0]; // Traktor's times, on the MP3's deck timeline
+        let t = prepare(&song(low), Some(&traktor(first, first + 2000.0)), Some((Format::Aiff, &cache))).unwrap();
+        let clicks = clicks_ms(&stick_file(low, Format::Aiff).0);
+        assert!(clicks[0] < first - 40.0, "the AIFF's first click at {}, the MP3's at {first}", clicks[0]);
+        let errors = grid_errors(&t, &clicks);
+        assert!(errors.iter().all(|e| e.abs() <= 2.0), "Traktor's grid against the AIFF's clicks: {errors:?}");
+        let cue = t.cues.as_ref().unwrap()[0].time_ms;
+        assert!((f64::from(cue) - clicks[4]).abs() <= 2.0, "cue {cue}, click {}", clicks[4]);
+    }
+
     #[test]
     fn every_genre_field_is_read() {
         use lofty::prelude::*;
@@ -1756,8 +1931,8 @@ mod tests {
         let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = tempfile::tempdir().unwrap();
         let songs = setup(tmp.path());
-        // one song older decks can't play (32 kHz), so it's converted: rbxport counts that in
-        // milliseconds of the song
+        // one song older decks can't play (32 kHz): converted while the songs are analysed (the
+        // analysis is of the converted file), and rbxport copies that file, not converting again
         let mut wav = std::fs::read(&songs[0].path).unwrap();
         wav[24..28].copy_from_slice(&32_000u32.to_le_bytes());
         wav[28..32].copy_from_slice(&64_000u32.to_le_bytes());
@@ -1768,7 +1943,11 @@ mod tests {
         let r = export_set(&stick.to_string_lossy(), "Friday", &songs, Some(CompatibilityFormat::Aiff), &[], &|p| seen.lock().unwrap().push(p)).unwrap();
         let seen = seen.into_inner().unwrap();
         let n = songs.len();
-        assert!(r.converted == 1 && seen.iter().any(|p| p.stage == "converting"), "{r:?}");
+        assert!(r.converted == 1 && !seen.iter().any(|p| p.stage == "converting"), "{r:?}");
+        // (when it does convert, as when the converted file was cleared away meanwhile, it counts
+        // milliseconds of the song: that's shown as songs)
+        let ms = rbl_export::ExportProgress { stage: "converting", done: 51_234, total: 180_000, tracks_done: 1, tracks_total: 3, ..Default::default() };
+        assert_eq!(songs_done(&ms), (1, 3));
         // a count is always songs of the set: never a song's milliseconds or bytes
         for p in &seen {
             assert!(p.total == 0 || (p.total == n && p.done <= n), "{p:?}");
@@ -1858,7 +2037,7 @@ mod tests {
         let v = rbl_export::verify(&stick).unwrap();
         assert!(v.is_ok() && v.tracks == 2 && v.playlists == 1 && v.analysis_present == 2, "{v:?}");
         // the analysis found the tempo
-        let t = prepare(&songs[1], None).unwrap();
+        let t = prepare(&songs[1], None, None).unwrap();
         assert!((t.bpm_x100 as i32 - 12800).abs() <= 100, "bpm {}", t.bpm_x100);
         // a second set goes next to the first; the stick is backed up first
         let r2 = export_set(&st, "Saturday", &songs[..1], None, &[], &|_| {}).unwrap();

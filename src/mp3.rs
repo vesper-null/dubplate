@@ -129,12 +129,43 @@ pub fn on_deck_timeline<'a>(path: &str, app: &str, e: &'a crate::traktor::Entry)
     if ms == 0.0 {
         return Cow::Borrowed(e);
     }
+    Cow::Owned(moved(e, ms))
+}
+
+/// a song's beat grid and cue points, `ms` later
+pub fn moved(e: &crate::traktor::Entry, ms: f64) -> crate::traktor::Entry {
     let mut moved = e.clone();
     moved.grid_ms = moved.grid_ms.map(|g| g + ms);
     for c in &mut moved.cues {
         c.start_ms += ms;
     }
-    Cow::Owned(moved)
+    moved
+}
+
+/// How far, in ms, the decks' timeline for a file runs ahead of its audio as a conversion reads
+/// it. A conversion decodes gapless: it drops an MP3's encoder delay and the decoder's 529
+/// samples, which the decks play (as rbxport's analysis does). The decks also count a tag frame
+/// as a frame of silence where `rbl_core::mpeg` says so. A LAME MP3 at 44.1 kHz: 1,152 + 576 +
+/// 529 samples, 51 ms. 0 for WAV, AIFF, FLAC and anything that can't be read.
+pub fn deck_lead_ms(path: &std::path::Path) -> f64 {
+    use symphonia::core::{codecs::CODEC_TYPE_MP3, formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint};
+    let Ok(f) = std::fs::File::open(path) else { return 0.0 };
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let stream = MediaSourceStream::new(Box::new(f), Default::default());
+    let options = FormatOptions { enable_gapless: true, ..Default::default() };
+    let Ok(probed) = symphonia::default::get_probe().format(&hint, stream, &options, &MetadataOptions::default()) else { return 0.0 };
+    let Some(track) = probed.format.default_track() else { return 0.0 };
+    let p = &track.codec_params;
+    let Some(rate) = p.sample_rate.filter(|r| *r > 0) else { return 0.0 };
+    let lead = if p.codec == CODEC_TYPE_MP3 {
+        std::fs::File::open(path).map_or(0, |mut f| rbl_core::mpeg::rekordbox_lead_frames(&mut f))
+    } else {
+        0
+    };
+    (lead + i64::from(p.delay.unwrap_or(0))) as f64 * 1000.0 / f64::from(rate)
 }
 
 #[cfg(test)]

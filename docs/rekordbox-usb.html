@@ -67,7 +67,7 @@
 </ol>
 
 <h3>How long does it take?</h3>
-<p>The first time, each song is analysed: a few seconds a song, several at a time. dubplate remembers the result, so the next stick with the same songs is much quicker (a set it has seen before takes seconds). Songs are only analysed again if their file changes. Songs converted for the stick are kept too (the newest 2 GB), so a backup stick with the same set is copied, not converted again.</p>
+<p>The first time, each song is analysed: a few seconds a song, several at a time. dubplate remembers the result, so the next stick with the same songs is much quicker (a set it has seen before takes seconds). Songs are only analysed again if their file changes. Songs that need converting are converted while they're analysed (that takes longer), and kept too (the newest 2 GB), so a backup stick with the same set is copied, not converted again.</p>
 
 <h2 id="at-the-deck">At the deck</h2>
 <ol class="steps">
@@ -87,6 +87,7 @@
 <tr><td>WAV (lossless)</td><td>If you specifically want WAV.</td></tr>
 <tr><td>Leave them as they are</td><td>For decks that play FLAC: CDJ-2000NXS2, CDJ-3000 and newer, XDJ-1000MK2, XDJ-RX2, XDJ-RX3, XDJ-XZ, XDJ-AZ, OPUS-QUAD and OMNIS-DUO. It's the default when every deck in <a href="settings.html#sticks">Settings → Sticks → My decks</a> plays FLAC (AIFF is, when one doesn't), and dubplate says so when you pick it for a deck that doesn't. Some files still won't play on those (Ogg Vorbis files; files above 96 kHz or 24-bit; lossless files below 44.1 kHz; anything below 16 kHz); dubplate warns you about those in your set, so pick AIFF for such sets.</td></tr>
 </tbody></table></div>
+<p>A converted song is analysed as it is on the stick: an MP3 plays a few milliseconds later than the file it was made from, and its beat grid, cue points and waveform move with it.</p>
 <p>Converted copies don't carry tags inside the file, but that doesn't matter on the decks: the title, artist, album, BPM and key come from the stick's library.</p>
 
 <h2 id="more-than-one-set">More than one set</h2>

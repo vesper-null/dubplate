@@ -193,6 +193,13 @@ list is loaded again.
   done and how many are left in every stage (`12 of 40 songs · 28 left`), with the song it's
   working on. Converting songs for older decks counted milliseconds of one song instead of
   songs, so the bar started again with every song; it counts songs now (in the terminal too).
+- **Beat grids line up on songs converted to MP3.** On a rekordbox stick with **MP3 320 kbps**
+  chosen, a converted song's beat grid, cue points and waveform were 51 ms early: they came
+  from the original file, and an MP3 plays a little later than the file it was made from. Each
+  converted song is now analysed as it is on the stick, and the cue points and grids from your
+  DJ app move with it. Rarer, the other way: an MP3 the decks can't play (22, 24 or 32 kHz)
+  converted to AIFF or WAV was 50 ms late. Make the playlist again to correct a stick made
+  before. Songs are now converted while they're analysed, and the stick gets that same file.
 - **Fixed, from a bug search:** a playlist with an accented name in the wrong place (`Ünïcödé
   Ärtist/song.flac`) no longer fails to load; a tracklist line ending in `(Acoustic)`,
   `(Unplugged)`, `(Sped Up)` and the like finds that version when you have it, instead of the
