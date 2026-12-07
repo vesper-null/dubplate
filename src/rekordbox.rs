@@ -496,7 +496,18 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>) -> Result<Source
     Ok(with_traktor(t, tk))
 }
 
-/// how far an export has got, for the page / terminal
+/// rbxport's progress as songs done of the songs in the stage. An event about one file counts
+/// that file (converting counts milliseconds, copying bytes), with the song counts beside it.
+fn songs_done(p: &rbl_export::ExportProgress) -> (usize, usize) {
+    if p.tracks_total > 0 {
+        (p.tracks_done, p.tracks_total)
+    } else {
+        (p.done, p.total)
+    }
+}
+
+/// how far an export has got, for the page / terminal: `done` of `total` songs (0 of 0 in the
+/// stages for the whole stick), and the song being worked on
 #[derive(Serialize, Clone, Default, Debug)]
 pub struct Progress {
     /// analysing | checking | copying | database | verifying | publishing | done
@@ -704,13 +715,19 @@ pub fn export_set_for(
                 if i >= total {
                     break;
                 }
+                let current = paths::basename(&songs[i].path).to_string();
+                // the song being worked on now, with the count so far
+                {
+                    let g = results.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    progress(Progress { stage: "analysing".into(), done: g.1, total, current: current.clone() });
+                }
                 // a file that trips up the decoder leaves out that song, not the whole set
                 let r = std::panic::catch_unwind(|| prepare(songs[i], tk[i]))
                     .unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into()));
                 let mut g = results.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 g.0[i] = Some(r);
                 g.1 += 1;
-                progress(Progress { stage: "analysing".into(), done: g.1, total, current: paths::basename(&songs[i].path).to_string() });
+                progress(Progress { stage: "analysing".into(), done: g.1, total, current });
             });
         }
     });
@@ -790,7 +807,7 @@ pub fn export_set_for(
         return Err(e);
     }
     let result = rbl_export::export_with_options(Path::new(stick), &tracks, &[playlist], &[], &options, &mut |p| {
-        let (done, total) = if p.total > 0 { (p.done, p.total) } else { (p.tracks_done, p.tracks_total) };
+        let (done, total) = songs_done(p);
         progress(Progress { stage: p.stage.to_string(), done, total, current: p.title.clone() })
     });
     let _ = conversions.prune(CONVERTED_KEEP);
@@ -1732,6 +1749,40 @@ mod tests {
         assert_eq!((t.color_id, t.rating, t.comment.as_str()), (2, 4, "peak time · Hype 8"), "Traktor's red is rekordbox's red (2)");
         let genres = pdb.named_rows(pdb.table(rbl_pdb::PageType::Genres).unwrap());
         assert_eq!(genres.iter().find(|g| g.id == t.genre_id).map(|g| g.name.as_str()), Some("Techno"));
+    }
+
+    #[test]
+    fn progress_counts_songs_in_every_stage() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let songs = setup(tmp.path());
+        // one song older decks can't play (32 kHz), so it's converted: rbxport counts that in
+        // milliseconds of the song
+        let mut wav = std::fs::read(&songs[0].path).unwrap();
+        wav[24..28].copy_from_slice(&32_000u32.to_le_bytes());
+        wav[28..32].copy_from_slice(&64_000u32.to_le_bytes());
+        std::fs::write(&songs[0].path, wav).unwrap();
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let seen = std::sync::Mutex::new(Vec::new());
+        let r = export_set(&stick.to_string_lossy(), "Friday", &songs, Some(CompatibilityFormat::Aiff), &[], &|p| seen.lock().unwrap().push(p)).unwrap();
+        let seen = seen.into_inner().unwrap();
+        let n = songs.len();
+        assert!(r.converted == 1 && seen.iter().any(|p| p.stage == "converting"), "{r:?}");
+        // a count is always songs of the set: never a song's milliseconds or bytes
+        for p in &seen {
+            assert!(p.total == 0 || (p.total == n && p.done <= n), "{p:?}");
+        }
+        // analysing names the song being worked on, never steps back and ends with every song
+        let ana: Vec<&Progress> = seen.iter().filter(|p| p.stage == "analysing").collect();
+        assert!(ana.windows(2).all(|w| w[0].done <= w[1].done), "{ana:?}");
+        assert!(ana.iter().skip(1).all(|p| !p.current.is_empty()), "{ana:?}");
+        assert_eq!(ana.last().map(|p| p.done), Some(n));
+        // copying counts each song in turn
+        let copying: Vec<usize> = seen.iter().filter(|p| p.stage == "copying").map(|p| p.done).collect();
+        assert!(copying.windows(2).all(|w| w[0] <= w[1]) && copying.first() == Some(&0), "{copying:?}");
+        let last = seen.last().unwrap();
+        assert_eq!((last.stage.as_str(), last.done, last.total), ("done", n, n));
     }
 
     #[test]

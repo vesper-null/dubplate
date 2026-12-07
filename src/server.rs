@@ -59,6 +59,8 @@ struct RbJob {
     #[serde(skip)]
     started: std::time::Instant,
     progress: rekordbox::Progress,
+    /// the songs in the set (for the stages that don't count songs)
+    songs: usize,
     finished: bool,
     error: Option<String>,
     report: Option<rekordbox::Report>,
@@ -2265,7 +2267,7 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         let mut jobs = RB_JOBS.lock().unwrap();
         // finished jobs are kept a while (another tab may still be showing one)
         jobs.retain(|_, j| !j.finished || j.started.elapsed().as_secs() < 3600);
-        jobs.insert(id.clone(), RbJob { started: std::time::Instant::now(), progress: rekordbox::Progress { stage: "starting".into(), total: songs.len(), ..Default::default() }, finished: false, error: None, report: None });
+        jobs.insert(id.clone(), RbJob { started: std::time::Instant::now(), progress: rekordbox::Progress { stage: "starting".into(), total: songs.len(), ..Default::default() }, songs: songs.len(), finished: false, error: None, report: None });
     }
     let jid = id.clone();
     let count = songs.len();

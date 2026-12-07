@@ -189,6 +189,10 @@ list is loaded again.
 - **The stick engine is rbxport 1.11.0**: the current OneLibrary database version, the right
   type for MP4 and M4A files, playlists kept in order, Windows drive names, cue colours on every
   slot, and the audio kept when a song whose file moved is used again.
+- **How many songs are left.** While dubplate makes a stick, the bar says how many songs are
+  done and how many are left in every stage (`12 of 40 songs · 28 left`), with the song it's
+  working on. Converting songs for older decks counted milliseconds of one song instead of
+  songs, so the bar started again with every song; it counts songs now (in the terminal too).
 - **Fixed, from a bug search:** a playlist with an accented name in the wrong place (`Ünïcödé
   Ärtist/song.flac`) no longer fails to load; a tracklist line ending in `(Acoustic)`,
   `(Unplugged)`, `(Sped Up)` and the like finds that version when you have it, instead of the

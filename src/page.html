@@ -1257,24 +1257,27 @@ $('#go').onclick=async()=>{const dest=$('#dest').value.trim();if(!dest){$('#dest
   let h=copyReport(j)+`<div class="small" style="margin-top:6px">Copied songs are now marked “already there” in the list.</div>`;
   if(miss)h+=`<div class="banner bad">${miss} song${miss>1?'s were':' was'} not in your library (or only in a different version). Use the download button above the list to save them.</div>`;
   $('#done').innerHTML=h;$('#go').disabled=false})};
+// how far a job is, in songs: "12 of 40 songs · 28 left"
+const songsLeft=(done,total)=>`${done.toLocaleString()} of ${plural(total,'song')}`+(total>done?` · ${(total-done).toLocaleString()} left`:'');
 // follow a copy job: progress into P, then onEnd(job)
 function followCopy(job,P,usb,onEnd){P.wrap.classList.remove('hidden');P.bar.style.width='0%';
  const tick=async()=>{let j;try{j=await api('/api/job/'+job)}catch(e){return setTimeout(tick,1000)}
   if(j.error){P.text.textContent='Lost track of the copy (was dubplate restarted?).';return onEnd&&onEnd(null)}
   P.bar.style.width=(100*j.n/Math.max(1,j.total))+'%';
-  P.text.textContent=`${j.n} of ${j.total} songs${j.current?' · '+(usb?'checking / converting ':'')+j.current:''}`;
+  P.text.textContent=songsLeft(j.n,j.total)+(j.current?' · '+(usb?'checking / converting ':'')+j.current:'');
   if(!j.finished)return setTimeout(tick,400);onEnd&&onEnd(j)};tick()}
 function copyReport(j){const kept=j.kept||0,n=j.copied+j.converted+j.skipped;let h=`<div class="banner ${j.errors.length?'bad':'ok'}"><b>Done.</b> `+(!n&&kept?`Nothing new to copy to <b>${esc(j.dest)}</b>: the playlist lists the ${plural(kept,'song')} already there`:`${j.copied+j.converted} copied to <b>${esc(j.dest)}</b>`+(j.converted?` (${j.converted} converted so the decks can play them)`:'')+(j.skipped?`, ${j.skipped} were already there (left alone)`:'')+(kept?`; the playlist also lists ${plural(kept,'song')} copied there before`:''))+'.'+(j.unchecked?`<br><span class="small">${j.unchecked} WAV/AIFF file${j.unchecked>1?'s were':' was'} copied without checking (ffprobe isn't installed): older decks only play them at 44.1/48 kHz, 16/24-bit.</span>`:'')+(j.playlist?`<br>Playlist: ${esc(j.playlist)}`:'')+'</div>';
  const away=j.playlist_away||[];if(away.length)h+=`<div class="banner bad">⚠ <b>${away.length===j.copied+j.converted+j.skipped+(j.kept||0)?'All the songs':plural(away.length,'song')}</b> in the playlist ${away.length===1?'is':'are'} named where only this computer has ${away.length===1?'it':'them'} (like <span class="small">${esc(away[0])}</span>), so your DJ app on another computer won't find ${away.length===1?'it':'them'}. `+
   ((window.INFO||{}).dj_music?`Only songs inside your music folder are named where the DJ computer has them: copy the set into it.`:`In Settings → DJ apps, say where your music folder is on the DJ computer (like D:\\), then make the playlist again.`)+'</div>';
  if(j.errors.length)h+=`<div class="banner bad"><b>${j.errors.length} couldn't be copied:</b><br>`+j.errors.map(e=>esc(e.src)+'<br><span class="small">'+esc(e.msg)+'</span>').join('<br>')+'</div>';return h}
-const STAGES={starting:'Starting',recovering:'Finishing an export that was interrupted',planning:'Planning',converting:'Converting songs for older decks',analysing:'Analysing songs (tempo, key, waveforms)',checking:'Checking the stick',copying:'Copying / converting songs',database:'Writing the stick\'s library',engine:'Writing the Engine DJ library (Denon, Numark, RANE)',verifying:'Checking what was written',publishing:'Finishing',done:'Done'};
+const STAGES={starting:'Starting',recovering:'Finishing an export that was interrupted',planning:'Planning',converting:'Converting songs for older decks',analysing:'Analysing songs (tempo, key, waveforms)',checking:'Checking the stick',copying:'Copying / converting songs',database:'Writing the stick\'s library',engine:'Writing the Engine DJ library (Denon, Numark, RANE)',verifying:'Checking what was written',publishing:'Finishing',finalizing:'Finishing','verifying-all':'Checking every file on the stick',done:'Done'};
 // follow a rekordbox export: progress into P, then onEnd(the report as HTML)
 function followRb(job,stick,P,onEnd){P.wrap.classList.remove('hidden');P.bar.style.width='0%';
  const tick=async()=>{let j;try{j=await api('/api/rbjob/'+job)}catch(e){return setTimeout(tick,1000)}
   if(j.error==='not found')return onEnd('<div class="banner bad">Lost track of the export (was dubplate restarted?).</div>');
   const p=j.progress||{};if(p.total)P.bar.style.width=(100*(p.done||0)/p.total)+'%'; // stages without a count keep the bar where it was
-  P.text.textContent=`${STAGES[p.stage]||p.stage}${p.total?` · ${p.done} of ${p.total}`:''}${p.current?' · '+p.current:''}`;
+  // the stages for the whole stick (its library, checking it) count no songs: say how many it holds
+  P.text.textContent=`${STAGES[p.stage]||p.stage} · ${p.total?songsLeft(p.done||0,p.total):plural(j.songs||0,'song')}${p.current?' · '+p.current:''}`;
   if(!j.finished)return setTimeout(tick,500);
   if(j.error)return onEnd(`<div class="banner bad">${esc(j.error)}</div>`);
   const r=j.report;
