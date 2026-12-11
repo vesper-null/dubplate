@@ -57,6 +57,12 @@ tempfile = "3"
 # a stick's exportLibrary.db, to write a deck's History into it in the tests
 rbl-onelibrary = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
 
+# rbxport's rbl-core with one fix: a rename on a FAT32 stick is flushed, so a stick pulled out
+# while an export is published isn't broken. See vendor/rbl-core/DUBPLATE.md; drop it once an
+# rbxport release has the fix.
+[patch."https://github.com/chrisle/rbxport"]
+rbl-core = { path = "vendor/rbl-core" }
+
 [profile.release]
 opt-level = 3
 lto = "thin"

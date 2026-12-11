@@ -1233,7 +1233,6 @@ dependencies = [
 [[package]]
 name = "rbl-core"
 version = "1.11.0"
-source = "git+https://github.com/chrisle/rbxport?tag=v1.11.0#243aa6bd1b1ae8efc9666aeacc52662b6e2c5f13"
 dependencies = [
  "chrono",
  "dirs",

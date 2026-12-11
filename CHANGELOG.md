@@ -211,6 +211,11 @@ list is loaded again.
   library and empty songs: Linux writes a renamed file's size to the stick up to 30 seconds
   later. dubplate now waits until everything is on the stick before it says done (exports,
   restores, USB copies), and says so if the stick went away before that.
+- **Fixed: a FAT32 stick pulled out while a rekordbox export was being finished (Linux)** came
+  back broken: read-only, with empty songs, or with a library that couldn't be read. Every file
+  and folder moved into place on the stick is now written out straight away, so the stick keeps
+  its library from before and running the export again finishes it. In the rare case it can't,
+  **Restore anyway** puts the stick back.
 - **Sticks that were pulled out, are full or are write-protected:** what went wrong is said in
   plain words (pulled out, read-only, full, a library that can't be read) instead of system
   error numbers and rbxport's terms. A write-protected or read-only stick is flagged in its
