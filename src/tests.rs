@@ -236,6 +236,23 @@ fn never_overwrites_and_never_touches_the_source() {
     assert!(fin.ends_with(" (2).flac"));
     assert_eq!(std::fs::read(d).unwrap(), b"something else"); // not overwritten
     assert_eq!(std::fs::read(&src).unwrap(), before); // library untouched
+    // two edits of a song (clean, explicit) of the same size, start and end, different in the
+    // middle: both kept
+    let dir = f.tmp.path().join("edits");
+    std::fs::create_dir_all(&dir).unwrap();
+    let edit = |mid: u8| -> Vec<u8> {
+        let mut b = vec![7u8; 400_000];
+        b[200_000..200_100].fill(mid);
+        b
+    };
+    let (clean, explicit) = (dir.join("clean.wav"), dir.join("explicit.wav"));
+    std::fs::write(&clean, edit(1)).unwrap();
+    std::fs::write(&explicit, edit(2)).unwrap();
+    let to = dir.join("usb").join("Song.wav").to_string_lossy().into_owned();
+    assert_eq!(copy::copy_one(&clean.to_string_lossy(), &to).0, "copied");
+    let (st, fin, _) = copy::copy_one(&explicit.to_string_lossy(), &to);
+    assert!(st == "copied" && fin.ends_with("Song (2).wav"), "{st} {fin}");
+    assert_eq!(copy::copy_one(&explicit.to_string_lossy(), &to), ("skipped", fin, "already there".into()));
 }
 
 #[test]
@@ -334,8 +351,18 @@ fn usb_converts_what_decks_cant_play() {
     assert!(copy::deck_playable(&fin, &info), "{info:?}");
     let (st, fin, _) = copy::convert_one(&mp3, &join(&usb, "002 - b.mp3"), "aiff");
     assert_eq!((st, paths::splitext(&fin).1), ("copied", ".mp3"));
-    let (_, fin, _) = copy::convert_one(&flac, &join(&usb, "001 - a.flac"), "aiff"); // again: never overwrites
-    assert!(fin.ends_with("001 - a (2).aiff"));
+    // again (another computer: dubplate doesn't remember it): the converted copy is there already
+    let (st, fin, _) = copy::convert_one(&flac, &join(&usb, "001 - a.flac"), "aiff");
+    assert!(st == "skipped" && fin.ends_with("001 - a.aiff"), "{st} {fin}");
+    // another song under that name (another length): converted beside it, never over it
+    let longer = join(&dir, "c.flac");
+    assert!(std::process::Command::new(&ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i", "sine=frequency=330:duration=2", &longer])
+        .status()
+        .unwrap()
+        .success());
+    let (st, fin, _) = copy::convert_one(&longer, &join(&usb, "001 - a.flac"), "aiff");
+    assert!(st == "converted" && fin.ends_with("001 - a (2).aiff"), "{st} {fin}");
 }
 
 #[test]
@@ -344,6 +371,7 @@ fn what_decks_can_play() {
         codec: codec.into(),
         rate,
         bits,
+        secs: 0.0,
     };
     assert!(!copy::deck_playable("x.flac", &p("flac", 44100, 16)));
     assert!(!copy::deck_playable("x.wav", &p("pcm_s24le", 96000, 24)));
@@ -616,6 +644,16 @@ fn names_cut_and_cleaned_correctly() {
     assert_eq!(copy::safe("../x"), ".._x");
     assert_eq!(copy::safe("Aux.Live.mp3"), "_Aux.Live.mp3");
     assert!(!copy::usb_folder("/stick", "../tmp/x").starts_with("/tmp"));
+    // a long name cut where a space or dot falls: never ends in one (Windows drops them)
+    let long = format!("{} Mix. Part 2", "a".repeat(74));
+    let folder = copy::usb_folder("/stick", &long);
+    assert!(folder.ends_with(&format!("{} Mix", "a".repeat(74))), "{folder}");
+    // a list's cells that a spreadsheet would run as a formula are written as text
+    assert_eq!(copy::csv_cell("=HYPERLINK(\"http://x\")"), "'=HYPERLINK(\"http://x\")");
+    for c in ["+1", "-2+3", "@SUM(A1)", "\tx", "\rx"] {
+        assert!(copy::csv_cell(c).starts_with('\''), "{c}");
+    }
+    assert_eq!(copy::csv_cell("Daft Punk - One More Time"), "Daft Punk - One More Time");
 }
 
 #[test]

@@ -132,25 +132,29 @@ pub(crate) fn unique(dst: &str) -> String {
     }
 }
 
-/// are these two files the same? (size, then the first and last 64 KB)
+/// are these two files the same? (size, then every byte: two edits of a song, clean and
+/// explicit, can be the same size, start and end and differ only in the middle)
 fn same_file(a: &str, b: &str) -> bool {
-    use std::io::{Read, Seek, SeekFrom};
+    use std::io::Read;
     let (Ok(sa), Ok(sb)) = (paths::getsize(a), paths::getsize(b)) else {
         return false;
     };
     if sa != sb {
         return false;
     }
-    let chunk = |p: &str, from: u64| -> Option<Vec<u8>> {
-        let mut f = std::fs::File::open(p).ok()?;
-        f.seek(SeekFrom::Start(from)).ok()?;
-        let mut buf = Vec::new();
-        f.take(65536).read_to_end(&mut buf).ok()?;
-        Some(buf)
+    let (Ok(mut fa), Ok(mut fb)) = (std::fs::File::open(a), std::fs::File::open(b)) else {
+        return false;
     };
-    let tail = sa.saturating_sub(65536);
-    let head = chunk(a, 0);
-    head.is_some() && head == chunk(b, 0) && chunk(a, tail) == chunk(b, tail)
+    let (mut x, mut y) = (vec![0u8; 1 << 20], vec![0u8; 1 << 20]);
+    let mut left = sa;
+    while left > 0 {
+        let n = left.min(1 << 20) as usize;
+        if fa.read_exact(&mut x[..n]).is_err() || fb.read_exact(&mut y[..n]).is_err() || x[..n] != y[..n] {
+            return false;
+        }
+        left -= n as u64;
+    }
+    true
 }
 
 static PART: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -170,6 +174,26 @@ fn already_there(src: &str, dst: &str) -> Option<String> {
             return None;
         }
         if same_file(src, &d) {
+            return Some(d);
+        }
+    }
+    None
+}
+
+/// An earlier conversion at dst, or at one of its "dst (2)", "dst (3)"… names: deck-ready and as
+/// long as the song (`secs`, within 0.1 s: decoding can trim a lossy file's padding). The names
+/// carry the song's place in the set and its file name, so the same length there is this song.
+fn converted_there(dst: &str, secs: f64) -> Option<String> {
+    if secs <= 0.0 {
+        return None;
+    }
+    let (base, ext) = splitext(dst);
+    for k in 1.. {
+        let d = if k == 1 { dst.to_string() } else { format!("{base} ({k}){ext}") };
+        if !paths::exists(&d) {
+            return None;
+        }
+        if probe(&d).is_some_and(|i| i.secs > 0.0 && (i.secs - secs).abs() <= 0.1 && deck_playable(&d, &i)) {
             return Some(d);
         }
     }
@@ -311,6 +335,8 @@ pub struct Probe {
     pub codec: String,
     pub rate: u32,
     pub bits: u32,
+    /// the length in seconds, 0 when ffprobe doesn't say
+    pub secs: f64,
 }
 
 fn find_tool(name: &str) -> Option<String> {
@@ -380,7 +406,7 @@ pub fn probe(src: &str) -> Option<Probe> {
         "-select_streams",
         "a:0",
         "-show_entries",
-        "stream=codec_name,sample_rate,bits_per_raw_sample,bits_per_sample",
+        "stream=codec_name,sample_rate,bits_per_raw_sample,bits_per_sample:format=duration",
         "-of",
         "json",
     ]))
@@ -407,6 +433,13 @@ pub fn probe(src: &str) -> Option<Probe> {
             .filter(|b| *b > 0)
             .or_else(|| num("bits_per_sample"))
             .unwrap_or(0),
+        secs: v
+            .get("format")
+            .and_then(|f| f.get("duration"))
+            .and_then(|d| d.as_str())
+            .and_then(|d| d.parse::<f64>().ok())
+            .filter(|d| d.is_finite() && *d > 0.0)
+            .unwrap_or(0.0),
     })
 }
 
@@ -485,6 +518,10 @@ pub fn convert_one(src: &str, dst: &str, fmt: &str) -> (&'static str, String, St
     );
     if let Err(e) = std::fs::create_dir_all(dirname(&dst)) {
         return ("error", dst, e.to_string());
+    }
+    // converted on an earlier run that dubplate doesn't remember (another computer)?
+    if let Some(same) = info.as_ref().and_then(|i| converted_there(&dst, i.secs)) {
+        return ("skipped", same, "already there".into());
     }
     let rate = info
         .as_ref()
@@ -587,7 +624,8 @@ pub fn usb_folder(dest: &str, name: &str) -> String {
             "dubplate".into()
         }
     } else {
-        n.chars().take(80).collect()
+        // cut, then trimmed again: the cut can end it in a space or dot, which Windows drops
+        n.chars().take(80).collect::<String>().trim_end_matches(['.', ' ']).to_string()
     };
     join(dest, &n)
 }
@@ -790,6 +828,16 @@ pub fn transfer(
     r
 }
 
+/// a cell a spreadsheet won't run as a formula: one that starts with = + - @ (or a tab or a
+/// carriage return) gets a ' in front, as OWASP's CSV injection advice has it
+pub fn csv_cell(s: &str) -> std::borrow::Cow<'_, str> {
+    if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{s}").into()
+    } else {
+        s.into()
+    }
+}
+
 pub fn write_missing_csv(path: &str, results: &[MatchResult]) -> std::io::Result<()> {
     let mut w = csv::WriterBuilder::new()
         .terminator(csv::Terminator::CRLF)
@@ -808,15 +856,15 @@ pub fn write_missing_csv(path: &str, results: &[MatchResult]) -> std::io::Result
                     .first()
                     .map(|s| s.rel.clone())
                     .unwrap_or_default();
-                w.write_record([row.as_str(), &r.label, "not found in library", &s])?;
+                w.write_record([&csv_cell(&row), &csv_cell(&r.label), "not found in library", &csv_cell(&s)])?;
             }
             "version" => {
                 let s = r.file.as_ref().map(|f| f.rel.clone()).unwrap_or_default();
                 w.write_record([
-                    row.as_str(),
-                    &r.label,
+                    &csv_cell(&row),
+                    &csv_cell(&r.label),
                     "only a different version in library",
-                    &s,
+                    &csv_cell(&s),
                 ])?;
             }
             _ => {}

@@ -207,6 +207,19 @@ list is loaded again.
   can't be used to play or copy a file from outside it; and a damaged beat grid or sample rate
   in a DJ app's collection is left out (the stick's own analysis is used) instead of hanging or
   crashing.
+- **Fixed, from a second bug search (sticks and Engine DJ):** a stick whose rekordbox library
+  is in a hidden `.PIONEER` folder shows its playlists in the Sticks view and gets its Engine DJ
+  library (it said it couldn't read the library). Before the stick's Engine DJ library is made
+  again, the one there is copied to your computer when it changed since dubplate made it (the
+  decks save cue points, loops and what was played in it), and the report says where; a stick pulled out while that
+  library was being written no longer counts it as someone else's. What was played on older
+  Pioneer decks (written in `export.pdb` only) names the right songs. A song converted for the
+  decks on another computer isn't converted again as `x (2).aiff`; two edits of a song (clean
+  and explicit) of the same size are both copied; a long playlist name cut down no longer ends
+  the stick's folder name in a space or dot; two playlist folders in the same place keep their
+  playlists apart; a damaged playlist tree or beat grid can't hang the Engine DJ library or
+  run its grid off the end; and the missing-songs and duplicates CSV files can't be run as
+  spreadsheet formulas (a cell starting `=`, `+`, `-` or `@` is written as text).
 - **Fixed: a FAT32 stick pulled out right after "done" (Linux)** came back with an empty
   library and empty songs: Linux writes a renamed file's size to the stick up to 30 seconds
   later. dubplate now waits until everything is on the stick before it says done (exports,

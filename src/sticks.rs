@@ -204,7 +204,7 @@ pub fn track_files(stick: &str) -> Result<std::collections::HashSet<String>, Str
 }
 
 pub fn playlists(stick: &str) -> Result<(Vec<StickPlaylist>, usize), String> {
-    let file = Path::new(stick).join("PIONEER").join("rekordbox").join("export.pdb");
+    let file = rbl_export::export_root(Path::new(stick)).join("rekordbox").join("export.pdb");
     let bytes = std::fs::read(&file).map_err(|e| format!("can't read the stick's library ({e})"))?;
     let pdb = rbl_pdb::Pdb::parse(&bytes).map_err(|e| format!("can't read the stick's library ({e})"))?;
     let nodes = pdb.table(rbl_pdb::PageType::PlaylistTree).map(|t| pdb.playlist_nodes(t)).unwrap_or_default();
@@ -216,14 +216,15 @@ pub fn playlists(stick: &str) -> Result<(Vec<StickPlaylist>, usize), String> {
 fn playlist_list(nodes: &[rbl_pdb::PlaylistNode], entries: &[rbl_pdb::PlaylistEntry]) -> Vec<StickPlaylist> {
     let by_id: std::collections::HashMap<u32, &rbl_pdb::PlaylistNode> = nodes.iter().map(|n| (n.id, n)).collect();
     // "Folder / Sub / Name", and a sort key that follows the stick's own order at every level
+    // (the id after it, so two folders in the same place keep their playlists apart)
     let path_of = |n: &rbl_pdb::PlaylistNode| {
         let mut names = vec![n.name.clone()];
-        let mut keys = vec![n.sort_order];
+        let mut keys = vec![(n.sort_order, n.id)];
         let mut at = n.parent_id;
         let mut hops = 0;
         while let Some(p) = by_id.get(&at).filter(|_| at != 0 && hops < 32) {
             names.push(p.name.clone());
-            keys.push(p.sort_order);
+            keys.push((p.sort_order, p.id));
             at = p.parent_id;
             hops += 1;
         }
@@ -231,7 +232,7 @@ fn playlist_list(nodes: &[rbl_pdb::PlaylistNode], entries: &[rbl_pdb::PlaylistEn
         keys.reverse();
         (keys, names.join(" / "))
     };
-    let mut out: Vec<(Vec<u32>, StickPlaylist)> = nodes
+    let mut out: Vec<(Vec<(u32, u32)>, StickPlaylist)> = nodes
         .iter()
         .filter(|n| !n.is_folder)
         .map(|n| {
@@ -267,25 +268,34 @@ pub fn history(stick: &str) -> Result<Vec<Played>, String> {
     if !crate::rekordbox::has_library(stick) {
         return Ok(Vec::new());
     }
-    let snap = rbl_export::snapshot::Snapshot::read(Path::new(stick)).map_err(|e| format!("can't read what was played from the stick ({e})"))?;
-    Ok(played(&snap))
+    let why = |e: rbl_export::ExportError| format!("can't read what was played from the stick ({e})");
+    let snap = rbl_export::snapshot::Snapshot::read(Path::new(stick)).map_err(why)?;
+    let sessions = rbl_export::snapshot::Snapshot::read_history_import(Path::new(stick)).map_err(why)?;
+    Ok(played(&snap, &sessions))
 }
 
-fn played(snap: &rbl_export::snapshot::Snapshot) -> Vec<Played> {
-    // a song by its id: both libraries name the same songs, exportLibrary.db's wins
-    let by_id: std::collections::HashMap<u32, &rbl_export::snapshot::Track> =
-        [&snap.legacy, &snap.one].into_iter().flatten().flat_map(|l| l.tracks.iter().map(|t| (t.id, t))).collect();
-    let mut out: Vec<Played> = snap
-        .history
+fn played(snap: &rbl_export::snapshot::Snapshot, sessions: &[rbl_export::snapshot::HistoryImport]) -> Vec<Played> {
+    use rbl_export::snapshot::{HistoryFormat, Library, Track};
+    fn by_id(l: &Option<Library>) -> std::collections::HashMap<u32, &Track> {
+        l.iter().flat_map(|l| l.tracks.iter().map(|t| (t.id, t))).collect()
+    }
+    let (legacy, one) = (by_id(&snap.legacy), by_id(&snap.one));
+    let mut out: Vec<Played> = sessions
         .iter()
-        .filter(|h| !h.folder)
-        .map(|h| Played {
+        .map(|s| (&s.history, s.source.format))
+        .filter(|(h, _)| !h.folder)
+        .map(|(h, from)| Played {
             id: h.id,
             name: Some(h.name.trim()).filter(|n| !n.is_empty()).map_or_else(|| format!("History {}", h.id), str::to_string),
             songs: h
                 .tracks
                 .iter()
-                .filter_map(|id| by_id.get(id))
+                // a song by its id in the database the decks wrote this session in (older decks
+                // write export.pdb only), else in the other one
+                .filter_map(|id| match from {
+                    HistoryFormat::DeviceLibrary => legacy.get(id).or_else(|| one.get(id)),
+                    HistoryFormat::OneLibrary => one.get(id).or_else(|| legacy.get(id)),
+                })
                 .map(|t| PlayedSong {
                     artist: t.artist.trim().to_string(),
                     // a song with no title is called by its file name
@@ -443,25 +453,40 @@ mod tests {
         let got = playlist_list(&nodes, &entries);
         let want = [("Warm-up", 1), ("Gigs / Friday", 2), ("Gigs / Saturday", 1)];
         assert_eq!(got, want.map(|(name, songs)| StickPlaylist { name: name.into(), songs }));
+        // two folders in the same place (a stick's tree can say so): each keeps its playlists together
+        let nodes = [n(1, 0, 0, true, "A"), n(2, 0, 0, true, "B"), n(3, 1, 1, false, "a1"), n(4, 2, 0, false, "b0"), n(5, 1, 2, false, "a2")];
+        let names: Vec<String> = playlist_list(&nodes, &[]).into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["A / a1", "A / a2", "B / b0"]);
     }
 
     #[test]
     fn played_sessions_newest_first_with_their_songs() {
-        use rbl_export::snapshot::{History, Library, Snapshot, Track};
+        use rbl_export::snapshot::{History, HistoryFormat, HistoryImport, HistorySource, Library, Snapshot, Track};
+        use HistoryFormat::{DeviceLibrary as Pdb, OneLibrary as One};
         let t = |id: u32, artist: &str, title: &str, path: &str| Track { id, artist: artist.into(), title: title.into(), path: path.into(), ..Default::default() };
-        let h = |id: i64, name: &str, folder: bool, tracks: &[u32]| History { id, parent: 0, name: name.into(), folder, sequence: id, tracks: tracks.to_vec() };
+        let h = |id: i64, name: &str, folder: bool, tracks: &[u32], format| HistoryImport {
+            history: History { id, parent: 0, name: name.into(), folder, sequence: id, tracks: tracks.to_vec() },
+            source: HistorySource { format, session_id: id, plays: vec![] },
+            aliases: vec![],
+        };
         let snap = Snapshot {
-            // the old library has song 1 under an old title: exportLibrary.db's wins
-            legacy: Some(Library { tracks: vec![t(1, "A", "Old", "/Contents/A/one.mp3"), t(3, "C", "Three", "/Contents/C/three.mp3")], playlists: vec![] }),
+            // the two databases number the songs each their own way here: 1 is another song in each
+            legacy: Some(Library { tracks: vec![t(1, "A", "Old", "/Contents/A/old.mp3"), t(3, "C", "Three", "/Contents/C/three.mp3")], playlists: vec![] }),
             one: Some(Library { tracks: vec![t(1, "A", "One", "/Contents/A/one.mp3"), t(2, " ", "", "/Contents/x/02 Two.flac")], playlists: vec![] }),
-            history: vec![h(1, "HISTORY 001", false, &[1, 2]), h(2, "folder", true, &[]), h(3, "", false, &[3, 9, 1]), h(4, "HISTORY 004", false, &[9])],
             ..Default::default()
         };
-        let got = played(&snap);
+        let sessions = [
+            h(1, "HISTORY 001", false, &[1, 2], One),
+            h(2, "folder", true, &[], One),
+            // written by older decks, in export.pdb only: its songs are export.pdb's
+            h(3, "", false, &[3, 9, 1], Pdb),
+            h(4, "HISTORY 004", false, &[9], One),
+        ];
+        let got = played(&snap, &sessions);
         // the empty session (a song no longer on the stick) and the folder are left out
         assert_eq!(got.iter().map(|p| (p.id, p.name.as_str())).collect::<Vec<_>>(), [(3, "History 3"), (1, "HISTORY 001")]);
         let songs = |p: &Played| p.songs.iter().map(|s| format!("{}|{}|{}", s.artist, s.title, s.file)).collect::<Vec<_>>();
-        assert_eq!(songs(&got[0]), ["C|Three|/Contents/C/three.mp3", "A|One|/Contents/A/one.mp3"]);
+        assert_eq!(songs(&got[0]), ["C|Three|/Contents/C/three.mp3", "A|Old|/Contents/A/old.mp3"]);
         assert_eq!(songs(&got[1]), ["A|One|/Contents/A/one.mp3", "|02 Two|/Contents/x/02 Two.flac"]);
         // a stick with no rekordbox library has no history, and no error
         let tmp = tempfile::tempdir().unwrap();

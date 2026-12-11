@@ -71,7 +71,8 @@ fn db_dir(stick: &str) -> PathBuf {
     Path::new(stick).join(FOLDER).join("Database2")
 }
 
-/// dubplate's note of the Engine library it made on the stick: its uuid, then its version
+/// dubplate's note of the Engine library it made on the stick: its uuid, its version, then the
+/// database file's size and time as it was written (see [`deck_changed`])
 fn marker(stick: &str) -> PathBuf {
     Path::new(stick).join(".dubplate").join("engine")
 }
@@ -118,6 +119,8 @@ pub struct Written {
     pub playlists: usize,
     /// songs of the rekordbox library left out, and why
     pub left_out: Vec<String>,
+    /// the decks had saved changes in the Engine library this one replaced: where it's kept
+    pub kept: Option<String>,
 }
 
 /// After the stick's rekordbox library changed: write its Engine library for the version `want`
@@ -166,15 +169,107 @@ fn write(stick: &str, version: &str, uuid: Option<&str>) -> Result<Written, Stri
         let _ = std::fs::remove_file(&fresh);
         format!("couldn't make the Engine DJ library ({e})")
     })?;
+    let fail = |e: String| {
+        let _ = std::fs::remove_file(&fresh);
+        e
+    };
+    // the decks save cue points, loops and what was played in the library on the stick, and this
+    // one is made from the rekordbox library: the one it replaces is copied to the computer first
+    // (unless dubplate knows it's as it made it), and the report says so when the decks changed it
+    let changed = deck_changed(stick);
+    let kept = if db.is_file() && changed != Some(false) {
+        let to = keep_copy(stick).map_err(|e| fail(format!("couldn't keep a copy of the Engine DJ library the decks may have changed ({e}), so it was left as it is")))?;
+        changed.map(|_| to.to_string_lossy().into_owned())
+    } else {
+        None
+    };
+    // the note first: a stick pulled out before the rename still has dubplate's own library on it
+    let made = stamp(&fresh).unwrap_or_default();
+    let note = marker(stick);
+    std::fs::create_dir_all(note.parent().unwrap_or(Path::new(stick)))
+        .and_then(|()| rbl_core::durable::write(&note, format!("{uuid}\n{version}\n{made}\n").as_bytes()))
+        .map_err(|e| fail(format!("couldn't write to the stick ({e})")))?;
     // what a deck left beside the old database belongs to that one
     for extra in ["m.db-wal", "m.db-shm", "m.db-journal"] {
         let _ = std::fs::remove_file(dir.join(extra));
     }
-    crate::rekordbox::durable_rename(&fresh, &db).map_err(|e| format!("couldn't write to the stick ({e})"))?;
-    let note = marker(stick);
-    let _ = std::fs::create_dir_all(note.parent().unwrap_or(Path::new(stick)));
-    std::fs::write(&note, format!("{uuid}\n{version}\n")).map_err(|e| format!("couldn't write to the stick ({e})"))?;
-    Ok(Written { version: version_name(version).unwrap_or(version).to_string(), tracks: tracks.len(), playlists: lists, left_out })
+    crate::rekordbox::durable_rename(&fresh, &db).map_err(|e| fail(format!("couldn't write to the stick ({e})")))?;
+    Ok(Written { version: version_name(version).unwrap_or(version).to_string(), tracks: tracks.len(), playlists: lists, left_out, kept })
+}
+
+/// the database file's size and time (seconds), to tell later whether anything wrote to it since
+fn stamp(file: &Path) -> Option<String> {
+    let m = std::fs::metadata(file).ok()?;
+    let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(format!("{} {}", m.len(), t.as_secs()))
+}
+
+/// Has anything written to the Engine library on the stick since dubplate made it (the decks save
+/// cue points, loops and what was played there)? None: no library, or dubplate can't tell (an
+/// older dubplate made it).
+fn deck_changed(stick: &str) -> Option<bool> {
+    let db = db_dir(stick).join("m.db");
+    if !db.is_file() {
+        return None;
+    }
+    // changes a deck wrote but didn't fold into the database yet (pulled out while on)
+    if std::fs::metadata(db_dir(stick).join("m.db-wal")).is_ok_and(|m| m.len() > 0) {
+        return Some(true);
+    }
+    let note = std::fs::read_to_string(marker(stick)).ok()?;
+    let parse = |s: &str| -> Option<(u64, u64)> {
+        let mut w = s.split_whitespace().map(str::parse::<u64>);
+        Some((w.next()?.ok()?, w.next()?.ok()?))
+    };
+    let (size, secs) = parse(note.lines().nth(2)?)?;
+    let (now_size, now_secs) = parse(&stamp(&db)?)?;
+    // FAT keeps file times to 2 seconds
+    Some(now_size != size || now_secs.abs_diff(secs) > 2)
+}
+
+/// how many copies of a stick's Engine library are kept (the newest)
+const KEEP_ENGINE_COPIES: usize = 5;
+
+/// Copy the stick's Engine library folder (Database2) to the computer, beside the stick's
+/// rekordbox backups; the newest few are kept. -> the copy's folder
+fn keep_copy(stick: &str) -> Result<PathBuf, String> {
+    let base = crate::rekordbox::engine_backups(stick)?;
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S").to_string();
+    let mut to = base.join(&stamp);
+    let mut n = 2;
+    while to.exists() {
+        to = base.join(format!("{stamp} ({n})"));
+        n += 1;
+    }
+    let part = base.join(".partial");
+    let made = (|| -> std::io::Result<()> {
+        let _ = std::fs::remove_dir_all(&part);
+        std::fs::create_dir_all(&part)?;
+        for e in std::fs::read_dir(db_dir(stick))?.flatten() {
+            let name = e.file_name();
+            if e.file_type()?.is_file() && !name.to_string_lossy().ends_with(".dubplate-new") {
+                std::fs::copy(e.path(), part.join(&name))?;
+                std::fs::File::open(part.join(&name))?.sync_all()?;
+            }
+        }
+        std::fs::rename(&part, &to)
+    })();
+    if let Err(e) = made {
+        let _ = std::fs::remove_dir_all(&part);
+        return Err(e.to_string());
+    }
+    let mut all: Vec<String> = std::fs::read_dir(&base)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.starts_with('.'))
+        .collect();
+    all.sort_by(|a, b| b.cmp(a)); // newest first: the names are their times
+    for old in all.iter().skip(KEEP_ENGINE_COPIES) {
+        let _ = std::fs::remove_dir_all(base.join(old));
+    }
+    Ok(to)
 }
 
 /// a saved loop: its label, start and end (samples), colour
@@ -253,7 +348,7 @@ type StickLibrary = (Vec<Track>, Vec<rbl_pdb::PlaylistNode>, Vec<rbl_pdb::Playli
 /// and the songs that can't go in
 fn read_stick(stick: &str, known: &HashMap<String, (u64, f64, i64)>) -> Result<StickLibrary, String> {
     use rbl_pdb::PageType;
-    let file = Path::new(stick).join("PIONEER").join("rekordbox").join("export.pdb");
+    let file = rbl_export::export_root(Path::new(stick)).join("rekordbox").join("export.pdb");
     let bytes = std::fs::read(&file).map_err(|_| "the stick has no rekordbox library to make it from".to_string())?;
     let pdb = rbl_pdb::Pdb::parse(&bytes).map_err(|e| format!("can't read the stick's rekordbox library ({e})"))?;
     let names = |kind: PageType| -> HashMap<u32, String> {
@@ -375,11 +470,13 @@ fn normalize(mut m: Vec<(f64, i64)>, samples: f64) -> Vec<(f64, i64)> {
     if m.len() < 2 {
         return Vec::new();
     }
-    let spb = (m[1].0 - m[0].0) / (m[1].1 - m[0].1) as f64;
+    // a beat at least a sample long, or no grid (two beats at the same time in a damaged analysis)
+    let beat = |a: (f64, i64), b: (f64, i64)| Some((b.0 - a.0) / (b.1 - a.1) as f64).filter(|s| s.is_finite() && *s >= 1.0);
+    let Some(spb) = beat(m[0], m[1]) else { return Vec::new() };
     m[0].0 -= (4 + m[0].1) as f64 * spb;
     m[0].1 = -4;
     let l = m.len() - 1;
-    let spb = (m[l].0 - m[l - 1].0) / (m[l].1 - m[l - 1].1) as f64;
+    let Some(spb) = beat(m[l - 1], m[l]) else { return Vec::new() };
     let more = ((samples - m[l].0) / spb).ceil() as i64;
     m[l].0 += more as f64 * spb;
     m[l].1 += more;
@@ -697,7 +794,12 @@ fn build(
     let edited: String = tx.query_row("SELECT strftime('%Y-%m-%d %H:%M:%f', 'now')", [], |r| r.get(0))?;
     let mut count = 0;
     let mut todo: Vec<(u32, i64)> = vec![(0, 0)];
+    // each folder once: a damaged tree (an id twice, a folder inside itself) can't go round forever
+    let mut done = std::collections::HashSet::new();
     while let Some((parent, engine_parent)) = todo.pop() {
+        if !done.insert(parent) {
+            continue;
+        }
         let mut kids: Vec<&rbl_pdb::PlaylistNode> = nodes.iter().filter(|n| n.parent_id == parent && n.id != parent).collect();
         kids.sort_by_key(|n| (n.sort_order, n.id));
         let mut taken: Vec<String> = Vec::new();
@@ -864,6 +966,53 @@ mod tests {
             let _ = std::fs::remove_file(dir.join("m.db"));
             assert_eq!(build(&dir.join("m.db"), v, "u", std::slice::from_ref(&t), &nodes, &[e(1), e(3)]).unwrap(), 3);
         }
+    }
+
+    #[test]
+    fn damaged_trees_and_grids_end() {
+        // an id twice in the playlist tree, so a folder is inside itself: each folder is gone into once
+        let n = |id, parent_id, sort_order, is_folder, name: &str| rbl_pdb::PlaylistNode { id, parent_id, sort_order, is_folder, name: name.into() };
+        let nodes = [n(5, 0, 0, true, "Gigs"), n(6, 5, 0, true, "2026"), n(5, 6, 0, true, "Gigs again"), n(7, 6, 1, false, "Friday")];
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(build(&tmp.path().join("m.db"), "3.0.0", "u", &[], &nodes, &[]).unwrap(), 4);
+        // two beats at the same time (a damaged analysis): no grid, rather than one that runs off
+        assert!(normalize(vec![(1_000.0, 0), (1_000.0, 4)], 10_000.0).is_empty());
+        assert!(normalize(vec![(500.0, 0), (1_000.0, 4), (1_000.0, 8)], 10_000.0).is_empty());
+        assert!(normalize(vec![(1_000.0, 0), (500.0, 4)], 10_000.0).is_empty());
+    }
+
+    #[test]
+    fn deck_changes_are_seen() {
+        let tmp = tempfile::tempdir().unwrap();
+        let st = tmp.path().to_string_lossy().into_owned();
+        let db = db_dir(&st).join("m.db");
+        assert_eq!(deck_changed(&st), None); // no library
+        std::fs::create_dir_all(db_dir(&st)).unwrap();
+        std::fs::write(&db, b"library").unwrap();
+        std::fs::create_dir_all(marker(&st).parent().unwrap()).unwrap();
+        std::fs::write(marker(&st), "u\n3.0.0\n").unwrap();
+        assert_eq!(deck_changed(&st), None); // an older dubplate's note: can't tell
+        std::fs::write(marker(&st), format!("u\n3.0.0\n{}\n", stamp(&db).unwrap())).unwrap();
+        assert_eq!(deck_changed(&st), Some(false));
+        // FAT's 2-second file times aren't a change
+        let f = || std::fs::File::options().write(true).open(&db).unwrap();
+        let t = std::fs::metadata(&db).unwrap().modified().unwrap();
+        f().set_modified(t + std::time::Duration::from_secs(2)).unwrap();
+        assert_eq!(deck_changed(&st), Some(false));
+        f().set_modified(t + std::time::Duration::from_secs(60)).unwrap();
+        assert_eq!(deck_changed(&st), Some(true));
+        f().set_modified(t).unwrap();
+        std::fs::write(&db, b"library+").unwrap();
+        f().set_modified(t).unwrap();
+        assert_eq!(deck_changed(&st), Some(true)); // another size
+        std::fs::write(&db, b"library").unwrap();
+        f().set_modified(t).unwrap();
+        assert_eq!(deck_changed(&st), Some(false));
+        // changes a deck left beside it
+        std::fs::write(db_dir(&st).join("m.db-wal"), b"").unwrap();
+        assert_eq!(deck_changed(&st), Some(false));
+        std::fs::write(db_dir(&st).join("m.db-wal"), b"pages").unwrap();
+        assert_eq!(deck_changed(&st), Some(true));
     }
 
     #[test]

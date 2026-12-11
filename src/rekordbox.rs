@@ -933,6 +933,9 @@ pub fn export_set_for(
         None
     };
     if let Some(w) = &engine_library {
+        if let Some(k) = &w.kept {
+            engine_notes.push(format!("The stick's Engine DJ library had changed since dubplate made it (the decks save cue points, loops and what was played in it). It was made again from the rekordbox library, so those changes aren't in it now; the one from before is kept in {k}."));
+        }
         engine_notes.extend(w.left_out.iter().map(|s| format!("Engine DJ library: {s}")));
     }
     // all of it on the stick before it says done: rbxport syncs folders after its renames, and on
@@ -1393,6 +1396,15 @@ fn backups_in(base: &str) -> Vec<String> {
         .unwrap_or_default();
     v.sort();
     v.into_iter().rev().map(|(_, n)| n).collect()
+}
+
+/// where copies of the stick's Engine DJ library are kept (see `enginestick`): beside its
+/// rekordbox backups, never listed with them (no rekordbox folder in it)
+pub(crate) fn engine_backups(stick: &str) -> Result<std::path::PathBuf, String> {
+    match stick_id(stick, true)? {
+        Some(id) => Ok(Path::new(&backups_base(&id)).join("engine")),
+        None => Err("dubplate couldn't give the stick a name to keep it under".into()),
+    }
 }
 
 /// the stick's backups, newest first
@@ -2176,6 +2188,13 @@ mod tests {
             let lists: Vec<String> = c.prepare("SELECT title FROM Playlist ORDER BY id").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
             (paths.len(), lists)
         };
+        // dubplate's note goes on first: when it can't be written, the Engine library isn't either
+        // (one without it would read as someone else's, never to be kept in step again)
+        std::fs::create_dir_all(stick.join(".dubplate/engine")).unwrap();
+        let r = export_set_for(&st, "Friday", &songs[..2], None, "3.0.0", &[], &|_| {}).unwrap();
+        assert!(r.engine_library.is_none() && r.warnings.iter().any(|w| w.contains("Not written for Engine")), "{r:?}");
+        assert_eq!(crate::enginestick::on_stick(&st), crate::enginestick::OnStick::Nothing);
+        std::fs::remove_dir(stick.join(".dubplate/engine")).unwrap();
         let r = export_set_for(&st, "Friday", &songs[..2], None, "3.0.0", &[], &|_| {}).unwrap();
         let w = r.engine_library.clone().expect("an Engine library");
         assert_eq!((w.tracks, w.playlists, w.version.as_str()), (2, 1, "Engine DJ 4.1 or newer"), "{r:?}");
@@ -2183,8 +2202,25 @@ mod tests {
         assert_eq!(read(), (2, vec!["Friday".to_string()]));
         // the next playlist goes in both, without asking again
         let r = export_set(&st, "Saturday", &songs[..1], None, &[], &|_| {}).unwrap();
+        assert!(!r.warnings.iter().any(|w| w.contains("had changed since")), "{r:?}");
         assert_eq!(r.engine_library.map(|w| w.playlists), Some(2));
         assert_eq!(read(), (2, vec!["Friday".to_string(), "Saturday".to_string()]));
+        // the decks saved something in it (a song played, a while later): the next write keeps
+        // the library they changed on the computer first, and says so
+        rusqlite::Connection::open(&db).unwrap().execute("UPDATE Track SET isPlayed = 1", []).unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(600);
+        std::fs::File::options().write(true).open(&db).unwrap().set_modified(later).unwrap();
+        let r = export_set(&st, "Saturday", &songs[..1], None, &[], &|_| {}).unwrap();
+        let kept = r.engine_library.as_ref().and_then(|w| w.kept.clone()).expect("a copy of the changed library");
+        assert!(r.warnings.iter().any(|w| w.contains("had changed since") && w.contains(&kept)), "{r:?}");
+        let played = |f: &Path| -> i64 { rusqlite::Connection::open(f).unwrap().query_row("SELECT MAX(isPlayed) FROM Track", [], |r| r.get(0)).unwrap() };
+        assert_eq!((played(&Path::new(&kept).join("m.db")), played(&db)), (1, 0));
+        assert_eq!(read(), (2, vec!["Friday".to_string(), "Saturday".to_string()]));
+        // and not again when nothing changed it since
+        let r = export_set(&st, "Saturday", &songs[..1], None, &[], &|_| {}).unwrap();
+        assert!(r.engine_library.is_some_and(|w| w.kept.is_none()));
+        // a copy isn't offered as a backup of the rekordbox library
+        assert!(!list_backups(&st).iter().any(|b| b == "engine"));
         // a restore takes the Engine library back with it
         let before_saturday = list_backups(&st).last().unwrap().clone();
         let back = restore(&st, &before_saturday, &[]).unwrap();
@@ -2200,6 +2236,11 @@ mod tests {
         assert!(r.engine_library.is_none() && r.warnings.iter().any(|w| w.contains("didn't make")), "{r:?}");
         assert_eq!(std::fs::read(&theirs).unwrap(), was);
         assert!(export_set_for(&st, "Friday", &songs[..1], None, "9.9.9", &[], &|_| {}).is_err());
+        // a stick whose library is in a hidden .PIONEER folder is read the same way
+        std::fs::rename(stick.join("PIONEER"), stick.join(".PIONEER")).unwrap();
+        let (lists, tracks) = crate::sticks::playlists(&st).unwrap();
+        assert_eq!((lists.len(), tracks), (1, 2));
+        assert_eq!(crate::enginestick::keep_in_step(&st, "").unwrap().map(|w| (w.tracks, w.playlists)), Some((2, 1)));
     }
 
     #[test]

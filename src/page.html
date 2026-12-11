@@ -1213,8 +1213,10 @@ $('#tbody').onclick=async e=>{const t=e.target,d=t.dataset;
   const go=async()=>{const res=await api('/api/search',{q:inp.value,prefer:$('#prefer').value});r.suggestions=res.files;
    out.innerHTML=res.files.length?res.files.map((s,k)=>`<a data-i="${d.search}" data-s="${k}">${esc(s.rel)}</a>`).join(''):'<span class="small">Nothing found.</span>'};
   cell.querySelector('button').onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};inp.focus();go()}};
+// a CSV file's text; a text cell a spreadsheet would run as a formula (= + - @ tab CR first) gets a ' in front
+function csvText(rows){return rows.map(r=>r.map(c=>{let t=String(c);if(typeof c==='string'&&/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'}).join(',')).join('\r\n')}
 $('#dlmissing').onclick=()=>{const rows=[['Row','Song','Problem','What your library has instead']];RESULTS.filter(r=>r.status==='missing'||r.status==='version').forEach(r=>rows.push([r.row??'',r.label,r.status==='missing'?'not found':'only a different version',r.status==='missing'?(r.suggestions[0]?.rel||''):r.file.rel]));
- const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const csv=csvText(rows);
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download=LISTNAME+' - missing songs.csv';a.click()};
 
 // ---- Set: sending it
@@ -1661,7 +1663,7 @@ function drawDups(){const d=DUPS;
 $('#dupgo').onclick=loadDups;$('#dupmore').onclick=()=>{DUPSHOWN+=30;drawDups()};
 $('#duplist').onclick=e=>{const t=e.target;if(t.dataset.play)playToggle(t)};
 $('#dupcsv').onclick=()=>{const rows=[['Group','Copy','File','Format','kbps','Size (MB)']];DUPS.list.forEach((g,k)=>g.rows.forEach(r=>rows.push([k+1,r.label,r.path,r.ext.replace('.',''),r.kbps,(r.size/1048576).toFixed(1)])));
- const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const csv=csvText(rows);
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='dubplate duplicates.csv';a.click()};
 
 // ---- folder pickers
