@@ -25,7 +25,8 @@ reads your library, Traktor, Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ, 
   The same stick can play on Denon, Numark and RANE decks too (an Engine DJ library beside the rekordbox one).
   The Sticks view shows what's on each stick, with backups and restore.
 - **Knows your library.** BPM, key (Camelot, Open Key or by name) and loudness for every
-  song; browse by artist, album, genre, folder, key or colour; songs that fit your set; and
+  song; browse by artist, album, genre or folder, with typed filters and saved views; a song
+  panel with what mixes well (a Camelot wheel), its versions and where it is; songs that fit your set; and
   songs you've saved twice, found by their audio.
 - **Fills the gaps.** Through your own [slskd](https://github.com/slskd/slskd), it searches
   Soulseek for the missing songs, shows the files it found and downloads the ones you pick.

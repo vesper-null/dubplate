@@ -58,6 +58,9 @@ static JOBS: LazyLock<Mutex<HashMap<String, Job>>> = LazyLock::new(Default::defa
 struct RbJob {
     #[serde(skip)]
     started: std::time::Instant,
+    /// the stick, and the playlist being made on it (the job bar)
+    stick: String,
+    name: String,
     progress: rekordbox::Progress,
     /// the songs in the set (for the stages that don't count songs)
     songs: usize,
@@ -485,6 +488,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
         }
         "/api/settings" => settings_view(ctx),
         "/api/genres/job" => json!(crate::genres::job()),
+        "/api/jobs" => jobs_view(ctx),
         "/api/outside/job" => json!(crate::outside::job()),
         "/api/slskd/transfers" => match slskd::Conn::from_settings().and_then(|c| c.transfers()) {
             Ok(t) => json!({"transfers": t}),
@@ -808,6 +812,79 @@ fn history_playlist(ctx: &Ctx, b: &Value) -> Value {
     json!({"file": file, "body": body, "songs": n, "left": left, "away": away.len()})
 }
 
+/// everything running, for the page's job bar: the library being read, the analysis, genres
+/// and songs from outside being looked up, copies, sticks being made, Soulseek searches
+fn jobs_view(ctx: &Ctx) -> Value {
+    let copies: Vec<Value> = JOBS
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(id, j)| json!({"id": id, "dest": j.dest, "n": j.n, "total": j.total, "finished": j.finished, "errors": j.errors.len()}))
+        .collect();
+    let sticks: Vec<Value> = RB_JOBS
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(id, j)| json!({"id": id, "stick": j.stick, "name": j.name, "stage": j.progress.stage, "done": j.progress.done, "total": j.progress.total, "finished": j.finished, "error": j.error}))
+        .collect();
+    let searching: usize = SEARCHES.lock().unwrap().values().filter(|(j, _)| !j.done).map(|(j, _)| j.items.len()).sum();
+    json!({
+        "scan": {"running": ctx.lib.scanning.load(Ordering::SeqCst), "progress": ctx.lib.progress.load(Ordering::Relaxed)},
+        "analysis": crate::analysis::job(), "genres": crate::genres::job(), "outside": crate::outside::job(),
+        "copies": copies, "sticks": sticks, "searching": searching,
+    })
+}
+
+/// Set's "Playlist file": the ticked songs where they are in the library, as a playlist to
+/// download (nothing is copied): .m3u8 for Mixxx or any app, Traktor .nml, rekordbox .xml,
+/// VirtualDJ .vdjfolder
+fn set_playlist(ctx: &Ctx, b: &Value) -> Value {
+    let fmt = match s(b, "format") {
+        "nml" => crate::playlists::Format::Traktor,
+        "xml" => crate::playlists::Format::Rekordbox,
+        "vdjfolder" => crate::playlists::Format::VirtualDJ,
+        _ => crate::playlists::Format::Mixxx,
+    };
+    let songs: Vec<crate::traktor::Song> = b
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|it| {
+            let f = |k: &str| it.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+            let src = f("src");
+            // reachable from the network: only songs from the library
+            let src = if ctx.local_only { Some(src) } else { library_file(ctx, &src) };
+            let src = src.filter(|p| paths::isfile(p))?;
+            let size = std::fs::metadata(paths::longp(&src)).map_or(0, |m| m.len());
+            Some(crate::traktor::Song { path: src.clone(), src, artist: f("artist"), title: f("title"), album: f("album"), size, loc: None })
+        })
+        .collect();
+    if songs.is_empty() {
+        return json!({"error": "None of the ticked songs are in your library."});
+    }
+    let music = discover::setting_str("music").filter(|_| !ctx.music_from_cli).unwrap_or_else(|| ctx.lib.root());
+    let n = songs.len();
+    let (file, body, away) = crate::playlists::download(s(b, "name"), songs, fmt, &music);
+    json!({"file": file, "body": body, "songs": n, "away": away.len()})
+}
+
+/// the Library's song panel: the song's other versions in the library (as Set's menu offers
+/// them) and the copies dubplate made of it that are still there
+fn song_info(ctx: &Ctx, b: &Value) -> Value {
+    let path = s(b, "path");
+    let view = ctx.lib.view();
+    let Some(t) = view.file(path) else {
+        return json!({"error": "That song isn't in your library any more. Look for new songs."});
+    };
+    let req = library::Request { artist: t.artist.clone(), title: t.title.clone(), ..Default::default() };
+    let r = view.match_one(&req, "any");
+    let mut seen = std::collections::HashSet::from([t.path.clone()]);
+    let versions: Vec<library::PubFile> = r.file.into_iter().chain(r.alternatives).filter(|f| seen.insert(f.path.clone())).collect();
+    drop(view);
+    json!({"versions": versions, "copies": copy::Ledger::where_is(path)})
+}
+
 fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
     let lib = &ctx.lib;
     let v = match path {
@@ -1045,7 +1122,9 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     let f = paths::abspath(&paths::expanduser(folder));
                     (crate::sticks::folder_songs(&f, 100_000), f)
                 } else {
-                    (listed, "the songs for the stick".to_string())
+                    // (the page can name them: "one song" from the song panel)
+                    let named = s(b, "scope").trim();
+                    (listed, if named.is_empty() { "the songs for the stick".to_string() } else { named.to_string() })
                 };
                 let stamps = songs
                     .into_iter()
@@ -1208,6 +1287,8 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             }
         }
         "/api/stick/history/playlist" => history_playlist(ctx, b),
+        "/api/playlist/download" => set_playlist(ctx, b),
+        "/api/song" => song_info(ctx, b),
         "/api/copied" => {
             let srcs: Vec<String> = b
                 .get("srcs")
@@ -2313,7 +2394,7 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         let mut jobs = RB_JOBS.lock().unwrap();
         // finished jobs are kept a while (another tab may still be showing one)
         jobs.retain(|_, j| !j.finished || j.started.elapsed().as_secs() < 3600);
-        jobs.insert(id.clone(), RbJob { started: std::time::Instant::now(), progress: rekordbox::Progress { stage: "starting".into(), total: songs.len(), ..Default::default() }, songs: songs.len(), finished: false, error: None, report: None });
+        jobs.insert(id.clone(), RbJob { started: std::time::Instant::now(), stick: stick.clone(), name: s(b, "name").to_string(), progress: rekordbox::Progress { stage: "starting".into(), total: songs.len(), ..Default::default() }, songs: songs.len(), finished: false, error: None, report: None });
     }
     let jid = id.clone();
     let count = songs.len();
@@ -2348,6 +2429,55 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_library_filters_the_song_panel_a_playlist_to_download_and_the_job_bar() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var("LOCALAPPDATA", tmp.path().join("app"));
+        let root = tmp.path().join("Music");
+        std::fs::create_dir_all(&root).unwrap();
+        for n in ["Band - Song.mp3", "Band - Song.flac", "Other - Thing.mp3"] {
+            std::fs::write(root.join(n), n).unwrap();
+        }
+        let lib = Arc::new(Library::new(&root.to_string_lossy()));
+        lib.scan(|_| {});
+        let ctx = Ctx { lib: lib.clone(), dest: None, local_only: true, allow_hosts: vec![], music_from_cli: true, port: 8765 };
+        let p = |n: &str| root.join(n).to_string_lossy().into_owned();
+        // typed filters: a format; an unknown colour matches nothing; nothing analysed is "to do"
+        let r = crate::analysis::library(&lib, &json!({"formats": ["FLAC"]}));
+        assert_eq!(r["matched"], 1, "{r}");
+        assert_eq!(r["rows"][0]["path"], p("Band - Song.flac"));
+        assert_eq!(r["rows"][0]["todo"], true);
+        assert_eq!(crate::analysis::library(&lib, &json!({"color": "Mauve"}))["matched"], 0);
+        assert_eq!(crate::analysis::library(&lib, &json!({"formats": ["mp3"]}))["matched"], 2);
+        let one = crate::analysis::library(&lib, &json!({"path": p("Other - Thing.mp3")}));
+        assert_eq!((one["matched"].as_u64(), one["rows"][0]["title"].as_str()), (Some(1), Some("Thing")));
+        // the song panel: the other version, and a copy dubplate made (one deleted since isn't)
+        let dest = tmp.path().join("Gig");
+        std::fs::create_dir_all(&dest).unwrap();
+        let (kept, gone) = (dest.join("Band - Song.mp3"), dest.join("old.mp3"));
+        std::fs::write(&kept, "x").unwrap();
+        copy::Ledger::record(&dest.to_string_lossy(), &[(p("Band - Song.mp3"), kept.to_string_lossy().into_owned())]);
+        copy::Ledger::record(&tmp.path().join("Elsewhere").to_string_lossy(), &[(p("Band - Song.mp3"), gone.to_string_lossy().into_owned())]);
+        let si = song_info(&ctx, &json!({"path": p("Band - Song.mp3")}));
+        let versions: Vec<&str> = si["versions"].as_array().unwrap().iter().filter_map(|v| v["path"].as_str()).collect();
+        assert_eq!(versions, [p("Band - Song.flac")], "{si}");
+        assert_eq!(si["copies"], json!([kept.to_string_lossy()]));
+        assert!(song_info(&ctx, &json!({"path": p("Nope.mp3")}))["error"].is_string());
+        // a playlist of the songs where they are: songs not in the library are left out
+        let item = |n: &str| json!({"src": p(n), "artist": "Band", "title": "Song"});
+        let pl = set_playlist(&ctx, &json!({"name": "Friday", "format": "m3u", "items": [item("Band - Song.mp3"), item("Gone.mp3")]}));
+        assert_eq!(pl["songs"], 1, "{pl}");
+        assert!(pl["body"].as_str().unwrap().contains(&p("Band - Song.mp3")));
+        assert!(pl["file"].as_str().unwrap().ends_with(".m3u8"));
+        assert!(set_playlist(&ctx, &json!({"format": "nml", "items": [item("Gone.mp3")]}))["error"].is_string());
+        // the job bar sees everything that can run
+        let j = jobs_view(&ctx);
+        for k in ["scan", "analysis", "genres", "outside", "copies", "sticks", "searching"] {
+            assert!(!j[k].is_null(), "{k} in {j}");
+        }
+    }
 
     #[test]
     fn a_playlist_lists_songs_copied_before_without_copying_them_again() {

@@ -176,7 +176,7 @@ button.tile{cursor:pointer}
 @media (max-width:980px){.setgrid{grid-template-columns:minmax(0,1fr)}}
 .sendpanel>.card:last-child{margin-bottom:0}
 #copycard{scroll-margin-top:70px}
-@media (min-width:981px){.sendpanel{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);max-height:calc(100vh - 90px);overflow:auto}}
+@media (min-width:981px){.sendpanel{position:sticky;top:calc(var(--toph,56px) + 14px);max-height:calc(100vh - var(--toph,56px) - 34px);overflow:auto}}
 /* narrow screens: the Copy panel is under all the songs, so a bar at the bottom says what's ticked and goes there */
 .copybar{display:none}
 @media (max-width:980px){.copybar{position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.08);font-size:14px}
@@ -207,7 +207,7 @@ table.plain{table-layout:auto}
 @media (max-width:1180px){.libgrid{grid-template-columns:200px minmax(0,1fr)}.libgrid>aside{grid-column:1/-1}}
 @media (max-width:760px){.libgrid{grid-template-columns:minmax(0,1fr)}}
 .browse{padding:14px}
-@media (min-width:761px){.browse{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px)}}
+@media (min-width:761px){.browse{position:sticky;top:calc(var(--toph,56px) + 14px)}}
 .grouplist{margin-top:8px;max-height:calc(100vh - 230px);overflow:auto;display:flex;flex-direction:column;gap:1px}
 @media (max-width:760px){.grouplist{max-height:240px}}
 .grp{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;border:none;background:none;padding:5px 8px;border-radius:7px;font-size:13.5px;flex:none}
@@ -285,6 +285,102 @@ button.keytip{cursor:pointer}
 @media (max-width:640px){.topin{flex-wrap:nowrap;padding:6px 12px;gap:6px}.brand{font-size:15px;margin-right:2px}
  #nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#nav::-webkit-scrollbar{display:none}#nav a{padding:6px 9px;white-space:nowrap}
  .chips{display:none}main{padding-left:12px;padding-right:12px}}
+/* ---- the top bar: Search or do (Ctrl+K), the View menu, the job bar */
+.kbtn{display:inline-flex;align-items:center;gap:8px;padding:5px 10px;color:var(--mute);font-size:13.5px}
+.kbtn kbd,.palhint kbd{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--mute)}
+.viewmenu{position:relative}
+#viewbtn{padding:5px 10px;font-size:13.5px}
+.vmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:45;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.2);padding:12px 14px;width:290px}
+.vmenu h4{margin:12px 0 6px;font-size:11.5px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.vmenu h4:first-child{margin-top:0}
+.vmenu .seg{display:flex}.vmenu .seg button{flex:1;padding:5px 6px;font-size:13px}
+.jobbar{max-width:1280px;margin:0 auto;padding:0 18px 8px;display:flex;flex-direction:column;gap:4px}
+.job{display:flex;align-items:center;gap:10px;font-size:13px;border:1px solid var(--line);border-radius:9px;padding:3px 5px 3px 10px;background:var(--bg)}
+.job .jl{flex:0 1 auto;min-width:0;max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.job .jbar{flex:1;min-width:60px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.job .jbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .4s}
+.job .jbar.busy i{width:35%;animation:jobbusy 1.3s ease-in-out infinite}
+@keyframes jobbusy{0%{margin-left:-35%}100%{margin-left:100%}}
+@media (prefers-reduced-motion:reduce){.job .jbar.busy i{animation:none;width:100%;opacity:.45}}
+.job .sp{flex:1}
+.job.done{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}.job.fail{border-color:var(--bad)}
+.job button{padding:2px 10px;font-size:12.5px}
+/* ---- Ctrl+K */
+.palette{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding-top:12vh}
+.palbox{width:min(640px,92vw);background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 64px rgba(0,0,0,.32);overflow:hidden}
+#palq{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 16px;font-size:16px;background:var(--card);outline:none}
+#pallist{max-height:56vh;overflow:auto;padding:6px}
+.palg{font-size:11.5px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.05em;padding:8px 10px 4px}
+.pali{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:8px;padding:7px 10px;font-size:14px}
+.pali span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pali.on,.pali:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.pali small{margin-left:auto;flex:none;color:var(--mute);font-size:12px;white-space:nowrap}
+.palhint{display:flex;gap:16px;padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
+/* ---- What to do next */
+.nextstrip{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px 12px;margin-bottom:16px}
+.nextstrip>b{margin-right:4px}.nextstrip .sp{flex:1}
+.nstep{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:5px 8px;font-size:13.5px;background:var(--bg);line-height:1.25}
+.nstep>i{font-style:normal;flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;border:1.5px solid var(--line);color:var(--mute)}
+.nstep.done{opacity:.6}.nstep.done>i{background:var(--ok);border-color:var(--ok);color:#fff}
+.nstep button{padding:3px 10px;font-size:12.5px}
+/* ---- Set as steps, and its Where-to panel */
+.steps{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.steps li{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 12px;cursor:pointer;display:flex;gap:10px;align-items:center;min-width:0}
+.steps li>i{font-style:normal;flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;border:1.5px solid var(--line);color:var(--mute)}
+.steps li.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.steps li.on>i{border-color:var(--acc);color:var(--acc)}
+.steps li.ok>i{background:var(--ok);border-color:var(--ok);color:#fff}
+.steps li div{min-width:0}.steps li b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.steps li span{display:block;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wtabs{display:flex;margin:0 0 14px}.wtabs button{flex:1;padding:6px 4px}
+.setgrid.nolist{grid-template-columns:minmax(0,440px)}
+#restable .path{display:none}
+#restable td:nth-child(3){max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* ---- Library: typed filter chips, saved views, a list that scrolls on its own, one line a song */
+.qchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--acc);color:var(--acc);border-radius:999px;padding:2px 3px 2px 10px;font-size:13px;background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.qchip button{border:0;background:none;padding:0 5px;color:inherit;font-size:13px;line-height:1.2}
+.views{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.vchip{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.vchip button{border:0;border-radius:0;padding:2px 10px;font-size:13px;background:var(--card)}
+.vchip button+button{padding:2px 7px;color:var(--mute);border-left:1px solid var(--line)}
+.libscroll{max-height:calc(100vh - 230px);min-height:320px;overflow:auto}
+.libscroll thead th{position:sticky;top:0;background:var(--card);z-index:1}
+table.libt{table-layout:fixed;width:100%;min-width:560px}
+/* the Library's columns follow the page's own width (narrower beside a docked song panel) */
+main{container:main/inline-size}
+@container main (max-width:1180px){.libgrid{grid-template-columns:200px minmax(0,1fr)}.libgrid>aside{grid-column:1/-1}}
+@container main (max-width:760px){.libgrid{grid-template-columns:minmax(0,1fr)}}
+table.libt td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.libt .c-play{width:40px}table.libt .c-bpm{width:56px}table.libt .c-key{width:64px}table.libt .c-hype{width:54px}
+table.libt .c-lufs{width:92px}table.libt .c-highs{width:96px}table.libt .c-len{width:58px}
+table.libt tr[data-k]{cursor:pointer}
+.grp.fold span{color:var(--mute)}
+/* ---- View: Simple leaves the rarely used out; compact rows */
+body.simple .full-only{display:none!important}
+body.compact table.plain td,body.compact table.plain th{padding-top:3px;padding-bottom:3px}
+body.compact #restable td{padding-top:3px;padding-bottom:3px}
+body.compact .tile{padding:5px 11px}body.compact .tile b{font-size:19px}
+/* ---- the song panel */
+.drawer{position:fixed;top:var(--toph,56px);right:0;bottom:0;width:min(var(--dock-w,560px),100vw);box-sizing:border-box;z-index:28;background:var(--card);border-left:1px solid var(--line);box-shadow:-12px 0 32px rgba(0,0,0,.16);overflow-y:auto;overscroll-behavior:contain;transform:translateX(102%);visibility:hidden;transition:transform .18s ease,visibility 0s .18s}
+.drawer.open{transform:none;visibility:visible;transition:transform .18s ease}
+@media (prefers-reduced-motion:reduce){.drawer,.drawer.open{transition:none}}
+.drawer .din{padding:0 20px 40px}
+.dhead{display:flex;align-items:center;gap:6px;position:sticky;top:0;z-index:2;background:var(--card);padding:12px 0 8px;margin-bottom:4px}
+.dhead h2{flex:1;min-width:0;margin:0 4px;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dhead button{padding:3px 10px}
+.dfull{font-size:13px;margin:0 0 4px;overflow-wrap:anywhere;font-weight:600}
+#dock-handle{position:fixed;top:var(--toph,56px);bottom:0;right:calc(min(var(--dock-w,560px),100vw) - 4px);width:8px;cursor:col-resize;display:none;z-index:29}
+#dock-handle:hover{background:color-mix(in srgb,var(--acc) 30%,transparent)}
+body.docked #dock-handle{display:block}
+body.docked .drawer{box-shadow:none}
+body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - var(--dock-w,560px) - 1280px)));margin-right:max(var(--dock-w,560px),calc((100vw - 1280px)/2))}
+.needs{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:10px;padding:8px 12px;margin:10px 0;font-size:13.5px}
+.needs>b{display:block;margin-bottom:2px}.needs ul{margin:0;padding-left:18px}.needs li{margin:3px 0}
+.dsec{margin-top:18px}.dsec h3{font-size:14.5px;margin:0 0 6px}
+.dsec .path{display:inline}
+.wheel{display:block;margin:4px auto;max-width:100%;height:auto}
+.wheel text{font-size:9.5px;fill:var(--ink);pointer-events:none}
+.wheel path{cursor:pointer}.wheel path:hover{stroke:var(--ink)}
+#drfitslist .t[data-open]{cursor:pointer}#drfitslist .t[data-open]:hover{text-decoration:underline}
 </style></head><body>
 <header class="top"><div class="topin">
   <span class="brand">dubplate</span>
@@ -293,11 +389,13 @@ button.keytip{cursor:pointer}
     <a href="#library" data-view="library">Library <small id="navlib"></small></a>
     <a href="#sticks" data-view="sticks">Sticks</a>
     <a href="#soulseek" data-view="soulseek">Soulseek <small id="navsoul"></small></a>
-    <a href="#duplicates" data-view="duplicates">Duplicates</a>
+    <a href="#duplicates" data-view="duplicates" class="full-only">Duplicates</a>
     <a href="#settings" data-view="settings">Settings</a>
   </nav>
   <span class="chips" id="chips"></span>
-</div></header>
+  <button type="button" class="kbtn" id="palbtn" title="Search songs, or do anything on the page (Ctrl+K)">🔍 Search or do <kbd>Ctrl K</kbd></button>
+  <span class="viewmenu"><button type="button" id="viewbtn" aria-haspopup="true" aria-expanded="false">View ▾</button><div class="vmenu hidden" id="vmenu"></div></span>
+</div><div class="jobbar hidden" id="jobbar" aria-live="polite"></div></header>
 <main>
 <section class="card hidden" id="updcard" style="border-color:var(--acc)">
   <div class="row" style="justify-content:space-between"><h2 style="font-size:17px;margin:0" id="updtitle"></h2>
@@ -306,6 +404,8 @@ button.keytip{cursor:pointer}
   <div class="small" id="updmsg" style="margin-top:8px"></div>
 </section>
 
+<section class="nextstrip hidden" id="nextstrip" aria-label="What to do next"></section>
+
 <!-- ============================================================ Set -->
 <div class="view" id="v_set">
   <div class="vhead">
@@ -313,6 +413,7 @@ button.keytip{cursor:pointer}
     <span class="sp"></span>
     <button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button><button id="mixxxbtn" class="hidden">From Mixxx…</button><button id="seratobtn" class="hidden">From Serato…</button><button id="rekordboxbtn" class="hidden">From rekordbox…</button><button id="virtualdjbtn" class="hidden">From VirtualDJ…</button><button id="enginebtn" class="hidden">From Engine DJ…</button>
   </div>
+  <ol class="steps" id="setsteps" aria-label="The steps"></ol>
   <div id="loaderr" class="err"></div>
   <input type="file" id="file" class="hidden" accept=".csv,.tsv,.txt,.xlsx,.m3u,.m3u8,.nml">
   <div id="nomusic" class="hidden"></div>
@@ -336,8 +437,9 @@ button.keytip{cursor:pointer}
 </ul>
 <p>Every song has a ▶ button to listen first, and a menu to pick a different version you own.</p>
 <h3>3. Send them somewhere</h3>
-<p><b>Copy to a folder</b>, the panel beside the list (e.g. the music folder Traktor or Mixxx uses): the files are copied exactly as they are. <b>＋ New folder</b> in Browse… makes a folder for the set, named after your list. Changing the folder never changes the list: songs already there are just marked.</p>
-<p><b>For the decks</b>, go to <b>Sticks</b>, pick your USB stick and add the set to it:</p>
+<p><b>Where to</b>, the panel beside the list, has three tabs. <b>📁 Folder</b> (e.g. the music folder Traktor or Mixxx uses): the files are copied exactly as they are. <b>＋ New folder</b> in Browse… makes a folder for the set, named after your list. Changing the folder never changes the list: songs already there are just marked.</p>
+<p><b>📄 Playlist</b> downloads a playlist file (for Mixxx or any app, Traktor, rekordbox or VirtualDJ) naming the songs where they are in your library: nothing is copied.</p>
+<p><b>🎛 USB stick</b>, for the decks: pick your USB stick and put the set on it:</p>
 <ul>
 <li><b>A rekordbox playlist</b>: a stick the decks read like one made in rekordbox. Your set becomes a playlist in the deck's library browser (under PLAYLIST) with BPM, key, beat grids and waveforms, without rekordbox. Each song is analysed once and remembered. Several sets can share a stick, and adding a set with the same name again replaces it. The stick's library is backed up before every export, and <b>Restore…</b> puts a backup back. Try a stick on your decks before a gig.</li>
 <li><b>A plain set folder</b>: one numbered folder on the stick. Anything older CDJs/XDJs can't play (FLAC, Opus, ALAC, hi-res) is converted to AIFF or MP3; tags and artwork are kept. On the deck, browse the stick in its <b>folder</b> view.</li>
@@ -353,12 +455,14 @@ button.keytip{cursor:pointer}
 <p>dubplate only ever copies. It never moves, deletes or overwrites a file: if a file with the same name is already there it's left alone, and a different one gets " (2)" added. (On a rekordbox stick dubplate keeps the stick's library tidy as rekordbox does: a song that's in no playlist on the stick any more has its copy on the stick removed. Your library is never touched, and the stick is backed up first.) Its own memory and settings live in <code id="appdir">its settings folder</code>.</p>
 
 <h3>Sticks</h3>
-<p>The <b>Sticks</b> view shows what's on your USB sticks (their rekordbox playlists or set folders) and their backups, and puts the set from Set, or a whole folder with no list needed, on a stick.</p>
+<p>The <b>Sticks</b> view shows what's on your USB sticks (their rekordbox playlists or set folders), what the decks played and their backups. <b>Put a set on it…</b> and <b>Put a folder on it…</b> (a whole folder, no list needed) open Set's Where to with that stick.</p>
+<h3>Finding your way</h3>
+<p><b>Search or do</b> (Ctrl+K, ⌘K on a Mac) finds songs and anything the page can do: a tab, a saved view, what's waiting for you, the theme. The bar under the top shows what's running (analysis, copies, sticks, Soulseek), with Stop where it can stop. <b>View</b> switches Simple or Full, compact rows, the theme and how keys show.</p>
     </details>
   </section>
 
   <div class="setgrid hidden" id="results">
-    <div class="setmain">
+    <div class="setmain" id="setmain">
       <div class="tiles" id="summary"></div>
       <div class="fchips" id="fchips"></div>
       <div class="row" style="margin-bottom:10px"><button id="lookagain" title="Read your library folders again (new songs, finished downloads) and look for every song of the list once more. Your choices are kept.">↻ Look again</button><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes; the Soulseek view shows the queue. Nothing downloads until you click Download.">?</button>
@@ -373,8 +477,18 @@ button.keytip{cursor:pointer}
 
     <div class="sendpanel">
     <aside class="card" id="copycard">
-      <h2 class="panelh">Copy to a folder</h2>
-      <p class="small" id="tostick" style="margin:-6px 0 12px"></p>
+      <h2 class="panelh">Where to</h2>
+      <div class="seg wtabs" role="tablist" aria-label="Where the songs go"><button type="button" role="tab" data-wt="stick" title="A rekordbox playlist or a set folder on a USB stick, for the decks">🎛 USB stick</button><button type="button" role="tab" data-wt="folder" title="Copy the files into a folder">📁 Folder</button><button type="button" role="tab" data-wt="playlist" title="A playlist file naming the songs where they are">📄 Playlist</button></div>
+      <div id="wt_stick" class="hidden"><div id="wt_sticks"></div><div id="wt_stickadd"></div></div>
+      <div id="wt_playlist" class="hidden">
+        <p class="small" style="margin:0 0 10px">A playlist naming the songs where they are in your library: nothing is copied. Import it into your DJ app on this computer.</p>
+        <label class="stackl" style="margin-top:0"><span>Name</span><input type="text" id="pl_name" spellcheck="false"></label>
+        <label class="stackl"><span>For</span><select id="pl_fmt"><option value="m3u">Mixxx or any app (.m3u8)</option><option value="nml">Traktor (.nml)</option><option value="xml">rekordbox (.xml)</option><option value="vdjfolder">VirtualDJ (.vdjfolder)</option></select></label>
+        <div class="row" style="margin-top:14px"><button class="primary" type="button" id="pl_go">Download the playlist</button></div>
+        <div id="pl_done"></div>
+      </div>
+      <div id="wt_folder">
+      <p class="small" style="margin:0 0 10px">Copies the files as they are, e.g. into the music folder your DJ app watches.</p>
       <label class="fieldlabel" for="dest"><span>Folder to copy into</span><button type="button" class="tip" data-tip="The folder the songs are copied into, e.g. the music folder Traktor (or your DJ software) watches. Click Browse… to pick it, or to make a new folder for the set. dubplate remembers it.">?</button></label>
       <div class="row"><input type="text" id="dest" spellcheck="false">
       <button id="browse">Browse…</button></div>
@@ -391,6 +505,7 @@ button.keytip{cursor:pointer}
       <div class="row" style="margin-top:14px"><button class="primary" id="go">Copy songs</button><span class="small" id="gohint"></span></div>
       <div id="progress" class="hidden"><div class="bar"><i id="barfill"></i></div><div class="small" id="ptext"></div></div>
       <div id="done"></div>
+      </div>
     </aside>
     <section class="card" id="fitsbox">
       <h2 class="panelh">Songs that fit this set <button type="button" class="tip" data-tip="From your analysed library: songs at a BPM close to the set's, in keys next to the set's on the Camelot wheel, and about as loud. Add one to put it at the end of the list.">?</button></h2>
@@ -419,7 +534,7 @@ button.keytip{cursor:pointer}
     <div class="browser" id="br_ana"></div>
     <div id="anaprog" class="hidden"><div class="bar"><i id="anabar"></i></div><div class="small" id="anatext"></div></div>
   </section>
-  <section class="card strip" id="gencard">
+  <section class="card strip full-only" id="gencard">
     <div class="row" style="justify-content:space-between;align-items:flex-start">
       <div class="vtitle"><b>Genres online</b><span class="small" id="gensub"></span></div>
       <div class="row" id="genctl"><select id="genscope" aria-label="Whose genres to check"><option value="shown">The songs shown</option><option value="all">The whole library</option></select>
@@ -431,23 +546,24 @@ button.keytip{cursor:pointer}
   <div class="libgrid">
     <section class="card browse" aria-label="Browse the library">
       <h2 class="panelh">Browse</h2>
-      <select id="libgroup" aria-label="Browse by" style="width:100%"><option value="">Everything</option><option value="artist">Artists</option><option value="album">Albums</option><option value="genre">Genres</option><option value="folder">Folders</option><option value="key">Keys</option><option value="color">Colours</option></select>
+      <select id="libgroup" aria-label="Browse by" style="width:100%"><option value="artist">Artists</option><option value="album">Albums</option><option value="genre">Genres</option><option value="folder">Folders</option><option value="">Songs</option></select>
       <input type="text" id="groupq" class="hidden" placeholder="Find one…" spellcheck="false" aria-label="Find one" style="width:100%;margin-top:8px">
       <div id="grouplist" class="grouplist"></div>
     </section>
     <section class="card">
-      <div class="row"><input type="text" id="libq" placeholder="Search: artist, title, album, folder or genre words" spellcheck="false"><button id="libgo">Search</button></div>
+      <div class="row"><input type="text" id="libq" placeholder="Search, or filter: bpm:150-160 key:9A~ genre:metal format:flac" title="Words find artists, titles, albums, folders and genres. Filters: bpm:150-160 (or bpm:128, or bpm:140+), key:9A (any notation: 1m, Am; add ~ for its neighbours), genre:words, format:flac,mp3, color:red, hype:7. Press Enter." spellcheck="false"><button id="libgo">Search</button></div>
+      <div class="fchips hidden" id="qchips" style="margin:10px 0 0"></div>
       <div class="fchips" id="libchips" style="margin:10px 0"></div>
       <div class="row small" style="margin-bottom:10px">
         <label class="preferlabel">BPM <input type="number" id="bpmlo" min="40" max="250" step="1" placeholder="from" class="num"> – <input type="number" id="bpmhi" min="40" max="250" step="1" placeholder="to" class="num"></label>
         <label class="preferlabel">Key <select id="keyf" aria-label="Key"><option value="">any</option></select></label>
         <label class="preferlabel hidden" id="hypebox">Hype <select id="hypef" aria-label="Hype at least"></select><button type="button" class="tip" data-tip="Hype is how energetic a song is, 1 to 10. It's read from “Hype NN” in the song's comment in Traktor or Mixxx, which puppi3's track analyzer writes.">?</button></label>
       </div>
-      <div class="tablewrap" id="libres"><p class="small">Loading…</p></div>
+      <div class="views" id="libviews"></div>
+      <div class="tablewrap libscroll" id="libres"><p class="small">Loading…</p></div>
       <div class="row" style="margin-top:8px"><button id="libmore" class="hidden">Show more</button><span class="small" id="libcount"></span></div>
     </section>
     <aside>
-      <section class="card hidden" id="drawer"></section>
       <section class="card" id="charts"><h2 class="panelh">Your library</h2><div id="chartbody" class="small">Analyse your library to see its BPMs and keys here.</div></section>
       <section class="card"><h2 class="panelh">Folders</h2>
         <div id="libfolders" class="small">…</div>
@@ -459,7 +575,7 @@ button.keytip{cursor:pointer}
 <!-- ============================================================ Sticks -->
 <div class="view" id="v_sticks">
   <div class="vhead">
-    <div class="vtitle"><h1>Sticks</h1><span class="small">Put a set or a folder on a USB stick for the decks, and see what's on your sticks.</span></div>
+    <div class="vtitle"><h1>Sticks</h1><span class="small">What's on your USB sticks: their playlists and set folders, what the decks played, and their backups. To put a set or a folder on one: Set → Where to → USB stick.</span></div>
     <span class="sp"></span><button id="sticksreload">Look again</button>
   </div>
   <div class="stickgrid">
@@ -643,6 +759,8 @@ button.keytip{cursor:pointer}
   </div>
 </div>
 </main>
+<aside class="drawer" id="drawer" aria-label="Song" aria-hidden="true"></aside>
+<div class="palette hidden" id="palette" role="dialog" aria-modal="true" aria-label="Search or do"><div class="palbox"><input type="text" id="palq" placeholder="Search songs, or type what to do…" spellcheck="false" autocomplete="off" aria-label="Search or do"><div id="pallist" role="listbox"></div><div class="palhint"><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to do it</span><span><kbd>Esc</kbd> to close</span></div></div></div>
 <div id="tipbox" class="hidden" role="tooltip"></div>
 <audio id="audio"></audio>
 <script>
@@ -651,9 +769,19 @@ let RESULTS=[], FILTER=null, LISTNAME='list', PASTEOPEN=false, FACTS={}, FITS=[]
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const kb=n=>n>1e9?(n/1073741824).toFixed(1)+' GB':(n/1048576).toFixed(1)+' MB';
 const plural=(n,w,ws)=>`${n.toLocaleString()} ${n===1?w:(ws||w+'s')}`;
-async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});return r.json()}
+async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});if(body&&/^\/api\/(copy|rekordbox|analysis\/start|genres\/check|outside\/start|slskd\/search|rescan)$/.test(p))jobsSoon();return r.json()}
 const KEEP=['prefer','folders','number','playlist','playlist_format','skip_traktor'];
 const store={get:k=>{try{return localStorage.getItem('sc_'+k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem('sc_'+k,v)}catch(e){}}};
+// (the page's newer parts keep their state here, so everything can use it from the start: Set's
+// Where to, saved Library views and filters, the song panel docked, the View menu, the job bar,
+// the set-up steps, Ctrl+K)
+let WT=['stick','folder','playlist'].includes(store.get('wt'))?store.get('wt'):'folder';
+let SAVED=[];try{SAVED=JSON.parse(store.get('views')||'[]')}catch(e){}
+const LIBF={bpm:null,key:null,near:false,genre:'',formats:[],color:'',hype:0};
+let LIBMORE=false,GROUPFOLD=false,NEXTLIB=null,NEXTSTEPS=[],JOBT=null,STICKSAT=0;const JOBSEEN={};
+const DOCK={on:store.get('docked')==='1',w:+store.get('dockw')||560};
+const UI={simple:store.get('ui_simple')==='1',compact:store.get('ui_compact')==='1'};
+const PAL={open:false,items:[],k:0,q:'',songs:[],t:null,n:0};
 for(const k of KEEP){const v=store.get(k);if(v==null)continue;const el=$('#'+k);el.type==='checkbox'?el.checked=v==='1':el.value=v}
 // songs already at the destination (or in Traktor) stay in the list, marked; this hides them
 let HIDE=store.get('hide_there')==='1';
@@ -670,7 +798,7 @@ function show(v){if(!VIEWS.includes(v))v='set';if(VIEW===v)return;VIEW=v;
  $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v_'+v));$$('#nav a').forEach(a=>{a.classList.toggle('on',a.dataset.view===v);a.toggleAttribute('aria-current',a.dataset.view===v)});
  hideTip();window.scrollTo(0,0);
  if(v==='settings')openSettings(SETMSG);SETMSG='';
- if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek')renderSoul();if(v==='duplicates'&&!DUPS)loadDups()}
+ if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek')renderSoul();if(v==='duplicates'&&!DUPS)loadDups();nextDraw()}
 addEventListener('hashchange',()=>show(location.hash.slice(1)));
 let SETMSG='';
 // open Settings at one section, with a message
@@ -767,7 +895,7 @@ async function info(){const i=await api('/api/info');$('#root').textContent=i.ro
   (i.engine?`<a class="chip" href="#settings" data-goto="dj"><i></i>Engine DJ · ${i.engine.toLocaleString()}</a>`:'')+
   (i.ffmpeg?'':`<a class="chip" href="#settings" data-goto="music" title="Converting songs for older decks needs ffmpeg"><i class="w"></i>no ffmpeg</a>`);
  if(VIEW==='library')libView(true);
- if(i.scanning)setTimeout(info,1000)}
+ if(i.scanning)setTimeout(info,1000);nextDraw()}
 $('#rescan').onclick=async()=>{await api('/api/rescan',{});await info();const wait=async()=>{const i=await api('/api/info');if(i.scanning)return setTimeout(wait,1000);info();if(window.LAST)match(window.LAST)};wait()};
 // ---- keys: Camelot (as dubplate's analysis gives it), Open Key (as Traktor shows them) or the
 // musical name; the page shows the one chosen in Settings → Analysis, and all three on hover
@@ -812,9 +940,9 @@ const fmtSecs=s=>s?`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0
 const fmtLufs=l=>l==null?'':l.toFixed(1)+' LUFS';
 // 120, 122.5: a decimal only where there is one
 const fmtBpm=b=>{if(!b)return '';const r=Math.round(b*10)/10;return r%1?r.toFixed(1):String(r)};
-const GROUPS={artist:['artist','artists'],album:['album','albums'],genre:['genre','genres'],folder:['folder','folders'],key:['key','keys'],color:['colour','colours']};
+const GROUPS={artist:['artist','artists'],album:['album','albums'],genre:['genre','genres'],folder:['folder','folders']};
 let LIB=null,LIBROWS=[],LIBSEL=null,LIBPOLL=null,LIBN=0,GENON=null,GENPOLL=null;
-const LIBQ={show:'',sort:'title',desc:false,group:GROUPS[store.get('libgroup')]?store.get('libgroup'):'',in:null};
+const LIBQ={show:'',sort:'title',desc:false,group:store.get('libgroup')===''?'':GROUPS[store.get('libgroup')]?store.get('libgroup'):'artist',in:null};
 $('#libgroup').value=LIBQ.group;
 $('#hypef').innerHTML='<option value="">any</option>'+[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n} or more</option>`).join('');
 const djName=()=>LIB&&LIB.apps&&LIB.apps.length?LIB.apps.join(' or '):'Traktor';
@@ -825,13 +953,14 @@ async function libView(fromInfo){const i=window.INFO;if(!i)return;
  GENON=S.genres||{};genCard();genPoll();
  const f=[{path:S.music,exists:true,main:true},...(S.extra_folders||[])];
  $('#libfolders').innerHTML=f.map(x=>`<div class="extra ${x.exists===false?'missing':''}"><span>📁 ${esc(x.path)}${x.main?' <span class="small">(main)</span>':''}${x.exists===false?' (not found on this computer)':''}</span></div>`).join('')}
-function libBody(append){const b={q:$('#libq').value,show:LIBQ.show,sort:LIBQ.sort,desc:LIBQ.desc,offset:append?LIBROWS.length:0,limit:100};
- const lo=parseFloat($('#bpmlo').value),hi=parseFloat($('#bpmhi').value);if(lo>0)b.bpm_min=lo;if(hi>0)b.bpm_max=hi;
- if($('#keyf').value)b.keys=[$('#keyf').value];const h=+$('#hypef').value;if(h)b.hype_min=h;
+function libBody(append){const P=parseQ($('#libq').value),F=libFilters(),b={q:P.words,show:LIBQ.show,sort:LIBQ.sort,desc:LIBQ.desc,offset:append?LIBROWS.length:0,limit:100};
+ if(F.bpm){if(F.bpm[0]!=null)b.bpm_min=F.bpm[0];if(F.bpm[1]!=null)b.bpm_max=F.bpm[1]}
+ if(F.key)b.keys=F.near?keyNear(F.key):[F.key];if(F.hype)b.hype_min=F.hype;
+ if(F.genre)b.genre=F.genre;if(F.formats&&F.formats.length)b.formats=F.formats;if(F.color)b.color=F.color;
  if(LIBQ.group){b.group=LIBQ.group;if(LIBQ.in!=null)b.in=LIBQ.in}return b}
 async function libLoad(append){const my=++LIBN;let r;try{r=await api('/api/analysis/library',libBody(append))}catch(e){return}
  if(my!==LIBN)return; // a newer search is on its way
- LIB=r;LIBROWS=append?LIBROWS.concat(r.rows):r.rows;drawLibHead();drawGroups();drawLibTable()}
+ LIB=r;LIBROWS=append?LIBROWS.concat(r.rows):r.rows;drawLibHead();drawGroups();drawLibTable();drawQChips();if(!append)$('#libres').scrollTop=0}
 // the numbers (each one a filter), the analysis card and the charts (also while the analysis runs)
 function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
  const tile=(show,cls,n,word,tip)=>`<button type="button" class="tile ${cls} ${LIBQ.show===show?'active':''} ${n?'':'zero'}" data-show="${show}" title="${esc(tip)}"><b>${n.toLocaleString()}</b><span>${word}</span></button>`;
@@ -859,61 +988,33 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
   .map(([k,t])=>`<button type="button" class="fc ${LIBQ.show===k?'on':''}" data-show="${k}">${esc(t)}</button>`).join('')}
 // the browse column: what the songs (under the other filters) are filed under, with counts
 function drawGroups(){const box=$('#grouplist'),G=GROUPS[LIBQ.group];
- if(!G){$('#groupq').classList.add('hidden');box.innerHTML='<p class="small" style="margin:6px 2px" title="The table then shows one artist, album, genre, folder, key or colour at a time. Search, BPM and key still apply.">Pick what to browse by.</p>';return}
+ if(!G){$('#groupq').classList.add('hidden');box.innerHTML='<p class="small" style="margin:6px 2px">Every song, A to Z. Choose Artists, Albums, Genres or Folders above to go through them one at a time.</p>';return}
  const g=LIB&&LIB.groups||[],f=$('#groupq').value.trim().toLowerCase(),list=f?g.filter(([n])=>n.toLowerCase().includes(f)):g,MAX=300,folder=LIBQ.group==='folder',HERE='(songs in this folder)';
  $('#groupq').classList.toggle('hidden',g.length<12&&!f);
- const name=n=>LIBQ.group==='key'&&keyInfo(n)?keyChip(n):LIBQ.group==='color'?cdot(COLORS.indexOf(n))+esc(n):(folder?'📁 ':'')+esc(n);
  // folders open one level at a time: a trail back up, then the folders inside the one open
  const parts=folder&&LIBQ.in?LIBQ.in.split('/'):[];
  const head=folder?`<div class="crumbs"><a data-up="">All folders</a>${parts.map((p,k)=>` › <a data-up="${esc(parts.slice(0,k+1).join('/'))}">${esc(p)}</a>`).join('')}</div>`
   :`<button type="button" class="grp ${LIBQ.in==null?'on':''}" data-all="1"><span>All ${plural(g.length,G[0],G[1])}</span><small>${g.reduce((a,[,c])=>a+c,0).toLocaleString()}</small></button>`;
- box.innerHTML=head+list.slice(0,MAX).map(([n,c])=>folder&&n===HERE?`<div class="grp here"><span>${esc(n)}</span><small>${c.toLocaleString()}</small></div>`
-  :`<button type="button" class="grp ${!folder&&LIBQ.in===n?'on':''}" data-in="${esc(folder?parts.concat(n).join('/'):n)}"><span>${name(n)}</span><small>${c.toLocaleString()}</small></button>`).join('')+
-  (list.length>MAX?`<p class="small" style="margin:6px 2px">${(list.length-MAX).toLocaleString()} more: type above to find one.</p>`:'')+(g.length&&!list.length?'<p class="small" style="margin:6px 2px">None match.</p>':'')}
+ const row=([n,c])=>folder&&n===HERE?`<div class="grp here"><span>${esc(n)}</span><small>${c.toLocaleString()}</small></div>`
+  :`<button type="button" class="grp ${!folder&&LIBQ.in===n?'on':''}" data-in="${esc(folder?parts.concat(n).join('/'):n)}"><span>${folder?'📁 ':''}${esc(n)}</span><small>${c.toLocaleString()}</small></button>`;
+ // artists with one song fold into one row (open it to see them)
+ const ones=LIBQ.group==='artist'&&!f?list.filter(([,c])=>c===1):[],fold=ones.length>5,main=fold?list.filter(([,c])=>c>1):list;
+ box.innerHTML=head+main.slice(0,MAX).map(row).join('')+(main.length>MAX?`<p class="small" style="margin:6px 2px">${(main.length-MAX).toLocaleString()} more: type above to find one.</p>`:'')+
+  (fold?`<button type="button" class="grp fold" data-fold="1" aria-expanded="${GROUPFOLD}"><span>${GROUPFOLD?'▾':'▸'} ${plural(ones.length,'artist')} with one song</span><small>${ones.length.toLocaleString()}</small></button>`+(GROUPFOLD?ones.slice(0,MAX).map(row).join(''):''):'')+
+  (g.length&&!list.length?'<p class="small" style="margin:6px 2px">None match.</p>':'')}
 // where a song's sound stops (suspect ones marked, why on hover)
 const kHz=c=>(c/1000).toFixed(1)+' kHz';
 const highs=x=>x.suspect?`<span class="tag guess" title="${esc(x.suspect)}">suspect</span>${x.cut?' '+kHz(x.cut):''}`:x.cut?kHz(x.cut):x.cut===0?'<span title="No sharp cut: the sound goes on to the top, or fades out gently">no cut</span>':'';
 function drawLibTable(){const r=LIB,hy=r.hyped>0||!!$('#hypef').value,col=(k,t,c)=>`<th data-sort="${k}" class="${LIBQ.sort===k?'on':''} ${c||''}">${t}${LIBQ.sort===k?(LIBQ.desc?' ↓':' ↑'):''}</th>`;
- $('#libres').innerHTML=LIBROWS.length?`<table class="plain"><thead><tr><th></th>${col('title','Song')}${col('bpm','BPM')}${col('key','Key')}${hy?col('hype','Hype'):''}${col('lufs','Loudness','c-lufs')}${col('cut','<span title="Where the sound stops. An MP3 encoder cuts the highs off: a sharp stop below 19 kHz is suspect.">Highs</span>','c-highs')}${col('secs','Length','c-len')}</tr></thead><tbody>`+
-  LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td>${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.genre_differs?` <span class="tag intk" title="${esc('Found online: '+x.online.genres.join(', '))}">genre differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
-   `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs">${fmtLufs(x.lufs)}</td><td class="small c-highs">${highs(x)}</td><td class="small c-len">${fmtSecs(x.secs)}</td></tr>`).join('')+'</tbody></table>'
+ $('#libres').innerHTML=LIBROWS.length?`<table class="plain libt"><thead><tr><th class="c-play"></th>${col('title','Song','c-song')}${col('bpm','BPM','c-bpm')}${col('key','Key','c-key')}${hy?col('hype','Hype','c-hype'):''}${col('lufs','Loudness','c-lufs full-only')}${col('cut','<span title="Where the sound stops. An MP3 encoder cuts the highs off: a sharp stop below 19 kHz is suspect.">Highs</span>','c-highs full-only')}${col('secs','Length','c-len')}</tr></thead><tbody>`+
+  LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td class="c-song" title="${esc(x.artist+' – '+x.title)}">${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.genre_differs?` <span class="tag intk" title="${esc('Found online: '+x.online.genres.join(', '))}">genre differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
+   `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs full-only">${fmtLufs(x.lufs)}</td><td class="small c-highs full-only">${highs(x)}</td><td class="small c-len">${fmtSecs(x.secs)}</td></tr>`).join('')+'</tbody></table>'
   :`<p class="small">${r.total?'No songs match.':'Your library is empty, or still being read.'}</p>`;
  $('#libcount').textContent=r.matched?`${LIBROWS.length.toLocaleString()} of ${r.matched.toLocaleString()} songs`:'';
  $('#libmore').classList.toggle('hidden',LIBROWS.length>=r.matched);syncPlay()}
-function drawDrawer(x){const d=$('#drawer');LIBSEL=x;if(!x){d.classList.add('hidden');return}d.classList.remove('hidden');
- const tkc=camelotOf(x.tk_key),app=esc(x.app||'Traktor'),ki=keyInfo(x.camelot);
- d.innerHTML=`<div class="row" style="justify-content:space-between;align-items:flex-start"><div class="vtitle"><h2 class="panelh" style="margin:0">${cdot(x.tk_color)}${esc(x.title)}</h2><span class="small">${esc(x.artist)}${x.album?' · '+esc(x.album):''}</span></div><button type="button" id="drclose" aria-label="Close">✕</button></div>
- <dl class="kv" style="margin-top:12px">
-  <dt>BPM</dt><dd>${fmtBpm(x.bpm)||'–'}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}</dd>
-  <dt>Key</dt><dd>${x.camelot?`${keyChip(x.camelot)} ${ki&&KEYNOTE!=='musical'?esc(ki.long):''}`:'–'}${x.tk_key?` <span class="small">· ${app} ${tkc?keyChip(tkc):esc(x.tk_key)}</span>`:''}</dd>
-  <dt>Loudness</dt><dd>${x.lufs!=null?fmtLufs(x.lufs)+(x.lra!=null?` <span class="small">· range ${x.lra.toFixed(1)} LU</span>`:''):'–'}</dd>
-  <dt>Length</dt><dd>${fmtSecs(x.secs)||'–'}</dd>
-  ${x.suspect||x.cut!=null?`<dt>Highs</dt><dd>${x.suspect?`<span style="color:var(--warn)">⚠ Suspect: ${esc(x.suspect)}.</span>`:x.cut?`The sound stops at ${kHz(x.cut)}.`:'No sharp cut: the sound goes on to the top.'}${x.kbps?` <span class="small">· ${x.kbps} kbps</span>`:''}</dd>`:''}
-  ${x.genre_shown?`<dt>Genre</dt><dd>${esc(x.genre_shown)}</dd>`:''}
-  ${x.online?`<dt>Online</dt><dd>${x.online.genres.length?`${esc(x.online.genres.join(', '))} <span class="small">· ${esc(x.online.from.join(', '))}, for its ${x.online.level}</span>`:'<span class="small">nothing found</span>'}</dd>`:''}
-  ${x.app&&(x.tk_color||x.tk_hype||x.tk_rating)?`<dt>${app}</dt><dd>${x.tk_color?cdot(x.tk_color)+COLORS[x.tk_color]+' ':''}${x.tk_hype?`${hypeChip(x.tk_hype)} hype `:''}${stars(x.tk_rating)}</dd>`:''}
-  <dt>File</dt><dd><span class="fmt" style="margin:0">${esc(x.ext.toUpperCase())}</span> ${kb(x.size)}<div class="path">${esc(x.rel)}</div></dd>
-  ${x.tk_cues?`<dt>Cues</dt><dd>${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
-  ${x.error?`<dt>Problem</dt><dd style="color:var(--bad)">${esc(x.error)}</dd>`:''}
- </dl>
- ${x.suspect?'<p class="small">An encoder cuts the highs off, and making a FLAC of the file later doesn\'t bring them back. Suspect, not proven fake: a few masters are cut that low on purpose. Listen to the hi-hats on a good system before you play it out.</p>':''}
- ${x.genre_differs?`<p class="small">Its genre${x.app&&x.genre_shown?` (from ${app})`:''} says something else than the genres found online.</p>`:''}
- ${x.differs?`<p class="small">${app} has another BPM or key for this song. Rekordbox sticks get ${app}'s, with its beat grid and cue points.</p>`:''}
- ${x.app&&(x.tk_color||x.tk_rating||x.genre_shown)?`<p class="small">${app}'s colour, stars, genre and comment go on rekordbox sticks too.</p>`:''}
- <div class="row" style="margin-top:10px"><button type="button" class="play big" data-play="${esc(x.path)}" data-label="Listen">▶ Listen</button>${x.camelot?'<button type="button" id="drfits">Songs that fit after this one</button>':''}</div>
- <div id="drfitslist" class="small" style="margin-top:8px"></div>
- <p class="small" style="margin:12px 0 0">Look it up: ${lookLinks(x)}${genOn()?` · <a href="#" id="drgen">check its genre online</a>`:''}</p>`;
- const dg=$('#drgen');if(dg)dg.onclick=async e=>{e.preventDefault();if(dg.textContent!=='check its genre online')return;dg.textContent='checking…';
-  const err=await genCheck({paths:[x.path],again:true},x.path);if(err){dg.textContent='check its genre online';dg.title=err;$('#drfitslist').innerHTML=`<p style="color:var(--bad)">${esc(err)}</p>`}};
- $('#drclose').onclick=()=>{drawDrawer(null);drawLibTable()};
- const df=$('#drfits');if(df)df.onclick=async()=>{$('#drfitslist').textContent='Looking…';const r=await api('/api/analysis/fits',{paths:[x.path],limit:12});
-  const g=fitsGenres(r);
-  $('#drfitslist').innerHTML=(r.rows&&r.rows.length?(g?`<p style="margin:0 0 6px">In its genres (${g}):</p>`:'')+r.rows.map(f=>fitRow(f,false)).join(''):`<p class="small">${esc(r.why||'Nothing close enough in your analysed library.')}</p>`)+fitsNote(r);syncPlay()};
- syncPlay()}
 $('#libres').onclick=e=>{const t=e.target;if(t.dataset.play){playToggle(t);return}
  const th=t.closest('th[data-sort]');if(th){const k=th.dataset.sort;LIBQ.desc=LIBQ.sort===k?!LIBQ.desc:false;LIBQ.sort=k;libLoad(false);return}
- const tr=t.closest('tr[data-k]');if(tr){drawDrawer(LIBROWS[+tr.dataset.k]);drawLibTable();if(innerWidth<1180)$('#drawer').scrollIntoView({behavior:'smooth'})}};
-$('#drawer').addEventListener('click',e=>{const t=e.target;if(t.dataset.play)playToggle(t)});
+ const tr=t.closest('tr[data-k]');if(tr){drawDrawer(LIBROWS[+tr.dataset.k]);drawLibTable()}};
 // ---- genres online (Settings → Genres)
 const GSRC={mb:'MusicBrainz',dc:'Discogs',lf:'Last.fm'};
 const genOn=()=>GENON&&Object.keys(GSRC).some(k=>GENON[k]);
@@ -957,15 +1058,15 @@ async function genCheck(body,open){$('#gentext').textContent='Starting…';$('#g
  if(r.error){$('#gentext').innerHTML=`<span style="color:var(--bad)">${esc(r.error)}</span>`;return r.error}genPoll(open,true)}
 $('#gengo').onclick=()=>{const all=$('#genscope').value==='all',b=libBody(false);delete b.offset;delete b.limit;genCheck({filter:all?{}:b,again:$('#genagain').checked})};
 $('#genstop').onclick=async()=>{await api('/api/genres/stop',{});genPoll(null,true)};
-$('#libgo').onclick=()=>libLoad(false);$('#libq').onkeydown=e=>{if(e.key==='Enter')libLoad(false)};
-['#bpmlo','#bpmhi','#keyf','#hypef'].forEach(s=>$(s).addEventListener('change',()=>libLoad(false)));
+$('#libgo').onclick=libSearch;$('#libq').onkeydown=e=>{if(e.key==='Enter')libSearch()};
+['#bpmlo','#bpmhi','#keyf','#hypef'].forEach(s=>$(s).addEventListener('change',()=>{libFromInputs();libLoad(false)}));
 $('#libmore').onclick=()=>libLoad(true);
 const showClick=e=>{const b=e.target.closest('[data-show]');if(b){LIBQ.show=b.dataset.show===LIBQ.show&&b.dataset.show?'':b.dataset.show;libLoad(false);return}
- const k=e.target.closest('[data-key]');if(k){$('#keyf').value=k.dataset.key;libLoad(false)}};
+ const k=e.target.closest('[data-key]');if(k){LIBF.key=k.dataset.key;LIBF.near=false;libSync();libLoad(false)}};
 $('#libtiles').onclick=showClick;$('#libchips').onclick=showClick;$('#chartbody').onclick=showClick;
 $('#libgroup').onchange=e=>{LIBQ.group=e.target.value;LIBQ.in=null;$('#groupq').value='';store.set('libgroup',LIBQ.group);libLoad(false)};
 $('#groupq').oninput=drawGroups;
-$('#grouplist').onclick=e=>{const up=e.target.closest('[data-up]');if(up){LIBQ.in=up.dataset.up||null;$('#groupq').value='';libLoad(false);return}
+$('#grouplist').onclick=e=>{if(e.target.closest('[data-fold]')){GROUPFOLD=!GROUPFOLD;drawGroups();return}const up=e.target.closest('[data-up]');if(up){LIBQ.in=up.dataset.up||null;$('#groupq').value='';libLoad(false);return}
  const b=e.target.closest('button.grp');if(!b)return;
  if(LIBQ.group==='folder'){LIBQ.in=b.dataset.in;$('#groupq').value=''}else LIBQ.in=b.dataset.all||LIBQ.in===b.dataset.in?null:b.dataset.in;libLoad(false)};
 $('#anascope').onchange=()=>{if($('#anascope').value==='folder')pick($('#br_ana'),window.INFO?.root||'~','Analyse this folder',f=>{ANAFOLDER=f;const o=$('#anascope').querySelector('option[value=folder]');o.textContent='Folder: '+f.split(/[\\/]/).filter(Boolean).pop();});else ANAFOLDER=''};
@@ -1006,8 +1107,8 @@ function loadFile(f){LISTNAME=f.name.replace(/\.[^.]+$/,'');const r=new FileRead
 // the head of the Set view, and which parts show: the empty start, or the set and its panel
 function setHead(){const n=RESULTS.length;$('#setname').textContent=n?LISTNAME:'Your set';
  if(n)$('#setsub').textContent=`${plural(n,'song')} on your list`;
- $('#listcard').classList.toggle('hidden',!!n&&!PASTEOPEN);$('#results').classList.toggle('hidden',!n);
- $('#pastebtn').textContent=PASTEOPEN&&!$('#pastebox').classList.contains('hidden')?'Hide the paste box':'Paste songs'}
+ $('#listcard').classList.toggle('hidden',!!n&&!PASTEOPEN);const fo=!n&&WT==='stick'&&!!ADD.src;$('#results').classList.toggle('hidden',!n&&!fo);$('#results').classList.toggle('nolist',!n);$('#setmain').classList.toggle('hidden',!n);
+ $('#pastebtn').textContent=PASTEOPEN&&!$('#pastebox').classList.contains('hidden')?'Hide the paste box':'Paste songs';drawSteps()}
 async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';if(location.hash!=='#set'&&VIEW!=='set')location.hash='#set';
  const first=$('#libinfo').textContent.includes('first time');
  $('#setsub').textContent='Looking for your songs…'+(first?' (waiting for the library to finish reading - only slow the very first time)':'');
@@ -1148,7 +1249,7 @@ function render(){outDraw();
  $('#go').textContent=!sel.length&&keep.length?`Make the playlist (${plural(keep.length,'song')} already there)`:`Copy ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length&&!keep.length;
  $('#copybartext').textContent=sel.length?`${plural(sel.length,'song')} · ${kb(bytes)}`:keep.length?`${plural(keep.length,'song')} already there`:'No songs ticked';
  $('#gohint').textContent=sel.length?kb(bytes)+(keep.length?` · the playlist also lists ${plural(keep.length,'song')} already there`:''):'';
- drawToStick();renderSoul();syncPlay()}
+ drawSteps();if(WT==='playlist')wtPlaylist();if(WT==='stick'&&ADD.label)ADD.label();renderSoul();syncPlay()}
 // draw a table body again, replacing only the rows that changed, and none while the mouse is down,
 // a menu is open or words are typed in it: the Set table is drawn again every 1.5 s while Soulseek
 // searches, and a press, a menu or typing used to be lost to it. rows: [key, html]
@@ -1309,8 +1410,7 @@ function followRb(job,stick,P,onEnd){P.wrap.classList.remove('hidden');P.bar.sty
   onEnd(h)};tick()}
 
 // ---- Sticks: what's on each stick, and adding the set or a folder to one
-// TOSTICK: the stick a list was loaded for (from its DJ-app buttons), so Set offers the way back
-let STICKS=[],STICK=null,STICKBUSY=false,TOSTICK=null;const STICKMSG={},STICKKIND={};
+let STICKS=[],STICK=null,STICKBUSY=false;const STICKMSG={},STICKKIND={};
 // "Add to this stick", kept while it's drawn again: what goes on (the set in Set or a folder; null:
 // the set once one is loaded), the folder, names typed (per set or folder), and the set's songs
 // already in its folder on a plain stick ({key: stick + name, set of paths})
@@ -1343,11 +1443,8 @@ const STTIP={name_rb:'The playlist the decks show under PLAYLIST in the stick\'s
  conv_rb:'Older decks (CDJ-900/2000, CDJ-2000NXS, XDJ-1000, XDJ-RX…) can\'t play FLAC, ALAC, Ogg or hi-res files. On a rekordbox stick only MP3, and WAV/AIFF at 44.1/48 kHz, are copied as they are; everything else (AAC too) is converted for the stick - your library\'s files are never changed. Opus, WMA, APE and WavPack also need ffmpeg. CDJ-2000NXS2, CDJ-3000 and newer play FLAC: pick “Leave them as they are” for those (Ogg Vorbis files, files above 96 kHz or 24-bit, lossless files below 44.1 kHz and anything below 16 kHz still won\'t play; dubplate warns you about those).',
  conv_usb:'Older Pioneer decks (CDJ-900/2000, XDJ-1000, XDJ-RX) can\'t play FLAC, ALAC, Opus/Ogg or hi-res files. Those are converted: AIFF keeps the full quality (bigger files), MP3 320 is about a quarter of the size and sounds the same to nearly everyone. MP3, AAC, WAV and AIFF that the decks already play are copied unchanged. Tags and artwork are kept.'};
 // Set's way to the decks: a line to Sticks, or (a list loaded from a stick to check) a button back to it
-function drawToStick(){const s=TOSTICK&&STICKS.find(x=>x.path===TOSTICK),el=$('#tostick');
- const h=s?`<button class="primary" type="button" data-tostick>Put it on ${esc(s.name)} →</button>`:'For the decks: make a USB stick in <a href="#sticks" data-tostick>Sticks →</a>';
- if(el._h!==h){el.innerHTML=h;el._h=h}}
-$('#tostick').addEventListener('click',e=>{if(!e.target.closest('[data-tostick]'))return;e.preventDefault();
- const s=TOSTICK&&STICKS.find(x=>x.path===TOSTICK);if(s)STICK=s;ADD.src='set';location.hash='#sticks'});
+// (Set's way to the decks is its Where-to panel now)
+function drawToStick(){}
 // ffmpeg converts what older decks can't play for plain sticks: without it, a word on getting it
 function drawFfmpeg(){const el=$('#st_ffmpeg'),i=window.INFO;if(!el||!i)return;
  if(i.ffmpeg){el.innerHTML='';return}
@@ -1362,14 +1459,14 @@ async function stickThere(s,name){const srcs=setSongs().map(([r])=>r.file.path);
 async function loadSticks(){let r;try{r=await api('/api/sticks')}catch(e){r={sticks:[]}}
  const picked=STICKS.filter(s=>s.picked&&!(r.sticks||[]).some(x=>x.path===s.path));STICKS=[...(r.sticks||[]),...picked];
  if(STICK){const n=STICKS.find(s=>s.path===STICK.path);if(n)STICK=n}
- drawStickList();if(!STICK&&STICKS.length===1)STICK=STICKS[0];if(!STICKBUSY)drawStick()} // (a stick being written keeps its progress)
+ STICKSAT=Date.now();drawStickList();if(!STICK&&STICKS.length===1)STICK=STICKS[0];if(!STICKBUSY){drawStick();drawStickAdd()}} // (a stick being written keeps its progress)
 function drawStickList(){$('#sticklist').innerHTML=STICKS.length?STICKS.map((s,k)=>`<button type="button" class="stick ${STICK&&STICK.path===s.path?'on':''}" data-k="${k}"><b>${s.warning&&s.warning.bad?'<span style="display:inline;font-size:inherit;color:var(--bad)" title="Your decks won&#39;t read this stick as it is">⚠</span> ':''}${esc(s.name)}</b><span>${s.rekordbox?`rekordbox${s.engine&&s.engine!=='other'?' + Engine DJ':''} library · ${plural(s.playlists.length,'playlist')}`:s.sets.length?plural(s.sets.length,'set folder'):s.error?'not readable':'empty'}</span><span>${s.free?esc(s.free)+' free'+(s.total?' of '+esc(s.total):''):''}</span></button>`).join('')
   :'<p class="small" style="margin:0 0 8px">No USB sticks found. Plug one in and click <b>Look again</b>, or choose a folder.</p>'}
 $('#sticklist').onclick=e=>{const b=e.target.closest('[data-k]');if(!b||STICKBUSY)return;STICK=STICKS[+b.dataset.k];drawStickList();drawStick()};
 $('#sticksreload').onclick=()=>{if(!STICKBUSY)loadSticks()};
 $('#stickpick').onclick=()=>{const b=$('#br_stick');if(b.style.display==='block'){b.style.display='none';return}
  pick(b,STICK?STICK.path:'~','Use this as the stick',async f=>{const s=await api('/api/stick?path='+encodeURIComponent(f));s.picked=true;STICKS=STICKS.filter(x=>x.path!==s.path);STICKS.push(s);STICK=s;drawStickList();drawStick()})};
-async function refreshStick(){if(!STICK)return;const s=await api('/api/stick?path='+encodeURIComponent(STICK.path));s.picked=STICK.picked;STICKS=STICKS.map(x=>x.path===s.path?s:x);STICK=s;drawStickList();drawStick()}
+async function refreshStick(){if(!STICK)return;const s=await api('/api/stick?path='+encodeURIComponent(STICK.path));s.picked=STICK.picked;STICKS=STICKS.map(x=>x.path===s.path?s:x);STICK=s;drawStickList();drawStick();if(!STICKBUSY)drawStickAdd()}
 // before a stick is made: its songs that may not sound as good as their files say (from the
 // analysis; the ones not analysed yet can be, from here)
 const QUAL={key:'',res:null,t:null};
@@ -1386,25 +1483,40 @@ async function stickQuality(again){if(!$('#st_quality'))return;
  clearTimeout(QUAL.t);if(r.analysing&&un)QUAL.t=setTimeout(()=>stickQuality(true),2000);
  const a=$('#st_qcheck');if(a)a.onclick=async()=>{a.textContent='Starting…';let s;try{s=await api('/api/analysis/start',{paths:r.unchecked})}catch(e){s={error:'dubplate didn\'t answer.'}}
   if(s.error){a.outerHTML=`<span style="color:var(--bad)">${esc(s.error)}</span>`;return}stickQuality(true)}}
+// Sticks: what's on the chosen stick, what the decks played, its backups. Putting a set or a
+// folder on it is in Set → Where to → USB stick
 function drawStick(){const s=STICK,m=$('#stickmain');
  if(!s){m.innerHTML='<section class="card"><p class="small" style="margin:0">Plug in a USB stick and pick it on the left, or choose a folder to use as one.</p></section>';return}
+ m.innerHTML=`<section class="card"><div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:8px"><h2 class="panelh" style="margin:0;overflow-wrap:anywhere">${esc(s.name)}</h2><span class="row"><button type="button" data-put="set" title="Set → Where to → USB stick, with this stick">Put a set on it…</button><button type="button" data-put="folder" title="A whole folder of songs, no list needed">Put a folder on it…</button></span></div>
+   ${s.warning?`<div class="banner ${s.warning.bad?'bad':'warn'}" style="margin:0 0 12px">⚠ ${esc(s.warning.text)} <button type="button" class="tip" data-tip="${esc(FMTTIP)}">?</button></div>`:''}
+   <p class="small" style="margin:0 0 10px;overflow-wrap:anywhere">${esc(s.path)}${s.format?` · ${esc(s.format.fs)}${s.format.map?' ('+esc(s.format.map)+')':''}`:''}${s.free?` · ${esc(s.free)} free${s.total?' of '+esc(s.total):''}`:''}</p>
+   ${s.error?`<p class="err">${esc(s.error)}</p>`:''}
+   ${s.rekordbox?(s.playlists.length?`<table class="plain"><thead><tr><th>Playlist</th><th>Songs</th></tr></thead><tbody>${s.playlists.map(p=>`<tr><td>${esc(p.name)}</td><td class="small">${p.songs}</td></tr>`).join('')}</tbody></table>`:'<p class="small">A rekordbox library with no playlists yet.</p>')+`<p class="small" style="margin:8px 0 0">${plural(s.tracks,'song')} in its rekordbox library.</p>`:'<p class="small">No rekordbox library yet.</p>'}
+   ${s.engine&&s.engine!=='other'?`<p class="small" style="margin:6px 0 0">Also an Engine DJ library for Denon, Numark and RANE decks (${esc(s.engine)}), with the same playlists.</p>`:s.engine==='other'?`<p class="small" style="margin:6px 0 0">It also has an Engine DJ library that dubplate didn't make.</p>`:''}
+   ${s.sets.length?`<h3 class="subh" style="margin-top:14px">Set folders</h3><table class="plain"><thead><tr><th>Folder</th><th>Songs</th></tr></thead><tbody>${s.sets.map(f=>`<tr><td>${esc(f.name)}</td><td class="small">${f.songs}</td></tr>`).join('')}</tbody></table>`:''}
+  </section>
+  ${s.rekordbox?'<section class="card"><h2 class="panelh">Played on this stick</h2><div id="st_played" class="small">Reading what the decks played…</div></section>':''}
+  ${s.rekordbox||!s.sets.length?`<section class="card"><h2 class="panelh">Backups of this stick's library</h2><div id="st_backups" class="small"></div><div id="sk_done"></div></section>`:''}`;
+ m.querySelectorAll('[data-put]').forEach(b=>b.onclick=()=>{if(STICKBUSY)return;ADD.src=b.dataset.put;wtGo(s)});
+ if(s.rekordbox||!s.sets.length)backupsUI(s.path,$('#st_backups'),$('#sk_done'),()=>VIEW==='sticks'&&STICK===s,refreshStick);
+ if(s.rekordbox)playedUI(s)}
+// Set → Where to → USB stick: what goes on the chosen stick (this set, or a whole folder), how
+// (a rekordbox playlist or a plain set folder), and making it
+function drawStickAdd(){const box=$('#wt_stickadd');if(!box)return;if(!STICK&&STICKS.length){STICK=STICKS[0];drawStickList();drawStick()}wtSticksDraw();const s=STICK;
+ if(!s){box.innerHTML='<p class="small" style="margin:10px 0 0">Plug in a USB stick and click ↻, or choose a folder to use as one.</p>';ADD.label=null;return}
  const I=window.INFO||{},away=I.here===false,kind=away?'usb':(STICKKIND[s.path]||(s.rekordbox||!s.sets.length?'rb':'usb')),src=addSrc();
  const seg=(attr,v,on,label,off)=>`<button type="button" role="radio" data-${attr}="${v}" class="${on?'on':''}" aria-checked="${on}" ${off?`disabled title="${esc(off)}"`:''}>${label}</button>`;
- const apps=[['traktor','Traktor playlist'],['mixxx','Mixxx playlist or crate'],['serato','Serato crate'],['rekordbox','rekordbox playlist'],['virtualdj','VirtualDJ list'],['engine','Engine DJ playlist']].filter(([a])=>I[a]);
- m.innerHTML=`<div class="grid2">
-  <section class="card"><h2 class="panelh">Add to this stick</h2>
-   ${s.warning?`<div class="banner ${s.warning.bad?'bad':'warn'}" style="margin:0 0 14px">⚠ ${esc(s.warning.text)} <button type="button" class="tip" data-tip="${esc(FMTTIP)}">?</button></div>`:''}
-   <h3 class="subh">1. What</h3>
-   <div class="seg" role="radiogroup" aria-label="What goes on the stick">${seg('src','set',src==='set','The set in Set')}${seg('src','folder',src==='folder','A folder')}</div>
+ box.innerHTML=`${s.warning?`<div class="banner ${s.warning.bad?'bad':'warn'}" style="margin:10px 0 0">⚠ ${esc(s.warning.text)} <button type="button" class="tip" data-tip="${esc(FMTTIP)}">?</button></div>`:''}
+   <h3 class="subh" style="margin-top:14px">What</h3>
+   <div class="seg" role="radiogroup" aria-label="What goes on the stick">${seg('src','set',src==='set','This set')}${seg('src','folder',src==='folder','A whole folder')}</div>
    ${src==='set'?'<p class="small" id="st_what" style="margin:8px 0 0"></p>'
     :`<div class="row" style="margin-top:8px"><input type="text" id="st_folder" placeholder="a folder of songs" spellcheck="false" value="${esc(ADD.folder)}"><button type="button" id="st_browse">Browse…</button></div><div class="browser" id="br_st"></div>
-   <p class="small" style="margin:6px 0 0">Every song in it and the folders inside it, in name order.</p>`}
-   ${apps.length?`<p class="small" style="margin:10px 0 0">Or check one from your DJ app in Set first: ${apps.map(([a,l])=>`<button type="button" class="mini" data-app="${a}">${l}…</button>`).join(' ')}</p>`:''}
-   <h3 class="subh" style="margin-top:18px">2. How</h3>
+   <p class="small" style="margin:6px 0 0">Every song in it and the folders inside it, in name order. No list needed.</p>`}
+   <h3 class="subh" style="margin-top:16px">How</h3>
    <div class="seg" role="radiogroup" aria-label="How it goes on the stick">${seg('kind','rb',kind==='rb','🎛 rekordbox playlist',away&&AWAY)}${seg('kind','usb',kind==='usb','💾 plain set folder')}</div>
    <p class="small" style="margin:8px 0 0">${kind==='rb'?'In the decks\' library browser under <b>PLAYLIST</b>, with BPM, key, beat grids and waveforms. Each song is analysed once and remembered, and the stick\'s library is backed up before anything is written. Use a <b>FAT32</b> (or exFAT for newer decks) stick. Made with <a href="https://github.com/chrisle/rbxport" target="_blank" rel="noopener">rbxport</a>\'s engine.'
     :'A numbered folder for the deck\'s <b>folder</b> view. Use a stick formatted as <b>FAT32</b>, the one format every Pioneer deck reads.'}</p>
-   <h3 class="subh" style="margin-top:18px">3. Make it</h3>
+   <h3 class="subh" style="margin-top:16px">Make it</h3>
    <label class="stackl"><span>${kind==='rb'?'Playlist name':'Folder name on the stick'}<button type="button" class="tip" data-tip="${esc(STTIP['name_'+kind])}">?</button></span><input type="text" id="st_name" spellcheck="false" value="${esc(addName())}"></label>
    <label class="stackl"><span>Songs older decks can't play become<button type="button" class="tip" data-tip="${esc(STTIP['conv_'+kind])}">?</button></span><select id="st_conv">${CONVS[kind].map(([v,l])=>`<option value="${v}" ${convNow(kind)===v?'selected':''}>${l}</option>`).join('')}</select></label>
    ${kind==='rb'?'<p class="small" id="st_flac" style="margin:4px 0 0;color:var(--warn)"></p>':''}
@@ -1413,21 +1525,8 @@ function drawStick(){const s=STICK,m=$('#stickmain');
    <div id="st_quality" class="small" style="margin:12px 0 0"></div>
    <div class="row" style="margin-top:14px"><button class="primary" type="button" id="st_go"></button><span class="small" id="st_hint"></span></div>
    <div id="st_progress" class="hidden"><div class="bar"><i id="st_bar"></i></div><div class="small" id="st_text"></div></div>
-   <div id="st_done">${STICKMSG[s.path]||''}</div>
-  </section>
-  <div>
-   <section class="card"><h2 class="panelh">On the stick</h2>
-    <p class="small" style="margin:-6px 0 10px;overflow-wrap:anywhere">${esc(s.path)}${s.format?` · ${esc(s.format.fs)}${s.format.map?' ('+esc(s.format.map)+')':''}`:''}${s.free?` · ${esc(s.free)} free${s.total?' of '+esc(s.total):''}`:''}</p>
-    ${s.error?`<p class="err">${esc(s.error)}</p>`:''}
-    ${s.rekordbox?(s.playlists.length?`<table class="plain"><thead><tr><th>Playlist</th><th>Songs</th></tr></thead><tbody>${s.playlists.map(p=>`<tr><td>${esc(p.name)}</td><td class="small">${p.songs}</td></tr>`).join('')}</tbody></table>`:'<p class="small">A rekordbox library with no playlists yet.</p>')+`<p class="small" style="margin:8px 0 0">${plural(s.tracks,'song')} in its rekordbox library.</p>`:'<p class="small">No rekordbox library yet.</p>'}
-    ${s.engine&&s.engine!=='other'?`<p class="small" style="margin:6px 0 0">Also an Engine DJ library for Denon, Numark and RANE decks (${esc(s.engine)}), with the same playlists.</p>`:s.engine==='other'?`<p class="small" style="margin:6px 0 0">It also has an Engine DJ library that dubplate didn't make.</p>`:''}
-    ${s.sets.length?`<h3 class="subh" style="margin-top:14px">Set folders</h3><table class="plain"><thead><tr><th>Folder</th><th>Songs</th></tr></thead><tbody>${s.sets.map(f=>`<tr><td>${esc(f.name)}</td><td class="small">${f.songs}</td></tr>`).join('')}</tbody></table>`:''}
-   </section>
-   ${s.rekordbox?'<section class="card"><h2 class="panelh">Played on this stick</h2><div id="st_played" class="small">Reading what the decks played…</div></section>':''}
-   ${kind==='rb'||s.rekordbox?`<section class="card"><h2 class="panelh">Backups of this stick's library</h2><div id="st_backups" class="small"></div></section>`:''}
-  </div>
- </div>`;
- const nm=$('#st_name'),cv=$('#st_conv'),go=$('#st_go'),hint=$('#st_hint');
+   <div id="st_done">${STICKMSG[s.path]||''}</div>`;
+ const m=box,nm=$('#st_name'),cv=$('#st_conv'),go=$('#st_go'),hint=$('#st_hint');
  const name=()=>nm.value.trim()||addName();
  const thereNow=()=>kind==='usb'&&ADD.there&&ADD.there.key===s.path+'\n'+name()?ADD.there.set:null;
  // the button, and for the set: how many songs go on, and how many a plain stick has already
@@ -1435,15 +1534,13 @@ function drawStick(){const s=STICK,m=$('#stickmain');
   if(src==='folder'){go.textContent=kind==='rb'?'Make the playlist':'Copy the folder';go.disabled=STICKBUSY;return}
   const all=setSongs(),extra=all.filter(([r])=>!r.checked),th=thereNow(),on=th?all.filter(([r])=>th.has(r.file.path)).length:0,n=all.length-on;
   $('#st_what').innerHTML=RESULTS.length?`<b>${esc(LISTNAME)}</b> · ${plural(all.length,'song')}`+(extra.length?`, ${extra.length} of them already in your folder${extra.some(([r])=>!r.copied)?' or DJ app':''} (a stick has its own memory)`:'')+(on?` · <b>${on} already on this stick</b>, left out`:'')
-   :'No set loaded yet. <button type="button" class="mini" id="st_toset">Go to Set…</button>';
-  const ts=$('#st_toset');if(ts)ts.onclick=()=>{TOSTICK=s.path;ADD.src='set';location.hash='#set'};
+   :'No list loaded yet: load one in step 1, or choose <b>A whole folder</b>.';
   go.textContent=kind==='rb'?`Make the playlist with ${plural(n,'song')}`:n||!on?`Copy ${plural(n,'song')} to the stick`:'They\'re all on the stick already';
   go.disabled=STICKBUSY||!n};
  label();stickQuality();
  const check=()=>{if(kind==='usb'&&src==='set'&&RESULTS.length)stickThere(s,name())};
- m.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{if(STICKBUSY||src===b.dataset.src)return;ADD.src=b.dataset.src;drawStick()});
- m.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{if(STICKBUSY||kind===b.dataset.kind)return;STICKKIND[s.path]=b.dataset.kind;drawStick()});
- m.querySelectorAll('[data-app]').forEach(b=>b.onclick=()=>{const a=b.dataset.app;TOSTICK=s.path;ADD.src='set';LISTNAME={traktor:'Traktor',mixxx:'Mixxx',serato:'Serato',rekordbox:'rekordbox',virtualdj:'VirtualDJ',engine:'Engine DJ'}[a];match({source:a})});
+ m.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{if(STICKBUSY||src===b.dataset.src)return;ADD.src=b.dataset.src;drawStickAdd();setHead()});
+ m.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{if(STICKBUSY||kind===b.dataset.kind)return;STICKKIND[s.path]=b.dataset.kind;drawStickAdd()});
  nm.oninput=()=>{ADD.names[addKey()]=nm.value;label();clearTimeout(ADD.t);ADD.t=setTimeout(check,500)};
  const flacNote=()=>{const el=$('#st_flac');if(!el)return;const no=cv.value==='none'?noFlac():[];el.textContent=no.length?`Your ${no.join(', ')} won't play FLAC or ALAC files left as they are.`:''};
  cv.onchange=()=>{CONV[kind]=cv.value;store.set(kind==='rb'?'rb_convert':'usb_format',cv.value);flacNote()};flacNote();
@@ -1457,17 +1554,14 @@ function drawStick(){const s=STICK,m=$('#stickmain');
   else{const th=thereNow(),songs=setSongs().filter(([r])=>!(th&&th.has(r.file.path)));if(!songs.length)return;
    body=kind==='rb'?{stick:s.path,name:nmv,convert:conv,engine:eng,items:songs.map(([r])=>({src:r.file.path,rel:r.file.rel}))}
     :{dest:s.path,mode:'usb',usb_format:conv,usb_name:nmv,items:songs.map(([r,n])=>({src:r.file.path,rel:r.file.rel,n,artist:r.file.artist,title:r.file.title,album:r.file.album}))}}
-  hint.textContent='';STICKMSG[s.path]='';$('#st_done').innerHTML='';go.disabled=true;STICKBUSY=true;
+  hint.textContent='';STICKMSG[s.path]='';$('#st_done').innerHTML='';go.disabled=true;STICKBUSY=true;wtSticksDraw();
   const P={wrap:$('#st_progress'),bar:$('#st_bar'),text:$('#st_text')};
   const end=html=>{STICKBUSY=false;STICKMSG[s.path]=html;P.wrap.classList.add('hidden');refreshStick()};
   let res;try{res=await api(kind==='rb'?'/api/rekordbox':'/api/copy',body)}catch(e){res={error:'dubplate didn\'t answer.'}}
   if(res.error){end(`<div class="banner bad">${esc(res.error)}</div>`);return}
   if(kind==='rb')followRb(res.job,s.path,P,end);else followCopy(res.job,P,true,j=>end(j?copyReport(j):'<div class="banner bad">Lost track of the copy.</div>'))};
  if(kind==='usb')drawFfmpeg();
- check();
- if(kind==='rb'||s.rekordbox)backupsUI(s.path,$('#st_backups'),$('#st_done'),()=>VIEW==='sticks'&&STICK===s,refreshStick);
- if(s.rekordbox)playedUI(s)}
-
+ check()}
 // ---- Soulseek (through the user's slskd)
 // SOUL[i]: the search for row i of the set: its state, the files found (cands, best first), the ones
 // ticked to download (sel), whether all files show (open) or none of them is right (none).
@@ -1746,8 +1840,8 @@ async function testSlskd(quiet){if(!quiet)$('#slskdstatus').textContent='Testing
  drawExtras()}
 $('#testslskd').onclick=()=>testSlskd();
 $('#set_theme').value=store.get('theme')||'';
-$('#set_theme').onchange=e=>{const v=e.target.value;store.set('theme',v);if(v)document.documentElement.dataset.theme=v;else delete document.documentElement.dataset.theme};
-$('#set_keynote').onchange=e=>{KEYNOTE=e.target.value;store.set('keynote',KEYNOTE);keyOptions();if(RESULTS.length)render();if(LIB){drawLibHead();drawGroups();drawLibTable()}if(LIBSEL)drawDrawer(LIBSEL)};
+$('#set_theme').onchange=e=>setTheme(e.target.value);
+$('#set_keynote').onchange=e=>{KEYNOTE=e.target.value;store.set('keynote',KEYNOTE);keyOptions();if(RESULTS.length)render();if(LIB){drawLibHead();drawGroups();drawLibTable()}if(LIBSEL)drawDrawer(LIBSEL);drawQChips();vmenuDraw()};
 $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body={};
  const m=$('#set_music').value.trim();if(m!==SET.music)body.music=m;
  const ex=EXTRAS.map(f=>f.path);if(JSON.stringify(ex)!==JSON.stringify(SET.extra_folders.map(f=>f.path)))body.extra_folders=ex;
@@ -1824,6 +1918,306 @@ $('#updgo').onclick=()=>install('/api/update/apply','Updating to '+(UPD&&UPD.lat
 $('#updlater').onclick=()=>{try{sessionStorage.setItem('sc_later',UPD.latest)}catch(e){}$('#updcard').classList.add('hidden')};
 $('#updcheck').onclick=e=>{e.preventDefault();$('#updstatus').textContent='Checking for updates…';upd(true)};
 $('#updauto').onchange=e=>api('/api/update/settings',{auto:e.target.checked});
+// ---- Library filters: typed in the search box (bpm:150-160 key:9A~ genre:metal format:flac
+// color:red hype:7) or set with the controls under it; each shows as a chip with ✕
+// a key in any notation (8A, 1m, Am, A minor, Ebm, C#) -> its Camelot code ('' if it isn't one)
+function keyParse(v){v=String(v||'').trim();if(!v)return '';const u=v.toUpperCase();if(/^(1[0-2]|[1-9])[AB]$/.test(u))return u;
+ let m=/^(1[0-2]|[1-9])([md])$/i.exec(v);if(m){const n=((+m[1]-5)%12+12)%12||12;return n+(m[2].toLowerCase()==='m'?'A':'B')}
+ m=/^([A-Ga-g])([#b♯♭]?)\s*(m|min|minor|maj|major)?$/.exec(v);if(!m)return '';
+ const nm=m[1].toUpperCase()+(m[2]==='#'||m[2]==='♯'?'#':m[2]?'b':''),SH={'C#':'Db','D#':'Eb','G#':'Ab','A#':'Bb','Gb':'F#','Cb':'B','Fb':'E','E#':'F','B#':'C'};
+ return camelotOf((SH[nm]||nm)+(/^m(in(or)?)?$/i.test(m[3]||'')?'m':''))}
+// a key and the keys that mix smoothly with it on the Camelot wheel
+function keyNear(c){const m=/^(1[0-2]|[1-9])([AB])$/.exec(c||'');if(!m)return c?[c]:[];const n=+m[1],l=m[2],w=k=>((k-1+12)%12)+1;return [c,w(n+1)+l,w(n-1)+l,n+(l==='A'?'B':'A')]}
+// the search box: words, and filters typed as name:value (quotes for spaces: genre:"dark disco")
+function parseQ(text){const words=[],F={};const re=/(\w+):("[^"]*"|\S+)|("[^"]*"|\S+)/g;let m;
+ while((m=re.exec(text||''))){if(!m[1]){words.push(m[3]);continue}const k=m[1].toLowerCase(),v=m[2].replace(/^"|"$/g,'');
+  if(k==='bpm'){const b=/^(\d+(?:\.\d+)?)(?:[-–](\d+(?:\.\d+)?))?(\+)?$/.exec(v);if(b){const lo=+b[1];F.bpm=b[3]?[lo,null]:b[2]?[lo,+b[2]]:[Math.floor(lo*0.97),Math.ceil(lo*1.03)];continue}}
+  else if(k==='key'){const c=keyParse(v.replace(/~$/,''));if(c){F.key=c;F.near=v.endsWith('~');continue}}
+  else if(k==='genre'&&v){F.genre=v;continue}
+  else if(k==='format'||k==='fmt'){const f=v.toLowerCase().split(',').map(x=>x.trim().replace(/^\./,'')).filter(Boolean);if(f.length){F.formats=f;continue}}
+  else if((k==='color'||k==='colour')&&v){F.color=v;continue}
+  else if(k==='hype'){const h=parseInt(v);if(h>0){F.hype=Math.min(10,h);continue}}
+  words.push(m[0])}
+ return {words:words.join(' '),F}}
+const LIBF0={bpm:null,key:null,near:false,genre:'',formats:[],color:'',hype:0};
+// the filters for the next search: the chips, and what's typed in the box but not searched yet
+function libFilters(){return {...LIBF,...parseQ($('#libq').value).F}}
+function libSearch(){const P=parseQ($('#libq').value);if(Object.keys(P.F).length){Object.assign(LIBF,P.F);$('#libq').value=P.words;libSync()}libLoad(false)}
+// the controls under the box -> the filters, and back
+function libFromInputs(){const lo=parseFloat($('#bpmlo').value),hi=parseFloat($('#bpmhi').value);LIBF.bpm=lo>0||hi>0?[lo>0?lo:null,hi>0?hi:null]:null;
+ const kv=$('#keyf').value;if(kv!==(LIBF.key||'')){LIBF.key=kv||null;LIBF.near=false}LIBF.hype=+$('#hypef').value||0;drawQChips()}
+function libSync(){const b=LIBF.bpm||[];$('#bpmlo').value=b[0]??'';$('#bpmhi').value=b[1]??'';$('#keyf').value=LIBF.key||'';$('#hypef').value=LIBF.hype||'';drawQChips()}
+function drawQChips(){const c=[],x=(k,label)=>c.push(`<span class="qchip">${label}<button type="button" data-qx="${k}" aria-label="Remove this filter" title="Remove this filter">✕</button></span>`),b=LIBF.bpm;
+ if(b)x('bpm',b[0]==null?`BPM up to ${b[1]}`:b[1]==null?`BPM ${b[0]} and up`:`BPM ${b[0]}–${b[1]}`);
+ if(LIBF.key)x('key',`Key ${esc(keyText(LIBF.key))}${LIBF.near?' and its neighbours':''}`);
+ if(LIBF.genre)x('genre',`Genre: ${esc(LIBF.genre)}`);if(LIBF.formats.length)x('formats',esc(LIBF.formats.map(f=>f.toUpperCase()).join(' or ')));
+ if(LIBF.color)x('color',`Colour: ${esc(LIBF.color)}`);if(LIBF.hype)x('hype',`Hype ${LIBF.hype} or more`);
+ const el=$('#qchips');el.innerHTML=c.join('')+(c.length>1?'<button type="button" class="mini" data-qx="all">Clear all</button>':'');el.classList.toggle('hidden',!c.length)}
+$('#qchips').onclick=e=>{const b=e.target.closest('[data-qx]');if(!b)return;const k=b.dataset.qx;
+ if(k==='all')Object.assign(LIBF,{...LIBF0,formats:[]});else LIBF[k]=LIBF0[k]===undefined?null:Array.isArray(LIBF0[k])?[]:LIBF0[k];if(k==='key')LIBF.near=false;libSync();libLoad(false)};
+// saved views: the search, filters, grouping and sort, under a name (also in Ctrl+K)
+function drawViews(){$('#libviews').innerHTML=(SAVED.length?'<span class="small">Saved views:</span> ':'')+SAVED.map((v,k)=>`<span class="vchip"><button type="button" data-vk="${k}" title="Show this view">${esc(v.name)}</button><button type="button" data-vx="${k}" title="Forget this view" aria-label="Forget ${esc(v.name)}">✕</button></span>`).join('')+
+ `<button type="button" class="mini" id="viewsave">+ Save this view</button><span id="viewsavebox" class="hidden row" style="display:inline-flex;gap:6px"><input type="text" id="viewname" placeholder="Name it" spellcheck="false" style="width:160px;flex:none;padding:4px 8px"><button type="button" class="mini" id="viewok">Save</button></span>`}
+function viewNow(){const P=parseQ($('#libq').value);return {q:P.words,f:{...LIBF,...P.F},show:LIBQ.show,group:LIBQ.group,in:LIBQ.in,sort:LIBQ.sort,desc:LIBQ.desc}}
+function applyView(v){$('#libq').value=v.q||'';Object.assign(LIBF,{...LIBF0,formats:[]},v.f||{});
+ Object.assign(LIBQ,{show:v.show||'',group:v.group??'artist',in:v.in??null,sort:v.sort||'title',desc:!!v.desc});$('#libgroup').value=LIBQ.group;store.set('libgroup',LIBQ.group);libSync();
+ if(location.hash!=='#library')location.hash='#library';libLoad(false)}
+$('#libviews').onclick=e=>{const t=e.target;
+ if(t.dataset.vk!=null){applyView(SAVED[+t.dataset.vk]);return}
+ if(t.dataset.vx!=null){SAVED.splice(+t.dataset.vx,1);store.set('views',JSON.stringify(SAVED));drawViews();return}
+ if(t.id==='viewsave'){t.classList.add('hidden');$('#viewsavebox').classList.remove('hidden');$('#viewname').focus();return}
+ if(t.id==='viewok')saveView()};
+$('#libviews').addEventListener('keydown',e=>{if(e.target.id==='viewname'){if(e.key==='Enter')saveView();if(e.key==='Escape'){e.stopPropagation();drawViews()}}});
+function saveView(){const n=$('#viewname').value.trim();if(!n){$('#viewname').focus();return}SAVED=SAVED.filter(v=>v.name!==n);SAVED.push({name:n,...viewNow()});store.set('views',JSON.stringify(SAVED));drawViews()}
+// the list scrolls on its own: more songs come as it nears the end
+$('#libres').addEventListener('scroll',()=>{const e=$('#libres');if(LIB&&LIBROWS.length<LIB.matched&&!LIBMORE&&e.scrollTop+e.clientHeight>e.scrollHeight-300){LIBMORE=true;libLoad(true).finally(()=>{LIBMORE=false})}});
+
+// ---- the song panel: a drawer on the right, over the page; from 1440 px wide it can be docked
+// beside it, at a width dragged and remembered (the page stays centred while there's room, then
+// moves left, and only then gets narrower)
+function dockApply(){const can=innerWidth>=1440,open=$('#drawer').classList.contains('open');
+ DOCK.w=Math.round(Math.min(Math.max(DOCK.w,380),Math.max(380,innerWidth-700)));document.documentElement.style.setProperty('--dock-w',DOCK.w+'px');
+ document.body.classList.toggle('docked',DOCK.on&&can&&open);
+ const b=$('#drdock');if(b){b.classList.toggle('hidden',!can);b.textContent=DOCK.on?'Undock':'Dock';b.title=DOCK.on?'Let the panel slide over the page again':'Keep the panel beside the page'}}
+addEventListener('resize',dockApply);
+new ResizeObserver(()=>document.documentElement.style.setProperty('--toph',$('header.top').offsetHeight+'px')).observe($('header.top'));
+function drawDrawer(x){const d=$('#drawer');LIBSEL=x;
+ if(!x){d.classList.remove('open');d.setAttribute('aria-hidden','true');dockApply();return}
+ d.classList.add('open');d.removeAttribute('aria-hidden');
+ const tkc=camelotOf(x.tk_key),app=esc(x.app||'Traktor'),ki=keyInfo(x.camelot),k=LIBROWS.findIndex(r=>r.path===x.path),more=!!LIB&&LIBROWS.length<LIB.matched;
+ // what's for the user to decide about this song: shown only when there's something
+ const needs=[];
+ if(x.error)needs.push(`dubplate couldn't read it: ${esc(x.error)}`);
+ else if(x.todo)needs.push(x.bpm?`It was analysed by an older dubplate, so its BPM, key and highs may be off. <button type="button" class="mini" data-reana>Analyse it again</button>`:`It isn't analysed yet. <button type="button" class="mini" data-reana>Analyse it</button>`);
+ if(x.suspect)needs.push(`<b style="display:inline;color:var(--warn)">Suspect:</b> ${esc(x.suspect)}. An encoder cuts the highs off, and a FLAC made of the file later doesn't bring them back. Not proven fake: listen to the hi-hats on a good system before you play it out.`);
+ if(x.differs)needs.push(`${app} has another BPM or key${x.tk_bpm?` (${fmtBpm(x.tk_bpm)}${x.tk_key?', '+esc(x.tk_key):''})`:''}. Rekordbox sticks get ${app}'s, with its beat grid and cue points.`);
+ if(x.genre_differs)needs.push(`Its genre${x.app&&x.genre_shown?` (from ${app})`:''} says something else than the genres found online${x.online?` (${esc(x.online.genres.join(', '))})`:''}.`);
+ d.innerHTML=`<div id="dock-handle" title="Drag to make the panel wider or narrower"></div><div class="din">
+ <div class="dhead"><button type="button" data-dmove="-1" ${k>0?'':'disabled'} title="The song before, in the list" aria-label="The song before">‹</button><button type="button" data-dmove="1" ${k>=0&&(k<LIBROWS.length-1||more)?'':'disabled'} title="The next song, in the list" aria-label="The next song">›</button>
+  <h2 id="drtitle">${cdot(x.tk_color)}${esc(x.title||x.rel)}</h2><button type="button" id="drdock" class="hidden"></button><button type="button" id="drclose" aria-label="Close" title="Close (Esc)">✕</button></div>
+ <div class="dfull hidden" id="drfull">${esc(x.title||x.rel)}</div>
+ <div class="small">${esc(x.artist)}${x.album?' · '+esc(x.album):''}</div>
+ ${needs.length?`<div class="needs"><b>Needs a look</b><ul>${needs.map(n=>`<li>${n}</li>`).join('')}</ul></div>`:''}
+ <dl class="kv" style="margin-top:12px">
+  <dt>BPM</dt><dd>${fmtBpm(x.bpm)||'–'}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}</dd>
+  <dt>Key</dt><dd>${x.camelot?`${keyChip(x.camelot)} ${ki&&KEYNOTE!=='musical'?esc(ki.long):''}`:'–'}${x.tk_key?` <span class="small">· ${app} ${tkc?keyChip(tkc):esc(x.tk_key)}</span>`:''}</dd>
+  <dt>Loudness</dt><dd>${x.lufs!=null?fmtLufs(x.lufs)+(x.lra!=null?` <span class="small">· range ${x.lra.toFixed(1)} LU</span>`:''):'–'}</dd>
+  <dt>Length</dt><dd>${fmtSecs(x.secs)||'–'}</dd>
+  ${x.suspect||x.cut!=null?`<dt>Highs</dt><dd>${x.suspect?`<span style="color:var(--warn)">⚠ Suspect: ${esc(x.suspect)}.</span>`:x.cut?`The sound stops at ${kHz(x.cut)}.`:'No sharp cut: the sound goes on to the top.'}${x.kbps?` <span class="small">· ${x.kbps} kbps</span>`:''}</dd>`:''}
+  ${x.genre_shown?`<dt>Genre</dt><dd>${esc(x.genre_shown)}</dd>`:''}
+  ${x.online?`<dt>Online</dt><dd>${x.online.genres.length?`${esc(x.online.genres.join(', '))} <span class="small">· ${esc(x.online.from.join(', '))}, for its ${x.online.level}</span>`:'<span class="small">nothing found</span>'}</dd>`:''}
+  ${x.app&&(x.tk_color||x.tk_hype||x.tk_rating)?`<dt>${app}</dt><dd>${x.tk_color?cdot(x.tk_color)+COLORS[x.tk_color]+' ':''}${x.tk_hype?`${hypeChip(x.tk_hype)} hype `:''}${stars(x.tk_rating)}</dd>`:''}
+  <dt>File</dt><dd><span class="fmt" style="margin:0">${esc(x.ext.toUpperCase())}</span> ${kb(x.size)}<div class="path">${esc(x.rel)}</div></dd>
+  ${x.tk_cues?`<dt>Cues</dt><dd>${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
+ </dl>
+ ${x.app&&(x.tk_color||x.tk_rating||x.genre_shown)?`<p class="small">${app}'s colour, stars, genre and comment go on rekordbox sticks too.</p>`:''}
+ <div class="row" style="margin-top:10px"><button type="button" class="play big" data-play="${esc(x.path)}" data-label="Listen">▶ Listen</button></div>
+ ${x.camelot?'<div class="dsec"><h3>Mixes well with</h3><div id="drwheel"></div><div id="drfitslist" class="small">Looking…</div></div>':''}
+ <div class="dsec"><h3>Other versions</h3><div id="drversions" class="small">Looking…</div></div>
+ <div class="dsec"><h3>Where it is</h3><div id="drwhere" class="small">Looking…</div></div>
+ <p class="small" style="margin:16px 0 0">Look it up: ${lookLinks(x)}${genOn()?` · <a href="#" id="drgen">check its genre online</a>`:''}</p></div>`;
+ const dg=$('#drgen');if(dg)dg.onclick=async e=>{e.preventDefault();if(dg.textContent!=='check its genre online')return;dg.textContent='checking…';
+  const err=await genCheck({paths:[x.path],again:true},x.path);if(err){dg.textContent='check its genre online';dg.title=err}};
+ // one line for the name; the whole name under it when it's cut
+ const h=$('#drtitle');$('#drfull').classList.toggle('hidden',h.scrollWidth<=h.clientWidth);
+ dockApply();syncPlay();songExtras(x)}
+// the panel's parts that ask dubplate: songs that mix with it (and the wheel), its other versions, its copies
+function songExtras(x){const p=x.path,still=()=>LIBSEL&&LIBSEL.path===p;
+ api('/api/song',{path:p}).then(r=>{if(!still())return;const v=r.versions||[],c=r.copies||[],dir=q=>q.replace(/[\\/][^\\/]*$/,'');
+  $('#drversions').innerHTML=r.error?esc(r.error):v.length?v.map(f=>`<div class="fitrow"><button class="play" data-play="${esc(f.path)}" title="Listen">▶</button><span class="fmt" style="margin:0">${esc((f.ext||'').toUpperCase())}</span><span class="t"><a href="#" data-open="${esc(f.path)}" title="${esc(f.rel)}">${esc(f.title||f.rel)}</a> <span class="small">${esc(f.artist||'')} · ${kb(f.size||0)}</span></span></div>`).join(''):'No other versions in your library.';
+  $('#drwhere').innerHTML=`<div>In your library: <span class="path">${esc(x.rel)}</span></div>`+(c.length?c.map(q=>{const s=STICKS.find(s=>q.startsWith(s.path));
+   return `<div>${s?`🎛 On the stick <b>${esc(s.name)}</b>:`:'📁 Copied to'} <span class="path">${esc(dir(q))}</span></div>`}).join(''):'<div>dubplate hasn\'t copied it anywhere yet.</div>');syncPlay()}).catch(()=>{});
+ if(x.camelot)api('/api/analysis/fits',{paths:[p],limit:12}).then(r=>{if(!still())return;const w=$('#drwheel');w.innerHTML=wheelSvg(x.camelot,r.wheel||{});w.dataset.bpm=JSON.stringify(r.bpm||[]);
+  const g=fitsGenres(r);$('#drfitslist').innerHTML=(r.rows&&r.rows.length?(g?`<p style="margin:0 0 6px">In its genres (${g}):</p>`:'')+r.rows.map(f=>fitRow(f,false).replace('<span class="t" ',`<span class="t" data-open="${esc(f.path)}" `)).join(''):`<p class="small">${esc(r.why||'Nothing close enough in your analysed library.')}</p>`)+fitsNote(r);syncPlay()}).catch(()=>{})}
+// the Camelot wheel round a song's key: solid outline = mixes smoothly, dashed = a bigger change,
+// shade = how many of your songs at its BPM are in that key (one click lists them)
+function wheelSvg(c,counts){const m=/^(1[0-2]|[1-9])([AB])$/.exec(c);if(!m)return '';const n0=+m[1],l0=m[2],o0=l0==='A'?'B':'A',w=k=>((k-1+12)%12)+1;
+ const near=new Set(keyNear(c)),far=new Set([w(n0+2)+l0,w(n0-2)+l0,w(n0+1)+o0,w(n0-1)+o0]),max=Math.max(1,...Object.values(counts)),R={B:[116,84],A:[82,50]};
+ const pt=(r,a)=>[(120+r*Math.sin(a)).toFixed(1),(120-r*Math.cos(a)).toFixed(1)];let h='';
+ for(const L of ['B','A'])for(let n=1;n<=12;n++){const code=n+L,[ro,ri]=R[L],a0=(n*30-15)*Math.PI/180,a1=(n*30+15)*Math.PI/180,cnt=counts[code]||0,me=code===c,sm=near.has(code),bg=far.has(code);
+  const [x0,y0]=pt(ro,a0),[x1,y1]=pt(ro,a1),[x2,y2]=pt(ri,a1),[x3,y3]=pt(ri,a0),[tx,ty]=pt((ro+ri)/2,n*30*Math.PI/180);
+  h+=`<path d="M${x0} ${y0}A${ro} ${ro} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 0 0 ${x3} ${y3}Z" data-wkey="${code}" fill="var(--acc)" fill-opacity="${cnt?(0.1+0.6*Math.sqrt(cnt/max)).toFixed(2):0}" stroke="${me?'var(--ink)':sm||bg?'var(--acc)':'var(--line)'}" stroke-width="${me?2.6:sm||bg?1.6:1}"${bg?' stroke-dasharray="4 3"':''}><title>${esc(keyTip(code))}: ${plural(cnt,'song')} at its BPM${me?' (its own key)':sm?', mixes smoothly':bg?', a bigger change':''}</title></path><text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central">${esc(keyText(code))}</text>`}
+ return `<svg class="wheel" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="Camelot wheel round ${esc(keyText(c))}">${h}</svg><p class="small" style="margin:0 0 8px;text-align:center">Solid: mixes smoothly · dashed: a bigger change · darker: more of your songs at its BPM. Click a key to list them.</p>`}
+async function songMove(dir){const k=LIBROWS.findIndex(r=>r.path===(LIBSEL&&LIBSEL.path));if(k<0)return;const j=k+dir;
+ if(j>=LIBROWS.length&&LIB&&LIBROWS.length<LIB.matched)await libLoad(true);
+ const x=LIBROWS[j];if(!x)return;drawDrawer(x);if(LIB)drawLibTable();const tr=$(`#libres tr[data-k="${j}"]`);if(tr)tr.scrollIntoView({block:'nearest'})}
+// a song from anywhere (Ctrl+K, a version, a song that mixes with it) into the panel
+async function openSongByPath(p){let r;try{r=await api('/api/analysis/library',{path:p,limit:1})}catch(e){return}const x=r.rows&&r.rows[0];if(x){drawDrawer(x);if(LIB&&VIEW==='library')drawLibTable()}}
+$('#drawer').addEventListener('click',async e=>{const t=e.target;if(t.dataset.play){playToggle(t);return}
+ if(t.closest('#drclose')){drawDrawer(null);if(LIB)drawLibTable();return}
+ if(t.closest('#drdock')){DOCK.on=!DOCK.on;store.set('docked',DOCK.on?'1':'0');dockApply();return}
+ const mv=t.closest('[data-dmove]');if(mv){songMove(+mv.dataset.dmove);return}
+ const op=t.closest('[data-open]');if(op){e.preventDefault();openSongByPath(op.dataset.open);return}
+ const wk=t.closest('[data-wkey]');if(wk){const b=JSON.parse($('#drwheel').dataset.bpm||'[]');Object.assign(LIBF,{key:wk.dataset.wkey,near:false,bpm:b.length===2?[Math.floor(b[0]),Math.ceil(b[1])]:null});
+  $('#libq').value='';LIBQ.in=null;LIBQ.show='';libSync();if(location.hash!=='#library')location.hash='#library';libLoad(false);return}
+ const ra=t.closest('[data-reana]');if(ra){ra.disabled=true;ra.textContent='Starting…';let s;try{s=await api('/api/analysis/start',{paths:[LIBSEL.path],scope:'one song'})}catch(er){s={error:'dubplate didn\'t answer.'}}
+  ra.outerHTML=s.error?`<span style="color:var(--bad)">${esc(s.error)}</span>`:'<span class="small">Analysing… (see the bar at the top)</span>'}});
+// docked: drag the panel's left edge to make it wider or narrower (remembered)
+$('#drawer').addEventListener('pointerdown',e=>{if(e.target.id!=='dock-handle')return;e.preventDefault();const h=e.target;h.setPointerCapture(e.pointerId);
+ const mv=ev=>{DOCK.w=innerWidth-ev.clientX;dockApply()},up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);store.set('dockw',String(DOCK.w))};
+ h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up)});
+
+// ---- the job bar: everything running (reading the library, the analysis, genres, songs from
+// outside, copies, sticks, Soulseek), each with Stop where it can stop; a job that ends while
+// the page is open stays, finished, until OK
+const etaText=s=>s>5400?`about ${Math.round(s/3600*10)/10} hours left`:s>90?`about ${Math.round(s/60)} min left`:'less than 2 min left';
+function jobsSoon(){clearTimeout(JOBT);JOBT=setTimeout(jobsPoll,400)}
+async function jobsPoll(){clearTimeout(JOBT);let r;try{r=await api('/api/jobs')}catch(e){JOBT=setTimeout(jobsPoll,8000);return}
+ const live=[],add=(id,label,done,total,extra)=>live.push({id,label,done,total,running:true,...extra});
+ if(r.scan.running)add('scan',`Reading your library · ${r.scan.progress.toLocaleString()} songs so far`,0,0);
+ const a=r.analysis;if(a.running)add('ana',`${a.paused?'Analysis paused':'Analysing'}${a.scope?' '+a.scope:''}`,a.done,a.total,{stop:'/api/analysis/stop',pause:a.paused?'go':'pause',eta:a.paused?null:a.eta});
+ const g=r.genres;if(g.state==='running')add('gen','Looking up genres online',g.done,g.total,{stop:'/api/genres/stop'});
+ if(r.outside.state==='running')add('out','Looking for songs you don\'t have',0,0,{stop:'/api/outside/stop'});
+ for(const c of r.copies)live.push({id:'c'+c.id,label:`Copying to ${c.dest}`,done:c.n,total:c.total,running:!c.finished,errors:c.errors});
+ for(const s of r.sticks)live.push({id:'s'+s.id,label:`${s.name?`“${s.name}” on `:'A playlist on '}${s.stick||'a stick'} · ${STAGES[s.stage]||s.stage}`,done:s.done,total:s.total,running:!s.finished,errors:s.error?1:0});
+ if(r.searching)add('soul',`Soulseek · looking for ${plural(r.searching,'song')}`,0,0,{stop:'/api/slskd/search/stop'});
+ let ended=false;
+ for(const j of live){const S=JOBSEEN[j.id];if(j.running)JOBSEEN[j.id]=j;else if(S&&S.running){JOBSEEN[j.id]={...j,finished:true};ended=true}}
+ // the analysis, genres, reading the library and Soulseek leave the list when they end
+ for(const id in JOBSEEN){const S=JOBSEEN[id];if(S.running&&!S.finished&&!live.some(j=>j.id===id&&j.running)){JOBSEEN[id]={...S,running:false,finished:true};ended=true}}
+ const rows=Object.entries(JOBSEEN).filter(([,S])=>!S.ok).map(([id,S])=>{const pct=S.total?Math.min(100,100*S.done/S.total):null;
+  return `<div class="job ${S.finished?(S.errors?'fail':'done'):''}"><span class="jl" title="${esc(S.label)}">${esc(S.label)}</span>`+(S.finished?`<span class="small">${S.errors?'finished, with problems':'finished'}</span><span class="sp"></span><button type="button" data-jok="${esc(id)}">OK</button>`:
+   `<span class="jbar ${pct==null?'busy':''}"><i style="${pct==null?'':`width:${pct.toFixed(1)}%`}"></i></span><span class="small">${S.total?songsLeft(S.done,S.total):''}${S.eta!=null?' · '+etaText(S.eta):''}</span>${S.pause?`<button type="button" data-jpause="${S.pause}">${S.pause==='go'?'Go on':'Pause'}</button>`:''}${S.stop?`<button type="button" data-jstop="${esc(S.stop)}">Stop</button>`:''}`)+'</div>'});
+ const bar=$('#jobbar'),html=rows.join('');if(bar._h!==html){bar.innerHTML=html;bar._h=html}bar.classList.toggle('hidden',!rows.length);
+ if(ended){nextDraw(true);if(VIEW==='library'&&LIB)libLoad(false)}
+ JOBT=setTimeout(jobsPoll,live.some(j=>j.running)?1500:document.hidden?20000:6000)}
+$('#jobbar').onclick=async e=>{const t=e.target;
+ if(t.dataset.jok){JOBSEEN[t.dataset.jok].ok=true;jobsPoll();return}
+ if(t.dataset.jstop){t.disabled=true;try{await api(t.dataset.jstop,{})}catch(er){}jobsSoon();if(VIEW==='library'&&LIB)setTimeout(()=>libLoad(false),800);return}
+ if(t.dataset.jpause){t.disabled=true;try{await api('/api/analysis/pause',{on:t.dataset.jpause==='pause'})}catch(er){}jobsSoon();if(VIEW==='library'&&LIB)setTimeout(()=>libLoad(false),300)}};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)jobsSoon()});
+
+// ---- "What to do next": the steps until dubplate is set up, shown in Set and Library until
+// they're done or hidden
+async function nextDraw(fresh){const el=$('#nextstrip'),i=window.INFO;
+ if(!i||store.get('nexthide')==='1'||(VIEW!=='set'&&VIEW!=='library')){el.classList.add('hidden');return}
+ if(fresh||!NEXTLIB){try{NEXTLIB=await api('/api/analysis/library',{limit:0})}catch(e){}}
+ const L=NEXTLIB||{},D=i.decks||{},ch=(D.chosen||[]).length,skip=JSON.parse(store.get('nextskip')||'[]'),job=L.job||{};
+ NEXTSTEPS=[
+  {id:'music',ok:i.ready&&i.count>0&&!i.music_away,t:'Your music folder',s:i.ready?`${i.count.toLocaleString()} songs`:'being read…',b:'Choose…',run:()=>goSettings('music')},
+  {id:'analyse',ok:L.total>0&&!L.pending,t:'Analyse your library',s:job.running?'analysing now':L.total?(L.pending?`${L.pending.toLocaleString()} songs to go`:'done'):'',b:'Go to Analyse',run:()=>{location.hash='#library';setTimeout(()=>$('#anacard').scrollIntoView({behavior:'smooth'}),100)}},
+  {id:'soul',ok:!!i.soulseek,t:'Connect Soulseek',s:'optional: finds missing songs',b:'Connect…',run:()=>goSettings('soul'),opt:1},
+  {id:'decks',ok:ch>0,t:'Your decks',s:ch?plural(ch,'deck'):'optional: for USB sticks',b:'Choose…',run:()=>goSettings('sticks'),opt:1}];
+ const left=NEXTSTEPS.filter(s=>!s.ok&&!skip.includes(s.id));
+ if(!left.length){el.classList.add('hidden');return}
+ el.classList.remove('hidden');
+ const html=`<b>What to do next</b>`+NEXTSTEPS.map((s,k)=>{const off=s.ok||skip.includes(s.id);return `<div class="nstep ${off?'done':''}"><i>${s.ok?'✓':k+1}</i><span>${esc(s.t)}<br><span class="small">${esc(s.ok?'done':skip.includes(s.id)?'skipped':s.s)}</span></span>${off?'':`<button type="button" data-nx="${k}">${esc(s.b)}</button>${s.opt?`<button type="button" class="mini" data-nskip="${s.id}" title="Leave this step out">Skip</button>`:''}`}</div>`}).join('')+
+  `<span class="sp"></span><button type="button" class="mini" id="nexthide" title="Hide these steps (Ctrl+K → Set-up steps brings them back)">Hide</button>`;
+ if(el._h!==html){el.innerHTML=html;el._h=html}}
+$('#nextstrip').onclick=e=>{const t=e.target;
+ if(t.dataset.nx!=null){NEXTSTEPS[+t.dataset.nx].run();return}
+ if(t.dataset.nskip){const sk=JSON.parse(store.get('nextskip')||'[]');sk.push(t.dataset.nskip);store.set('nextskip',JSON.stringify(sk));nextDraw();return}
+ if(t.id==='nexthide'){store.set('nexthide','1');nextDraw()}};
+
+// ---- the View menu: Simple or Full, compact rows, the theme, how keys show
+function uiApply(){document.body.classList.toggle('simple',UI.simple);document.body.classList.toggle('compact',UI.compact)}
+function setUI(k,v){UI[k]=v;store.set('ui_'+k,v?'1':'0');uiApply();vmenuDraw()}
+function setTheme(v){store.set('theme',v);if(v)document.documentElement.dataset.theme=v;else delete document.documentElement.dataset.theme;$('#set_theme').value=v;vmenuDraw()}
+function setKeys(v){const s=$('#set_keynote');s.value=v;s.dispatchEvent(new Event('change'))}
+function vmenuDraw(){const th=store.get('theme')||'',seg=(a,v,on,l)=>`<button type="button" data-${a}="${v}" class="${on?'on':''}" aria-pressed="${on}">${l}</button>`;
+ $('#vmenu').innerHTML=`<h4>Show</h4><div class="seg">${seg('vsimple','1',UI.simple,'Simple')}${seg('vsimple','0',!UI.simple,'Full')}</div><p class="small" style="margin:6px 0 0">Simple leaves out the Duplicates tab, looking up genres online, and the Loudness and Highs columns.</p>
+ <h4>Rows</h4><label class="small"><input type="checkbox" id="vcompact" ${UI.compact?'checked':''}> Compact rows</label>
+ <h4>Theme</h4><div class="seg">${seg('vtheme','',!th,'Automatic')}${seg('vtheme','light',th==='light','Light')}${seg('vtheme','dark',th==='dark','Dark')}</div>
+ <h4>Keys</h4><div class="seg">${seg('vkeys','camelot',KEYNOTE==='camelot','Camelot 8A')}${seg('vkeys','open',KEYNOTE==='open','Open Key 1m')}${seg('vkeys','musical',KEYNOTE==='musical','Am')}</div><p class="small" style="margin:6px 0 0">Every key on the page shows this way. Filters and Ctrl+K take any of them.</p>`}
+function vmenuClose(){$('#vmenu').classList.add('hidden');$('#viewbtn').setAttribute('aria-expanded','false')}
+$('#viewbtn').onclick=e=>{e.stopPropagation();const m=$('#vmenu');if(!m.classList.contains('hidden')){vmenuClose();return}vmenuDraw();m.classList.remove('hidden');$('#viewbtn').setAttribute('aria-expanded','true')};
+$('#vmenu').onclick=e=>{e.stopPropagation();const t=e.target;
+ if(t.dataset.vsimple!=null)setUI('simple',t.dataset.vsimple==='1');else if(t.dataset.vtheme!=null)setTheme(t.dataset.vtheme);else if(t.dataset.vkeys)setKeys(t.dataset.vkeys);else if(t.id==='vcompact')setUI('compact',t.checked)};
+document.addEventListener('click',e=>{if(!e.target.closest('.viewmenu'))vmenuClose()});
+
+// ---- Ctrl+K, "Search or do": saved views, tabs, what's waiting for a choice, actions, and songs
+const TABNAME={set:'Set',library:'Library',sticks:'Sticks',soulseek:'Soulseek',duplicates:'Duplicates',settings:'Settings'};
+const toLib=f=>()=>{location.hash='#library';setTimeout(f,120)};
+// things waiting for the user (an empty search shows only the ones there are)
+function palTodo(){const c={guess:0,version:0,missing:0},L=NEXTLIB||LIB||{},bad=STICKS.filter(s=>s.warning),left=(NEXTSTEPS||[]).filter(s=>!s.ok).length;
+ RESULTS.forEach(r=>{if(r.status in c)c[r.status]++});const miss=c.missing+c.version;
+ return [{label:`Check ${plural(c.guess,'best guess','best guesses')} in your set`,off:!c.guess,run:()=>{location.hash='#set';FILTER='guess';render()}},
+  {label:`${plural(miss,'song')} of your set ${miss===1?'isn\'t':'aren\'t'} in your library`,hint:(window.INFO||{}).soulseek?'find them on Soulseek':'',off:!miss,run:()=>{location.hash='#set';FILTER='look';render()}},
+  {label:`Analyse ${plural(L.pending||0,'song')} not analysed yet`,off:!L.pending,run:toLib(()=>$('#anacard').scrollIntoView({behavior:'smooth'}))},
+  {label:`${plural(L.differs||0,'song')} where your DJ app's BPM or key differs`,off:!L.differs,run:()=>{LIBQ.show='differs';toLib(()=>libLoad(false))()}},
+  {label:`${plural(L.suspect||0,'song')} that may not sound as good as their files say`,off:!L.suspect,run:()=>{LIBQ.show='suspect';toLib(()=>libLoad(false))()}},
+  {label:`${plural(bad.length,'stick')} your decks may not read as ${bad.length===1?'it is':'they are'}`,off:!bad.length,run:()=>{STICK=bad[0];location.hash='#sticks';drawStickList();drawStick()}},
+  {label:`Set-up steps: ${plural(left,'step')} left`,off:!left||!$('#nextstrip').classList.contains('hidden')&&VIEW==='set',run:()=>{store.set('nexthide','0');store.set('nextskip','[]');if(VIEW!=='set'&&VIEW!=='library')location.hash='#set';nextDraw(true)}}]}
+function palActions(){return [
+ {label:'Load a list…',hint:'Set',run:()=>{location.hash='#set';$('#file').click()}},
+ {label:'Paste songs',hint:'Set',run:()=>{location.hash='#set';if($('#pastebox').classList.contains('hidden'))$('#pastebtn').click()}},
+ {label:'Look for new songs in your folders',hint:'Library',run:()=>$('#rescan').click()},
+ {label:'Analyse the library',hint:'Library',run:toLib(()=>$('#anacard').scrollIntoView({behavior:'smooth'}))},
+ {label:'Save this Library view',hint:'Library',run:toLib(()=>$('#viewsave').click())},
+ {label:'Put the set on a USB stick',hint:'Set → Where to',run:()=>{location.hash='#set';wtShow('stick')}},
+ {label:'Copy the set to a folder',hint:'Set → Where to',run:()=>{location.hash='#set';wtShow('folder')}},
+ {label:'Download the set as a playlist file',hint:'Set → Where to',run:()=>{location.hash='#set';wtShow('playlist')}},
+ {label:UI.simple?'Full view':'Simple view',hint:'View',run:()=>setUI('simple',!UI.simple)},
+ {label:UI.compact?'Roomy rows':'Compact rows',hint:'View',run:()=>setUI('compact',!UI.compact)},
+ ...[['','Automatic theme'],['light','Light theme'],['dark','Dark theme']].map(([v,l])=>({label:l,hint:'View',off:(store.get('theme')||'')===v,run:()=>setTheme(v)})),
+ ...[['camelot','Keys as Camelot (8A)'],['open','Keys as Open Key (1m)'],['musical','Keys as musical names (Am)']].map(([v,l])=>({label:l,hint:'View',off:KEYNOTE===v,run:()=>setKeys(v)})),
+ {label:DOCK.on?'Undock the song panel':'Dock the song panel',hint:'View',off:innerWidth<1440,run:()=>{DOCK.on=!DOCK.on;store.set('docked',DOCK.on?'1':'0');dockApply()}}]}
+function palOpen(){PAL.open=true;PAL.q='';PAL.k=0;PAL.songs=[];$('#palq').value='';$('#palette').classList.remove('hidden');palDraw();$('#palq').focus()}
+function palClose(){PAL.open=false;$('#palette').classList.add('hidden')}
+function palDraw(){const q=PAL.q.trim().toLowerCase(),words=q.split(/\s+/).filter(Boolean),hit=i=>words.every(w=>(i.label+' '+(i.hint||'')).toLowerCase().includes(w));
+ const groups=[['Saved views',SAVED.map(v=>({label:v.name,hint:'Library view',run:()=>applyView(v)}))],['Tabs',VIEWS.map(v=>({label:TABNAME[v],hint:'Tab',run:()=>{location.hash='#'+v}}))],
+  ['To decide',palTodo()],['Actions',palActions()]].map(([g,l])=>[g,l.filter(i=>!i.off&&(!q||hit(i)))]);
+ groups.push(['Songs',PAL.songs.map(x=>({label:`${x.artist} – ${x.title}`,hint:[fmtBpm(x.bpm),x.camelot?keyText(x.camelot):'',(x.ext||'').toUpperCase()].filter(Boolean).join(' · '),run:()=>drawDrawer(x)}))]);
+ PAL.items=[];let h='';for(const [g,l] of groups){if(!l.length)continue;h+=`<div class="palg">${g}</div>`;for(const i of l){const k=PAL.items.push(i)-1;h+=`<button type="button" class="pali ${k===PAL.k?'on':''}" data-pk="${k}" role="option"><span>${esc(i.label)}</span>${i.hint?`<small>${esc(i.hint)}</small>`:''}</button>`}}
+ if(PAL.k>=PAL.items.length)PAL.k=Math.max(0,PAL.items.length-1);
+ $('#pallist').innerHTML=h||`<p class="small" style="margin:10px">${q.length<2?'Type to search.':'Nothing matches.'}</p>`;const on=$('#pallist .pali.on');if(on)on.scrollIntoView({block:'nearest'})}
+function palRun(k){const i=PAL.items[k];if(!i)return;palClose();i.run()}
+$('#palq').oninput=()=>{PAL.q=$('#palq').value;PAL.k=0;palDraw();clearTimeout(PAL.t);const P=parseQ(PAL.q);
+ if(P.words.trim().length<2&&!Object.keys(P.F).length){PAL.songs=[];return}
+ PAL.t=setTimeout(async()=>{const my=++PAL.n,F=P.F,b={q:P.words,limit:6};if(F.bpm){if(F.bpm[0]!=null)b.bpm_min=F.bpm[0];if(F.bpm[1]!=null)b.bpm_max=F.bpm[1]}if(F.key)b.keys=F.near?keyNear(F.key):[F.key];if(F.genre)b.genre=F.genre;if(F.formats)b.formats=F.formats;if(F.color)b.color=F.color;if(F.hype)b.hype_min=F.hype;
+  let r;try{r=await api('/api/analysis/library',b)}catch(e){return}if(my!==PAL.n||!PAL.open)return;PAL.songs=r.rows||[];palDraw()},300)};
+$('#palq').onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=PAL.items.length;if(!n)return;PAL.k=(PAL.k+(e.key==='ArrowDown'?1:n-1))%n;palDraw()}else if(e.key==='Enter'){e.preventDefault();palRun(PAL.k)}};
+$('#pallist').onclick=e=>{const b=e.target.closest('[data-pk]');if(b)palRun(+b.dataset.pk)};
+$('#palette').onclick=e=>{if(e.target.id==='palette')palClose()};
+$('#palbtn').onclick=palOpen;
+if(/Mac|iPhone|iPad/.test(navigator.platform||'')){$('#palbtn kbd').textContent='⌘K';$('#palbtn').title='Search songs, or do anything on the page (⌘K)'}
+document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){e.preventDefault();PAL.open?palClose():palOpen();return}
+ if(e.key!=='Escape')return;
+ if(PAL.open){e.preventDefault();palClose();return}
+ if(!$('#vmenu').classList.contains('hidden')){vmenuClose();return}
+ const tag=(document.activeElement||{}).tagName||'';if(LIBSEL&&!/INPUT|TEXTAREA|SELECT/.test(tag)){drawDrawer(null);if(LIB)drawLibTable()}});
+
+// ---- Set as steps: 1 your list, 2 what was found, 3 where to
+function drawSteps(){const n=RESULTS.length,c={found:0,guess:0,version:0,missing:0};RESULTS.forEach(r=>{if(r.status in c)c[r.status]++});
+ const sel=RESULTS.filter(r=>r.checked&&r.file).length,dest=$('#dest').value.trim(),miss=c.missing+c.version;
+ const where=WT==='stick'?(STICK?`the stick ${STICK.name}`:'a USB stick'):WT==='playlist'?'a playlist file':dest?`the folder ${dest.split(/[\\/]/).filter(Boolean).pop()||dest}`:'a folder';
+ const st=[['list',n?esc(LISTNAME):'Your list',n?plural(n,'song'):'a file, pasted songs or a DJ app\'s playlist',!!n],
+  ['found','What was found',n?`${c.found} found`+(c.guess?` · ${c.guess} to check`:'')+(miss?` · ${miss} missing`:''):'after you load a list',n&&!c.guess],
+  ['where','Where to',n?`${plural(sel,'song')} to ${esc(where)}`:esc(where),false]];
+ const on=!n?0:c.guess?1:2,html=st.map(([k,t,s,ok],i)=>`<li data-step="${k}" class="${i===on?'on':''} ${ok?'ok':''}"><i>${ok?'✓':i+1}</i><div><b>${t}</b><span>${s}</span></div></li>`).join('');
+ const el=$('#setsteps');if(el._h!==html){el.innerHTML=html;el._h=html}}
+$('#setsteps').onclick=e=>{const li=e.target.closest('[data-step]');if(!li)return;const k=li.dataset.step;
+ if(k==='list'){if(RESULTS.length){PASTEOPEN=true;setHead()}$('#listcard').scrollIntoView({behavior:'smooth'})}
+ else if(k==='found'){if(RESULTS.length)$('#setmain').scrollIntoView({behavior:'smooth'})}
+ else{if(!RESULTS.length&&WT!=='stick')return;if($('#results').classList.contains('hidden')){ADD.src='folder';wtShow('stick')}$('#copycard').scrollIntoView({behavior:'smooth'})}};
+
+// ---- Set's "Where to": one panel for a USB stick, a folder or a playlist file
+function wtShow(w){if(!['stick','folder','playlist'].includes(w))w='folder';WT=w;store.set('wt',w);
+ $$('[data-wt]').forEach(b=>{const on=b.dataset.wt===w;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on))});
+ for(const k of ['stick','folder','playlist'])$('#wt_'+k).classList.toggle('hidden',k!==w);
+ if(w==='stick'){if(!STICKSAT||Date.now()-STICKSAT>15000)loadSticks();else drawStickAdd()}
+ if(w==='playlist')wtPlaylist();setHead()}
+$('#copycard').addEventListener('click',e=>{const b=e.target.closest('[data-wt]');if(b&&!STICKBUSY)wtShow(b.dataset.wt)});
+function wtPlaylist(){const nm=$('#pl_name');if(!nm.value||nm.dataset.auto!=='0')nm.value=LISTNAME&&!['list','pasted list'].includes(LISTNAME)?LISTNAME:'My set';
+ const sel=RESULTS.filter(r=>r.checked&&r.file).length;$('#pl_go').textContent=`Download the playlist (${plural(sel,'song')})`;$('#pl_go').disabled=!sel}
+$('#pl_name').oninput=()=>{$('#pl_name').dataset.auto='0'};
+$('#pl_fmt').value=store.get('pl_fmt')||'m3u';$('#pl_fmt').onchange=()=>store.set('pl_fmt',$('#pl_fmt').value);
+$('#pl_go').onclick=async()=>{const items=RESULTS.filter(r=>r.checked&&r.file).map(r=>({src:r.file.path,artist:r.file.artist,title:r.file.title,album:r.file.album}));if(!items.length)return;
+ $('#pl_done').innerHTML='';let r;try{r=await api('/api/playlist/download',{name:$('#pl_name').value.trim()||'My set',format:$('#pl_fmt').value,items})}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(r.error){$('#pl_done').innerHTML=`<div class="banner bad">${esc(r.error)}</div>`;return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([r.body],{type:'application/octet-stream'}));a.download=r.file;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+ $('#pl_done').innerHTML=`<div class="banner ok"><b>Saved ${esc(r.file)}</b> with ${plural(r.songs,'song')}, to your downloads.${r.away?`<br><span class="small">${plural(r.away,'song')} ${r.away===1?'is':'are'} named where only this computer has ${r.away===1?'it':'them'}: import it on this computer.</span>`:''}</div>`};
+function wtGo(s){STICK=s;drawStickList();if(location.hash!=='#set')location.hash='#set';wtShow('stick');setTimeout(()=>$('#copycard').scrollIntoView({behavior:'smooth',block:'start'}),80)}
+// the stick to put the songs on (the ones plugged in, or a folder used as one)
+function wtSticksDraw(){const el=$('#wt_sticks');if(!el)return;const off=STICKBUSY?'disabled':'';
+ el.innerHTML=`<div class="stackl" style="margin-top:0"><span>Stick</span><div class="row"><select id="wt_sticksel" style="flex:1;min-width:0" aria-label="USB stick" ${off}>${STICKS.length?STICKS.map((s,k)=>`<option value="${k}" ${STICK&&STICK.path===s.path?'selected':''}>${s.warning&&s.warning.bad?'⚠ ':''}${esc(s.name)}${s.free?' · '+esc(s.free)+' free':''}</option>`).join(''):'<option value="">No USB stick found</option>'}</select><button type="button" id="wt_reload" title="Look for sticks again" aria-label="Look for sticks again" ${off}>↻</button><button type="button" id="wt_pick" title="Use a folder as the stick" ${off}>Folder…</button></div></div><div class="browser" id="br_wt"></div>`;
+ $('#wt_sticksel').onchange=e=>{const s=STICKS[+e.target.value];if(s&&!STICKBUSY){STICK=s;drawStickList();drawStick();drawStickAdd();drawSteps()}};
+ $('#wt_reload').onclick=()=>{if(!STICKBUSY)loadSticks()};
+ $('#wt_pick').onclick=()=>{const b=$('#br_wt');if(b.style.display==='block'){b.style.display='none';return}
+  pick(b,STICK?STICK.path:'~','Use this as the stick',async f=>{const s=await api('/api/stick?path='+encodeURIComponent(f));s.picked=true;STICKS=STICKS.filter(x=>x.path!==s.path);STICKS.push(s);STICK=s;drawStickList();drawStick();drawStickAdd();drawSteps()})}}
+uiApply();drawViews();libSync();dockApply();
+
 // ---- start
-$('#dest').value=DEST;setHead();show(location.hash.slice(1)||'set');info();upd(false);
+$('#dest').value=DEST;wtShow(WT);show(location.hash.slice(1)||'set');info();upd(false);jobsPoll();
 </script></body></html>

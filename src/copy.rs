@@ -692,6 +692,15 @@ impl Ledger {
         Self::copied_in(dest, None, srcs)
     }
 
+    /// -> every copy of `src` dubplate made that's still there (the song panel's "where it is"),
+    /// in path order
+    pub fn where_is(src: &str) -> Vec<String> {
+        let mut out: Vec<String> = Self::load().into_values().filter_map(|m| m.get(src).filter(|c| paths::exists(c)).cloned()).collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
     /// for a USB playlist folder: its own memory, plus what dubplate 2.1.0 recorded under the
     /// whole stick for songs that went into this folder
     pub fn copied_usb(stick: &str, folder: &str, srcs: &[String]) -> HashMap<String, String> {

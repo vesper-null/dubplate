@@ -495,6 +495,8 @@ pub struct Row {
     pub genre_differs: bool,
     /// why it may not sound as good as its file says (where its sound stops)
     pub suspect: Option<String>,
+    /// "Analyse" would do it: never analysed, or by an older version of dubplate
+    pub todo: bool,
 }
 
 const COLOR_NAMES: [&str; 8] = ["", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Magenta"];
@@ -538,6 +540,14 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let q: Vec<String> = crate::text::tokens(&s("q"));
     let keys: Vec<String> = b.get("keys").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
     let (lo, hi, hype_min) = (n("bpm_min"), n("bpm_max"), n("hype_min"));
+    // the Library's typed filters: a genre (the song's own or one found online has it), file
+    // formats, a DJ app colour (an unknown colour matches no song)
+    let genre_want = crate::text::norm(&s("genre"));
+    let formats: Vec<String> = b.get("formats").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_lowercase).collect()).unwrap_or_default();
+    let color_want = s("color");
+    // one song, by its path (the song panel opening a song from elsewhere)
+    let only = s("path");
+    let color_n: Option<usize> = (!color_want.trim().is_empty()).then(|| COLOR_NAMES.iter().position(|c| !c.is_empty() && c.eq_ignore_ascii_case(color_want.trim())).unwrap_or(usize::MAX));
     let show = s("show");
     let (group, chosen) = (s("group"), b.get("in").and_then(Value::as_str).map(str::to_string));
     let (apps, _) = crate::mixxx::dj_collections();
@@ -606,7 +616,13 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 q.iter().all(|w| hay.contains(w.as_str()))
             }) && (lo.is_none() && hi.is_none() || facts.is_some_and(|f| lo.is_none_or(|l| f64::from(f.bpm) >= l) && hi.is_none_or(|h| f64::from(f.bpm) <= h)))
                 && (keys.is_empty() || facts.is_some_and(|f| keys.contains(&f.camelot)))
-                && hype_min.is_none_or(|m| hype.is_some_and(|h| f64::from(h) >= m));
+                && hype_min.is_none_or(|m| hype.is_some_and(|h| f64::from(h) >= m))
+                && (genre_want.is_empty()
+                    || crate::text::norm(genre).contains(&genre_want)
+                    || online.is_some_and(|o| o.genres.iter().any(|g| crate::text::norm(g).contains(&genre_want))))
+                && (formats.is_empty() || formats.iter().any(|f| t.ext.eq_ignore_ascii_case(f)))
+                && color_n.is_none_or(|c| c == usize::from(color))
+                && (only.is_empty() || t.path == only);
             if !keep {
                 return;
             }
@@ -659,6 +675,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 online: online.cloned(),
                 genre_differs: gdif,
                 suspect: sus,
+                todo: todo_here,
             });
         });
     });
@@ -924,6 +941,8 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
     // where each of the set's songs is in `set_genres`
     let set_at: HashMap<&String, usize> = set.iter().enumerate().map(|(i, p)| (p, i)).collect();
     let mut found: Vec<Fit> = Vec::new();
+    // the analysed songs at the set's BPMs, by key (the song panel's Camelot wheel)
+    let mut wheel_n: HashMap<String, usize> = HashMap::new();
     // the genres found online count too (taken before the analysis store, always in this order)
     let online_genres = crate::genres::cache();
     let mut memo = crate::genres::Memo::default();
@@ -948,6 +967,9 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
             let Some(f) = facts else { return };
             if f.bpm < lo || f.bpm > hi {
                 return;
+            }
+            if !f.camelot.is_empty() {
+                *wheel_n.entry(f.camelot.clone()).or_default() += 1;
             }
             let Some(rank) = wheel.get(&f.camelot) else { return };
             let near_bpm = mine.iter().map(|m| (m.bpm - f.bpm).abs() / m.bpm.max(1.0)).fold(f32::MAX, f32::min);
@@ -974,7 +996,7 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
     let genres = SetGenres::new(&counts, &set_genres);
     let (rows, other, untagged) = pick(found, &genres, &counts, counts.songs * 2 >= analysed, limit);
     json!({
-        "rows": rows, "bpm": [lo, hi], "keys": wheel.keys().collect::<Vec<_>>(),
+        "rows": rows, "bpm": [lo, hi], "keys": wheel.keys().collect::<Vec<_>>(), "wheel": wheel_n,
         // the set's genres that counted, and the songs that fit otherwise but were left out
         "genres": genres.has.iter().take(4).map(|h| &h.1).collect::<Vec<_>>(),
         "other_genre": other, "no_genre": untagged, "unread": unread,

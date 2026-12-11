@@ -7,6 +7,25 @@ Each version's notes are shown in dubplate's update card before you install it.
 **Your choices stick.** Songs no longer go back to yellow after a Soulseek download or when the
 list is loaded again.
 
+- **A new way round the page.** The top bar has **Search or do** (Ctrl+K, ⌘K on a Mac): songs,
+  tabs, saved views, what's waiting for you and anything the page can do, from the keyboard.
+  Under it, one bar shows everything running (reading the library, analysis, genres, copies,
+  sticks, Soulseek), with Stop where it can stop. **View** switches Simple or Full, compact
+  rows, the theme and how keys show (Camelot, Open Key or by name).
+- **What to do next.** Until dubplate is set up, Set and Library show the steps left: your
+  music folder, the analysis, Soulseek and your decks (the last two can be skipped).
+- **The Library is grouped.** By artist to start (artists with one song fold into one row),
+  album, genre or folder, or every song. Type filters in the search box (`bpm:150-160 key:9A~
+  genre:metal format:flac`), each shown as a chip with ✕, and save a search as a view. The list
+  scrolls on its own, one line a song.
+- **A song panel.** Click a song and its panel opens on the right: ‹ › to go through the list,
+  what needs a look, songs that mix well with it round a Camelot wheel (click a key to list
+  them), its other versions and where dubplate copied it. From 1440 pixels wide it can be
+  docked beside the page, at a width you drag.
+- **Set in three steps:** your list, what was found, where to. One **Where to** panel does a
+  USB stick, a folder or a playlist file (new: a playlist naming the songs where they are in
+  your library, nothing copied). **Sticks** shows what's on your sticks; **Put a set on it…**
+  opens Where to with that stick.
 - **dubplate remembers which file is which song.** A suggestion you click, another version
   you pick from the menu, or **That's the one** on a best guess is kept: when the library is
   read again, when you load the list again, in other lists with the same song, and in the
