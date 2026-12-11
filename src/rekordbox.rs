@@ -885,6 +885,8 @@ pub fn export_set_for(
     let report = match result {
         Ok(r) => r,
         Err(e) => {
+            // what rbxport left (its recovery files) on the device, so the next export can settle it
+            let _ = paths::sync_drive(Path::new(stick));
             // rbxport can fail after it has written something: the backup goes only if the
             // stick's library is still exactly what it holds
             let kept = match &backup {
@@ -898,7 +900,11 @@ pub fn export_set_for(
                 keep_backups(stick, &[b]);
             }
             let note = kept.map(|b| format!(" The stick's library from before is backed up ({b})."));
-            return Err(format!("couldn't write the stick: {}{}", sentence(&e.to_string()), note.unwrap_or_default()));
+            let why = match plain_error(&e.to_string()) {
+                Some(p) => p,
+                None => format!("couldn't write the stick: {}", sentence(&plain_or_cleaned(&e.to_string()))),
+            };
+            return Err(format!("{why}{}", note.unwrap_or_default()));
         }
     };
     let backup = match backup {
@@ -928,6 +934,15 @@ pub fn export_set_for(
     };
     if let Some(w) = &engine_library {
         engine_notes.extend(w.left_out.iter().map(|s| format!("Engine DJ library: {s}")));
+    }
+    // all of it on the stick before it says done: rbxport syncs folders after its renames, and on
+    // FAT32 (Linux) that leaves the renamed databases and songs empty on the device for ~30 s
+    if let Err(e) = paths::sync_drive(Path::new(stick)) {
+        let note = backup.as_ref().map(|b| format!(" The stick's library from before is backed up ({b})."));
+        return Err(format!(
+            "couldn't finish writing to the stick - was it pulled out? ({e}) Plug it back in and export again.{}",
+            note.unwrap_or_default()
+        ));
     }
     progress(Progress { stage: "done".into(), done: n, total: n, current: String::new() });
     let left_out: Vec<(String, String)> =
@@ -1002,12 +1017,13 @@ fn settle(stick: &str) -> Result<(), String> {
         Ok(()) => {}
         // the interrupted export was rolled back: the stick holds the library from before it
         Err(e) if e.to_string().contains("previous generation restored") => {}
-        Err(e) => return Err(format!("the stick has an unfinished export that couldn't be settled ({e})")),
+        Err(e) => return Err(plain_or_cleaned(&format!("the stick has an unfinished export that couldn't be settled ({e})"))),
     }
     // finished restores' leftovers last, once rbxport's own recovery is done, under its lock
     let _rbx = rbx_lock(stick, true)?;
     clear_done(stick, &own_dir(stick));
-    Ok(())
+    // what recovery moved back, on the device (FAT32 on Linux: see sync_drive)
+    paths::sync_drive(Path::new(stick)).map_err(|e| format!("couldn't finish writing to the stick - was it pulled out? ({e})"))
 }
 
 // ---------------------------------------------------------------------------- backups
@@ -1405,11 +1421,18 @@ pub struct Restored {
     pub missing: Vec<String>,
     /// something didn't go as it should
     pub problem: Option<String>,
+    /// songs left on the stick that no playlist lists now (what the undone export copied)
+    pub unlisted: Vec<String>,
+    pub unlisted_bytes: u64,
+    /// where "Restore anyway" put the cut-off export (on the stick)
+    pub set_aside: Option<String>,
 }
 
 /// a rename on the stick, on the device before this returns
 pub(crate) fn durable_rename(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::rename(from, to)?;
+    // the moved file or folder itself too: on FAT32 (Linux) its new entry reads as empty until then
+    paths::sync_path(to)?;
     for d in [to.parent(), from.parent()].into_iter().flatten() {
         rbl_core::durable::sync_dir(d)?;
     }
@@ -1520,10 +1543,153 @@ pub fn sentence(s: &str) -> String {
     format!("{}.", s.trim_end().trim_end_matches('.'))
 }
 
+/// how to repair a stick the computer stopped writing to
+const REPAIR: &str =
+    "Windows: the drive's Properties → Tools → Check; Mac: Disk Utility → First Aid; Linux: Disks → Repair Filesystem";
+
+/// How a message for a stick with a cut-off export that rbxport can't settle starts; the page
+/// offers "Restore anyway" on it
+pub const STUCK: &str = "This stick has an export that was cut off and can't be finished or undone by itself";
+
+/// what the stick panel says about a read-only stick
+pub fn read_only_text() -> String {
+    format!(
+        "The stick is read-only. If it has a write-protect switch, slide it off; if not, your computer found \
+         damage on it and stopped writing to it: repair it ({REPAIR}), then plug it back in."
+    )
+}
+
+/// A stick or drive error in plain words, when it's one of the common ones: pulled out,
+/// read-only, full, not allowed, a library that can't be read, a cut-off export. Raw text in
+/// (os errors, rbxport's words); already plain text gives None.
+pub fn plain_error(raw: &str) -> Option<String> {
+    static OS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"\(os error (\d+)\)").unwrap());
+    let codes: Vec<i32> = OS.captures_iter(raw).filter_map(|c| c[1].parse().ok()).collect();
+    // the same number means different things on Windows (5 = access denied there, I/O error elsewhere)
+    let code = |unix: &[i32], win: &[i32]| codes.iter().any(|c| if cfg!(windows) { win.contains(c) } else { unix.contains(c) });
+    let has = |s: &str| raw.contains(s);
+    if code(&[30], &[19]) || has("Read-only file system") {
+        return Some(read_only_text());
+    }
+    if code(&[28], &[39, 112]) || has("No space left") {
+        return Some("The stick is full.".into());
+    }
+    if code(&[5, 6, 19], &[21, 55, 483, 1117, 1167]) || has("device went away") || has("Input/output error") {
+        return Some("The stick stopped answering - was it pulled out? Plug it back in and try again.".into());
+    }
+    if has("couldn't be settled") || has("Publication target appeared") || has("recovery data was retained") {
+        return Some(format!(
+            "{STUCK}. Repair the stick first ({REPAIR}), then try again; if it still says this, put back a backup of \
+             its library (Backups of this stick's library → Restore → Restore anyway)."
+        ));
+    }
+    if has("DeviceSQL") || has("Cannot read Device Library") {
+        return Some(
+            "The stick's library can't be read - it was probably pulled out during an export. Put back a backup of \
+             its library (Backups of this stick's library → Restore), or format the stick and export again."
+                .into(),
+        );
+    }
+    if code(&[1, 13], &[5]) {
+        return Some("dubplate isn't allowed to write there.".into());
+    }
+    None
+}
+
+/// [`plain_error`], or else rbxport's words without its jargon (byte counts made sizes)
+pub fn plain_or_cleaned(raw: &str) -> String {
+    if let Some(p) = plain_error(raw) {
+        return p;
+    }
+    static BYTES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(\d{6,}) bytes").unwrap());
+    let s = raw.replace("USB sync conflict: ", "").replace("Publication failed: ", "");
+    let s = s.split("; recovery required").next().unwrap_or_default();
+    BYTES.replace_all(s, |c: &regex::Captures| paths::human(c[1].parse().unwrap_or(0))).into_owned()
+}
+
+/// The least room `songs` can take on the stick, to say early when they clearly won't fit:
+/// songs already in its Contents folder (a file of the same size) count nothing, one made into
+/// MP3 a fifth of its size (less than any MP3 made from it), any other its size (made into
+/// AIFF or WAV it only grows).
+pub fn least_space(stick: &str, songs: &[Song], to_mp3: bool) -> u64 {
+    let have: std::collections::HashSet<u64> =
+        walk(&Path::new(stick).join("Contents")).iter().filter_map(|f| f.metadata().ok()).map(|m| m.len()).collect();
+    songs
+        .iter()
+        .map(|s| std::fs::metadata(&s.path).map(|m| m.len()).unwrap_or(0))
+        .map(|n| if have.contains(&n) { 0 } else if to_mp3 { n / 5 } else { n })
+        .sum()
+}
+
+/// Songs in the stick's Contents folder that no song of its rekordbox library is: (path from
+/// the stick's top, bytes). What an undone export copied stays on the stick, listed nowhere.
+pub fn unlisted_songs(stick: &str) -> Result<Vec<(String, u64)>, String> {
+    let listed = crate::sticks::track_files(stick)?;
+    let root = Path::new(stick);
+    let (mut v, mut matched) = (Vec::new(), 0);
+    for f in walk(&root.join("Contents")).into_iter().filter(|f| paths::is_audio(&f.to_string_lossy())) {
+        let Ok(rel) = f.strip_prefix(root) else { continue };
+        if listed.contains(&crate::sticks::track_key(&rel.to_string_lossy())) {
+            matched += 1;
+        } else {
+            v.push((rel.to_string_lossy().replace('\\', "/"), f.metadata().map(|m| m.len()).unwrap_or(0)));
+        }
+    }
+    // the library lists songs but none of them matches a file: names read some other way than
+    // expected, so nothing can be told apart (and nothing may be removed)
+    if matched == 0 && !listed.is_empty() && !v.is_empty() {
+        return Err("couldn't match the songs on the stick to its library".into());
+    }
+    v.sort();
+    Ok(v)
+}
+
+/// Take the songs no playlist lists off the stick (after a restore). Only when its library is
+/// settled and its Engine DJ library, if any, is dubplate's (made from the rekordbox one).
+/// -> (songs removed, bytes)
+pub fn remove_unlisted(stick: &str, library: &[String]) -> Result<(usize, u64), String> {
+    not_the_library(stick, library)?;
+    if !paths::isdir(stick) {
+        return Err(format!("{stick} isn't there (is the stick plugged in?)"));
+    }
+    if matches!(crate::enginestick::on_stick(stick), crate::enginestick::OnStick::Other) {
+        return Err("The stick has an Engine DJ library another program made, which may list these songs: they're left.".into());
+    }
+    let _lock = lock_stick(stick)?;
+    settle(stick)?;
+    let _rbx = rbx_lock(stick, true)?;
+    let (mut n, mut bytes) = (0, 0);
+    for (rel, size) in unlisted_songs(stick)? {
+        std::fs::remove_file(Path::new(stick).join(&rel)).map_err(|e| plain_or_cleaned(&format!("couldn't remove {rel} ({e})")))?;
+        (n, bytes) = (n + 1, bytes + size);
+    }
+    paths::sync_drive(Path::new(stick)).map_err(|e| plain_or_cleaned(&format!("couldn't finish ({e})")))?;
+    Ok((n, bytes))
+}
+
+/// "Restore anyway": the cut-off export rbxport can't settle goes into dubplate's folder on the
+/// stick, so a backup can go back. Moved, not deleted: on a stick pulled out midway its files
+/// may share space with the library's until the stick is repaired.
+fn set_aside_unfinished(stick: &str) -> Result<String, String> {
+    let _rbx = rbx_lock(stick, true)?;
+    let own = own_dir(stick);
+    let to = own.join(format!("set-aside-{}", chrono::Local::now().format("%Y-%m-%d %H.%M.%S")));
+    rbl_core::durable::create_dir_all(&own)
+        .and_then(|()| durable_rename(&Path::new(stick).join(".rbxport-publication"), &to))
+        .map_err(|e| plain_or_cleaned(&format!("couldn't set the cut-off export aside ({e})")))?;
+    Ok(to.strip_prefix(stick).unwrap_or(&to).to_string_lossy().into_owned())
+}
+
 /// Put a backup of the stick's library back (what it holds now is backed up first). The music
 /// on the stick is left alone. The backup is copied onto the stick first and swapped in with
 /// renames, so a stick pulled out midway keeps a whole library.
 pub fn restore(stick: &str, which: &str, library: &[String]) -> Result<Restored, String> {
+    restore_with(stick, which, library, false)
+}
+
+/// [`restore`]; `anyway`: a cut-off export that can't be settled is set aside first (the
+/// page's "Restore anyway")
+pub fn restore_with(stick: &str, which: &str, library: &[String], anyway: bool) -> Result<Restored, String> {
     not_the_library(stick, library)?;
     if !valid_name(which) {
         return Err("no such backup".into());
@@ -1539,7 +1705,13 @@ pub fn restore(stick: &str, which: &str, library: &[String]) -> Result<Restored,
         return Err(format!("this stick has no backup called {which}"));
     }
     let _lock = lock_stick(stick)?;
-    settle(stick)?;
+    let mut set_aside = None;
+    if let Err(e) = settle(stick) {
+        if !(anyway && e.starts_with(STUCK)) {
+            return Err(e);
+        }
+        set_aside = Some(set_aside_unfinished(stick)?);
+    }
     // rbxport's lock from the backup of what's there now until the backup is swapped in, so no
     // rbxport export can slip in between
     let rbx = rbx_lock(stick, true)?;
@@ -1641,7 +1813,19 @@ pub fn restore(stick: &str, which: &str, library: &[String]) -> Result<Restored,
     if let Err(e) = crate::enginestick::keep_in_step(stick, "") {
         problem.get_or_insert(format!("the stick's Engine DJ library couldn't be made to match ({e})"));
     }
-    Ok(Restored { backup: before, missing, problem })
+    // all of it on the stick before it says done (FAT32 on Linux: see sync_drive)
+    if let Err(e) = paths::sync_drive(Path::new(stick)) {
+        problem = Some(format!("couldn't finish writing to the stick - was it pulled out? ({e}) Plug it back in and restore again."));
+    }
+    let unlisted = unlisted_songs(stick).unwrap_or_default();
+    Ok(Restored {
+        backup: before,
+        missing,
+        problem: problem.map(|p| plain_or_cleaned(&p)),
+        unlisted_bytes: unlisted.iter().map(|u| u.1).sum(),
+        unlisted: unlisted.into_iter().map(|u| u.0).collect(),
+        set_aside,
+    })
 }
 
 #[cfg(test)]
@@ -2267,6 +2451,74 @@ mod tests {
             std::os::unix::fs::symlink(tmp.path().join("other"), by.join("FFFF-0000")).unwrap();
             assert_eq!(uuid_of(&dev, &by).as_deref(), Some("1A2B-3C4D"));
         }
+    }
+
+    #[test]
+    fn a_restore_lists_the_songs_left_over_and_can_take_them_off_or_go_ahead_anyway() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let songs = setup(tmp.path());
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let st = stick.to_string_lossy().into_owned();
+        export_set(&st, "Friday", &songs[..1], None, &[], &|_| {}).unwrap();
+        assert!(unlisted_songs(&st).unwrap().is_empty());
+        export_set(&st, "Saturday", &songs[1..], None, &[], &|_| {}).unwrap();
+        let before_saturday = list_backups(&st).last().unwrap().clone();
+        let back = restore(&st, &before_saturday, &[]).unwrap();
+        assert_eq!(back.unlisted.len(), 2, "{back:?}");
+        assert!(back.unlisted.iter().all(|u| u.starts_with("Contents/")) && back.unlisted_bytes > 0, "{back:?}");
+        assert_eq!(remove_unlisted(&st, &[]).unwrap().0, 2);
+        assert!(unlisted_songs(&st).unwrap().is_empty());
+        assert!(rbl_export::verify(&stick).unwrap().missing_audio.is_empty()); // Friday's song stays
+        // an export cut off in a way rbxport can't settle: said so, then "Restore anyway" sets it aside
+        std::fs::create_dir_all(stick.join(".rbxport-publication/Contents")).unwrap();
+        std::fs::write(stick.join(".rbxport-publication/publication.json"), b"not json").unwrap();
+        let e = restore(&st, &before_saturday, &[]).unwrap_err();
+        assert!(e.starts_with(STUCK), "{e}");
+        assert!(remove_unlisted(&st, &[]).is_err()); // nothing is taken off a stick in that state
+        let r = restore_with(&st, &before_saturday, &[], true).unwrap();
+        assert!(r.set_aside.as_deref().is_some_and(|p| p.contains("set-aside-")), "{r:?}");
+        assert!(!rbl_export::recovery_pending(&stick));
+        let aside = std::fs::read_dir(own_dir(&st)).unwrap().flatten().any(|d| d.file_name().to_string_lossy().starts_with("set-aside-"));
+        assert!(aside);
+    }
+
+    #[test]
+    fn stick_errors_in_plain_words() {
+        let gone = if cfg!(windows) { "Could not publish x: (os error 1167)" } else { "Could not publish x: Input/output error (os error 5)" };
+        assert!(plain_error(gone).unwrap().contains("pulled out"));
+        assert!(plain_error("Could not create a staging folder: Read-only file system (os error 30) at path \"/s/.rbxport-staging-a\"").unwrap().contains("read-only"));
+        assert!(plain_error("No space left on device (os error 28)").unwrap().contains("full"));
+        let stuck = plain_error("the stick has an unfinished export that couldn't be settled (Publication target appeared at Contents/a.mp3; recovery data was retained)").unwrap();
+        assert!(stuck.starts_with(STUCK) && stuck.contains("Restore anyway"));
+        assert!(plain_error("USB sync conflict: Cannot read Device Library: file is too small to be a DeviceSQL database.").unwrap().contains("backup"));
+        // plain text stays as it is, and unknown errors only lose rbxport's jargon
+        for p in [gone, "No space left on device (os error 28)", "Could not create the folder: Read-only file system"] {
+            let once = plain_or_cleaned(p);
+            assert_eq!(plain_or_cleaned(&once), once);
+        }
+        assert_eq!(
+            plain_or_cleaned("USB sync conflict: Publication failed: needs 208005504 bytes; recovery required: x"),
+            format!("needs {}", paths::human(208_005_504))
+        );
+    }
+
+    #[test]
+    fn songs_clearly_too_big_for_a_stick_are_told_apart() {
+        let tmp = tempfile::tempdir().unwrap();
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(stick.join("Contents/A")).unwrap();
+        std::fs::write(stick.join("Contents/A/on.mp3"), vec![0u8; 1000]).unwrap();
+        let song = |name: &str, n: usize| {
+            let p = tmp.path().join(name);
+            std::fs::write(&p, vec![0u8; n]).unwrap();
+            Song { path: p.to_string_lossy().into_owned(), artist: String::new(), title: String::new(), album: String::new() }
+        };
+        let songs = [song("on.mp3", 1000), song("new.flac", 5000)];
+        let st = stick.to_string_lossy();
+        assert_eq!(least_space(&st, &songs, false), 5000); // the one already there counts nothing
+        assert_eq!(least_space(&st, &songs, true), 1000);
     }
 
     #[test]

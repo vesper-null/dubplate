@@ -157,6 +157,10 @@ pub fn info(path: &str) -> Stick {
         warning: None,
     };
     s.warning = s.format.as_ref().and_then(|f| crate::decks::check(f, &crate::decks::chosen()));
+    // write-protected, or the computer stopped writing to it after finding damage
+    if paths::read_only(path) {
+        s.warning = Some(crate::decks::Warning { bad: true, text: crate::rekordbox::read_only_text() });
+    }
     if !paths::isdir(path) {
         s.error = Some(format!("{path} isn't there (is the stick plugged in?)"));
         return s;
@@ -181,6 +185,24 @@ pub fn info(path: &str) -> Stick {
 
 /// a rekordbox stick's playlists, read from its export.pdb (made by dubplate, rekordbox or
 /// anything else), with how many songs each has; and how many songs the library holds
+/// A song's path from the stick's top as [`track_files`] keys it: forward slashes, no leading
+/// one, composed accents (exFAT on a Mac may store them decomposed), lower case
+pub fn track_key(rel: &str) -> String {
+    rbl_core::durable::nfc_path(Path::new(rel.trim_start_matches(['/', '\\'])))
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_lowercase()
+}
+
+/// the songs the stick's rekordbox library lists, by [`track_key`]
+pub fn track_files(stick: &str) -> Result<std::collections::HashSet<String>, String> {
+    let file = rbl_export::export_root(Path::new(stick)).join("rekordbox").join("export.pdb");
+    let bytes = std::fs::read(&file).map_err(|e| format!("can't read the stick's library ({e})"))?;
+    let pdb = rbl_pdb::Pdb::parse(&bytes).map_err(|e| format!("can't read the stick's library ({e})"))?;
+    let rows = pdb.table(rbl_pdb::PageType::Tracks).map(|t| pdb.track_rows(t)).unwrap_or_default();
+    Ok(rows.iter().map(|r| track_key(&r.file_path)).collect())
+}
+
 pub fn playlists(stick: &str) -> Result<(Vec<StickPlaylist>, usize), String> {
     let file = Path::new(stick).join("PIONEER").join("rekordbox").join("export.pdb");
     let bytes = std::fs::read(&file).map_err(|e| format!("can't read the stick's library ({e})"))?;

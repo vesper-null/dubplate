@@ -718,10 +718,18 @@ async function backupsUI(stick,el,doneEl,current,after){if(!stick){el.innerHTML=
   if(!current()){backupsUI(stick,el,doneEl,current,after);return}
   if(!armed||armed.backup!==want.backup){armed=want;b.textContent='Yes, put it back';msg.textContent=' The stick\'s playlists go back to how they were at '+want.backup+'.';return}
   b.disabled=true;let x;try{x=await api('/api/stick/restore',armed)}catch(e){x={error:'dubplate didn\'t answer.'}}
-  if(x.error){msg.innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`;b.disabled=false;disarm();return}
-  const miss=x.missing||[];
+  if(x.error){const w=armed;disarm();b.disabled=false;
+   msg.innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`+(x.stuck?' <button type="button" class="rbforce">Restore anyway</button>':'');
+   const f=msg.querySelector('.rbforce');if(f)f.onclick=()=>{armed={...w,force:true};b.click()};return}
+  const miss=x.missing||[],un=x.unlisted||[],sent=t=>{t=t.trim();t=t[0].toUpperCase()+t.slice(1);return /[.?!]$/.test(t)?t:t+'.'};
   doneEl.innerHTML=`<div class="banner ${miss.length||x.problem?'bad':'ok'}"><b>Restored</b> the stick's library from ${esc(armed.backup)}.`+(x.backup?` <span class="small">What it held just now is backed up too (${esc(x.backup)}).</span>`:'')+
-   (miss.length?`<br>${miss.length} song${miss.length>1?'s':''} in the restored playlists ${miss.length>1?'were':'was'} taken off the stick by a later export - send ${miss.length>1?'those sets':'that set'} again to put ${miss.length>1?'them':'it'} back:<br><span class="small">${miss.slice(0,20).map(esc).join('<br>')}${miss.length>20?'<br>…':''}</span>`:'')+(x.problem?`<br><b>But ${esc(x.problem.replace(/\.+$/,''))}.</b> Try the stick on a deck before a gig, or restore another backup.`:'')+'</div>';
+   (miss.length?`<br>${miss.length} song${miss.length>1?'s':''} in the restored playlists ${miss.length>1?'were':'was'} taken off the stick by a later export - send ${miss.length>1?'those sets':'that set'} again to put ${miss.length>1?'them':'it'} back:<br><span class="small">${miss.slice(0,20).map(esc).join('<br>')}${miss.length>20?'<br>…':''}</span>`:'')+(x.problem?`<br><b>${esc(sent(x.problem))}</b> Try the stick on a deck before a gig, or restore another backup.`:'')+
+   (un.length?`<br>${plural(un.length,'song')} (${esc(x.unlisted_size)}) that the undone export copied ${un.length>1?'are':'is'} still on the stick, in no playlist. <button type="button" class="rbclean">Remove ${un.length>1?'them':'it'}</button><span class="rbcleanmsg"></span>`:'')+
+   (x.set_aside?`<br><span class="small">The cut-off export was moved aside on the stick, to ${esc(x.set_aside)}: delete that folder once the stick has been repaired, to free its space.</span>`:'')+'</div>';
+  const cl=doneEl.querySelector('.rbclean');if(cl)cl.onclick=async()=>{cl.disabled=true;const m=doneEl.querySelector('.rbcleanmsg');
+   let y;try{y=await api('/api/stick/unlisted/remove',{stick})}catch(e){y={error:'dubplate didn\'t answer.'}}
+   if(y.error){m.innerHTML=` <span style="color:var(--bad)">${esc(y.error)}</span>`;cl.disabled=false;return}
+   cl.remove();m.textContent=` Removed ${plural(y.removed,'song')} (${y.size}).`;if(after)after()};
   backupsUI(stick,el,doneEl,current,after);if(after)after()}}
 // songs already copied to the chosen place (earlier runs) are marked and left unticked
 let CHECKT=null,CHECKN=0;

@@ -207,6 +207,19 @@ list is loaded again.
   can't be used to play or copy a file from outside it; and a damaged beat grid or sample rate
   in a DJ app's collection is left out (the stick's own analysis is used) instead of hanging or
   crashing.
+- **Fixed: a FAT32 stick pulled out right after "done" (Linux)** came back with an empty
+  library and empty songs: Linux writes a renamed file's size to the stick up to 30 seconds
+  later. dubplate now waits until everything is on the stick before it says done (exports,
+  restores, USB copies), and says so if the stick went away before that.
+- **Sticks that were pulled out, are full or are write-protected:** what went wrong is said in
+  plain words (pulled out, read-only, full, a library that can't be read) instead of system
+  error numbers and rbxport's terms. A write-protected or read-only stick is flagged in its
+  panel and refused before anything starts; a set clearly too big for the stick is refused
+  before its songs are analysed; a USB copy to a stick that isn't plugged in says so instead of
+  failing song by song. A stick whose cut-off export can't be finished or undone can be put
+  back to a backup with **Restore anyway**, and after a restore the songs the undone export
+  left on the stick, in no playlist, are listed with a button to remove them. Restore errors
+  are shown again (they were cleared the moment they appeared).
 
 ## 1.0.0-beta.1
 

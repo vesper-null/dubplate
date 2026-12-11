@@ -224,7 +224,16 @@ pub fn finish_part(part: &str, dst: &str) -> std::io::Result<String> {
     let mut last = None;
     for attempt in 1..=10 {
         match paths::rename_noreplace(part, &target) {
-            Ok(()) => return Ok(target),
+            Ok(()) => {
+                // on the stick under its new name before it counts as copied (on FAT32, Linux,
+                // the renamed entry reads as an empty file until the file itself is synced)
+                let fin = std::path::Path::new(&target);
+                paths::sync_path(fin)?;
+                if let Some(d) = fin.parent().filter(|d| !d.as_os_str().is_empty()) {
+                    rbl_core::durable::sync_dir(d)?;
+                }
+                return Ok(target);
+            }
             // a file with that name appeared a moment ago: never replace it, pick the next name
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => target = unique(dst),
             // Windows: antivirus / indexer still looking at the new file - wait and try again
@@ -280,7 +289,7 @@ pub fn copy_one(src: &str, dst: &str) -> (&'static str, String, String) {
     if !part.is_empty() {
         let _ = std::fs::remove_file(&part);
     }
-    r.unwrap_or_else(|e| ("error", dst.to_string(), e.to_string()))
+    r.unwrap_or_else(|e| ("error", dst.to_string(), crate::rekordbox::plain_or_cleaned(&e.to_string())))
 }
 
 // ---------------------------------------------------------------------------- USB sticks for CDJs / XDJs
@@ -554,7 +563,7 @@ pub fn convert_one(src: &str, dst: &str, fmt: &str) -> (&'static str, String, St
         return (
             "error",
             dst,
-            format!("couldn't finish writing the file ({e})"),
+            crate::rekordbox::plain_or_cleaned(&format!("couldn't finish writing the file ({e})")),
         );
     }
     match finish_part(&part, &dst) {
@@ -562,7 +571,7 @@ pub fn convert_one(src: &str, dst: &str, fmt: &str) -> (&'static str, String, St
             let from = info.map(|i| i.codec).unwrap_or_else(|| "?".into());
             ("converted", fin, format!("{from} → {}", fmt.to_uppercase()))
         }
-        Err(e) => ("error", dst, e.to_string()),
+        Err(e) => ("error", dst, crate::rekordbox::plain_or_cleaned(&e.to_string())),
     }
 }
 

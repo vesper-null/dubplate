@@ -421,6 +421,66 @@ pub fn rename_noreplace(from: &str, to: &str) -> std::io::Result<()> {
     }
 }
 
+/// `path` (a file or a folder) on the device under the name it has now. Linux's FAT32 driver
+/// writes a renamed file's new entry with size 0 and no clusters, and fills it in only when the
+/// file's own metadata goes out, up to ~30 s later: syncing the folder isn't enough, the file
+/// itself has to be synced at its new name.
+pub fn sync_path(path: &Path) -> std::io::Result<()> {
+    if path.is_dir() {
+        return rbl_core::durable::sync_dir(path);
+    }
+    let mut o = std::fs::OpenOptions::new();
+    o.read(true);
+    #[cfg(windows)]
+    o.write(true); // Windows can't flush through a read-only handle
+    rbl_core::durable::flush(&o.open(path)?)
+}
+
+/// Everything waiting to be written to the drive that holds `path`, written (Linux: syncfs).
+/// Reaches what other code renamed there too (rbxport's publish), which [`sync_path`] can't.
+/// Only Linux's FAT32 driver was seen leaving renamed files empty (Windows renames on a
+/// stick write through), so elsewhere this does nothing.
+pub fn sync_drive(path: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd;
+        let f = std::fs::File::open(path)?;
+        // SAFETY: a valid open descriptor, only read by the call
+        if unsafe { libc::syncfs(f.as_raw_fd()) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = path;
+    Ok(())
+}
+
+/// The drive holding `path` is mounted read-only: a stick's write-protect switch, or the
+/// computer stopped writing to it after finding damage. Writes nothing (for the stick panel,
+/// which refreshes often). Not known on Windows: false there ([`can_write`] tells at the start).
+pub fn read_only(path: &str) -> bool {
+    #[cfg(unix)]
+    {
+        let Ok(c) = std::ffi::CString::new(path) else { return false };
+        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        // SAFETY: c is a valid C string and st a properly sized, writable statvfs
+        if unsafe { libc::statvfs(c.as_ptr(), &mut st) } == 0 {
+            #[allow(clippy::unnecessary_cast)] // the types differ between systems
+            return (st.f_flag as u64) & (libc::ST_RDONLY as u64) != 0;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    false
+}
+
+/// Files can be made in `dir` right now: makes an empty one and removes it.
+pub fn can_write(dir: &str) -> std::io::Result<()> {
+    let p = Path::new(dir).join(format!(".dubplate-check-{}", std::process::id()));
+    std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(&p)?;
+    std::fs::remove_file(&p)
+}
+
 #[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
@@ -557,6 +617,20 @@ pub fn human(n: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    /// (that a FAT32 stick keeps the sizes needs a real stick: tools/stick-faults/fin8.sh)
+    #[test]
+    fn a_renamed_file_and_folder_and_the_drive_can_be_synced() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f = tmp.path().join("song.mp3");
+        std::fs::write(tmp.path().join("song.part"), b"abc").unwrap();
+        std::fs::rename(tmp.path().join("song.part"), &f).unwrap();
+        super::sync_path(&f).unwrap();
+        super::sync_path(tmp.path()).unwrap();
+        super::sync_drive(tmp.path()).unwrap();
+        assert!(super::sync_path(&tmp.path().join("gone")).is_err());
+        assert!(super::sync_drive(&tmp.path().join("gone")).is_err() || !cfg!(target_os = "linux"));
+    }
 
     #[test]
     fn shared_folders_and_their_computer() {

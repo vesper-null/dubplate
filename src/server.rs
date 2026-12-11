@@ -334,8 +334,8 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
             json!({"error": "Settings can only be changed on the computer dubplate is running on."}),
             false,
         )
-    } else if path == "/api/stick/restore" && !here {
-        (json!({"error": "A stick can only be restored on the computer dubplate is running on."}), false)
+    } else if (path == "/api/stick/restore" || path == "/api/stick/unlisted/remove") && !here {
+        (json!({"error": "A stick can only be restored or cleaned up on the computer dubplate is running on."}), false)
     } else if path == "/api/rekordbox" && !here {
         (json!({"error": "Rekordbox sticks can only be made on the computer dubplate is running on."}), false)
     } else if path == "/api/slskd/test" && !here {
@@ -1174,12 +1174,36 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             } else if RB_BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 json!({"error": "A rekordbox stick is being written; wait for it to finish."})
             } else {
-                let r = std::panic::catch_unwind(|| rekordbox::restore(&stick, s(b, "backup"), &ctx.lib.roots()))
-                    .unwrap_or_else(|_| Err("dubplate hit a bug restoring the stick".into()));
+                let anyway = b.get("force").and_then(Value::as_bool).unwrap_or(false);
+                let r = match paths::can_write(&stick) {
+                    Err(e) if paths::isdir(&stick) => Err(format!("can't write to {stick} ({e})")),
+                    _ => std::panic::catch_unwind(|| rekordbox::restore_with(&stick, s(b, "backup"), &ctx.lib.roots(), anyway))
+                        .unwrap_or_else(|_| Err("dubplate hit a bug restoring the stick".into())),
+                };
                 RB_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
                 match r {
-                    Ok(r) => json!({"ok": true, "backup": r.backup, "missing": r.missing, "problem": r.problem}),
-                    Err(e) => json!({"error": e}),
+                    Ok(r) => json!({"ok": true, "backup": r.backup, "missing": r.missing, "problem": r.problem,
+                                    "unlisted": r.unlisted, "unlisted_size": human(r.unlisted_bytes), "set_aside": r.set_aside}),
+                    Err(e) => {
+                        let e = rekordbox::plain_or_cleaned(&e);
+                        json!({"stuck": e.starts_with(rekordbox::STUCK), "error": e})
+                    }
+                }
+            }
+        }
+        "/api/stick/unlisted/remove" => {
+            let stick = rekordbox::stick_path(s(b, "stick"));
+            if s(b, "stick").trim().is_empty() {
+                json!({"error": "Pick your USB stick first."})
+            } else if RB_BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                json!({"error": "A rekordbox stick is being written; wait for it to finish."})
+            } else {
+                let r = std::panic::catch_unwind(|| rekordbox::remove_unlisted(&stick, &ctx.lib.roots()))
+                    .unwrap_or_else(|_| Err("dubplate hit a bug cleaning up the stick".into()));
+                RB_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
+                match r {
+                    Ok((n, bytes)) => json!({"ok": true, "removed": n, "size": human(bytes)}),
+                    Err(e) => json!({"error": rekordbox::plain_or_cleaned(&e)}),
                 }
             }
         }
@@ -2031,6 +2055,18 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
         return json!({"error": "Choose a destination folder first."});
     }
     let dest = paths::abspath(&paths::expanduser(dest_raw));
+    // a stick that isn't plugged in, or one that can't be written: said now, not for every song
+    if s(b, "mode") == "usb" && !paths::isdir(&dest) {
+        return json!({"error": format!("{dest} isn't there (is the stick plugged in?)")});
+    }
+    let near = nearest_existing(&dest);
+    if let Err(e) = paths::can_write(&near) {
+        return json!({"error": if e.kind() == std::io::ErrorKind::PermissionDenied && near != dest {
+            format!("{dest} isn't there, and dubplate can't make it in {near} - is the drive plugged in?")
+        } else {
+            rekordbox::plain_or_cleaned(&format!("can't write to {near} ({e})"))
+        }});
+    }
     // the songs: ticked in a set, or every song in a folder (numbered in folder order)
     let folder_items: Option<Vec<Value>> = Some(s(b, "folder").trim()).filter(|f| !f.is_empty()).map(|f| {
         let f = paths::abspath(&paths::expanduser(f));
@@ -2209,6 +2245,10 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
     if !paths::isdir(&stick) {
         return json!({"error": format!("{stick} isn't there (is the stick plugged in?)")});
     }
+    // write-protected or made read-only: said now, before any analysis
+    if let Err(e) = paths::can_write(&stick) {
+        return json!({"error": rekordbox::plain_or_cleaned(&format!("can't write to {stick} ({e})"))});
+    }
     let library = ctx.lib.roots();
     if let Err(e) = rekordbox::not_the_library(&stick, &library) {
         return json!({"error": e});
@@ -2253,6 +2293,12 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
     if songs.is_empty() {
         return json!({"error": if folder_items.is_some() { "There are no songs in that folder." } else { "Nothing selected to put on the stick." }});
     }
+    // clearly too big for the stick: said now, not after the analysis (rbxport checks exactly later)
+    let need = rekordbox::least_space(&stick, &songs, s(b, "convert") == "mp3");
+    let free = free_space(&stick);
+    if need > free {
+        return json!({"error": format!("Not enough space on the stick: these songs need at least {}, it has {} free.", human(need), human(free))});
+    }
     if RESTART_PENDING.load(std::sync::atomic::Ordering::SeqCst) {
         return json!({"error": RESTARTING});
     }
@@ -2291,7 +2337,7 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         set(&|j| {
             match &r {
                 Ok(rep) => j.report = Some(rep.clone()),
-                Err(e) => j.error = Some(e.clone()),
+                Err(e) => j.error = Some(rekordbox::plain_or_cleaned(e)),
             }
             j.finished = true;
         });
