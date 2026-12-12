@@ -1244,7 +1244,8 @@ pub fn cover(path: &str) -> Option<(&'static str, Vec<u8>)> {
         .collect();
     names.sort();
     names.into_iter().find_map(|(_, p)| {
-        let d = std::fs::read(p).ok().filter(|d| d.len() < 20 << 20)?;
+        let small = std::fs::metadata(&p).is_ok_and(|m| m.len() < 20 << 20);
+        let d = std::fs::read(p).ok().filter(|_| small)?;
         Some((sniff(&d)?, d))
     })
 }

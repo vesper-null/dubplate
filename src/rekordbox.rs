@@ -934,7 +934,7 @@ pub fn export_set_for(
     };
     if let Some(w) = &engine_library {
         if let Some(k) = &w.kept {
-            engine_notes.push(format!("The stick's Engine DJ library had changed since dubplate made it (the decks save cue points, loops and what was played in it). It was made again from the rekordbox library, so those changes aren't in it now; the one from before is kept in {k}."));
+            engine_notes.push(format!("The stick's Engine DJ library had changed since dubplate made it (the decks save cue points, loops and what was played in it). It was made again from the rekordbox library{}; the one from before is kept in {k}.", if w.carried > 0 { format!(", keeping the cue points and loops set on the decks ({} {}), but not what was played", w.carried, if w.carried == 1 { "song" } else { "songs" }) } else { ", so those changes aren't in it now".to_string() }));
         }
         engine_notes.extend(w.left_out.iter().map(|s| format!("Engine DJ library: {s}")));
     }
@@ -2249,6 +2249,46 @@ mod tests {
         assert_eq!((played(&Path::new(&kept).join("m.db")), played(&db)), (1, 0));
         assert_eq!(read(), (2, vec!["Friday".to_string(), "Saturday".to_string()]));
         // and not again when nothing changed it since
+        let r = export_set(&st, "Saturday", &songs[..1], None, &[], &|_| {}).unwrap();
+        assert!(r.engine_library.is_some_and(|w| w.kept.is_none()));
+        // a deck set a cue point on a song: the next write keeps it (and the copy), each song
+        // keeps its id, and a new song gets one of its own
+        let ids = || -> Vec<(String, i64)> {
+            let c = rusqlite::Connection::open(&db).unwrap();
+            let v = c.prepare("SELECT path, id FROM Track ORDER BY path").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
+            v
+        };
+        let cues = |p: &str| -> Vec<u8> {
+            let sql = "SELECT q.quickCues FROM Track t JOIN PerformanceData q ON q.trackId = t.id WHERE t.path = ?1";
+            rusqlite::Connection::open(&db).unwrap().query_row(sql, [p], |r| r.get(0)).unwrap()
+        };
+        let was = ids();
+        let (song, _) = was[0].clone();
+        let other = was[1].0.clone();
+        let (theirs, deck) = (cues(&other), b"a deck's cue points".to_vec());
+        let sql = "UPDATE PerformanceData SET quickCues = ?1 WHERE trackId = (SELECT id FROM Track WHERE path = ?2)";
+        rusqlite::Connection::open(&db).unwrap().execute(sql, rusqlite::params![deck, song]).unwrap();
+        std::fs::File::options().write(true).open(&db).unwrap().set_modified(later + std::time::Duration::from_secs(600)).unwrap();
+        let sunday = [songs[0].clone(), songs[2].clone()];
+        let r = export_set(&st, "Sunday", &sunday, None, &[], &|_| {}).unwrap();
+        let w = r.engine_library.clone().unwrap_or_else(|| panic!("{r:?}"));
+        assert!(w.kept.is_some() && w.carried == 1, "{w:?}");
+        assert!(r.warnings.iter().any(|w| w.contains("keeping the cue points and loops set on the decks (1 song)")), "{r:?}");
+        assert_eq!((cues(&song), cues(&other)), (deck.clone(), theirs.clone()));
+        let now = ids();
+        assert_eq!(now.len(), 3, "{was:?} {now:?}");
+        assert!(was.iter().all(|x| now.contains(x)), "{was:?} {now:?}");
+        assert!(now.iter().all(|(p, id)| was.iter().any(|w| w.0 == *p) || *id > was.iter().map(|w| w.1).max().unwrap()));
+        // and again while rekordbox's are as they were (nothing changed since)
+        let r = export_set(&st, "Sunday", &sunday, None, &[], &|_| {}).unwrap();
+        assert!(r.engine_library.is_some_and(|w| w.kept.is_none() && w.carried == 1));
+        assert_eq!((cues(&song), ids()), (deck, now));
+        // an Engine library from an older dubplate (no record): made from rekordbox, ids kept
+        std::fs::remove_file(stick.join(".dubplate/engine-cues.json")).unwrap();
+        let r = export_set(&st, "Sunday", &sunday, None, &[], &|_| {}).unwrap();
+        assert!(r.engine_library.is_some_and(|w| w.carried == 0));
+        assert_ne!(cues(&song), b"a deck's cue points".to_vec());
+        assert_eq!(ids().len(), 3);
         let r = export_set(&st, "Saturday", &songs[..1], None, &[], &|_| {}).unwrap();
         assert!(r.engine_library.is_some_and(|w| w.kept.is_none()));
         // a copy isn't offered as a backup of the rekordbox library

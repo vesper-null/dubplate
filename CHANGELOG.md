@@ -22,8 +22,15 @@ Each version's notes are shown in dubplate's update card before you install it.
 - **The Library remembers** its grouping, filters and sort, and the browser's Back button steps
   back through them and closes the song panel. **Cover art** shows in the song panel (View menu).
 
+- **Engine DJ sticks keep what the decks saved.** Cue points and loops set on Denon, Numark or
+  RANE decks now stay when dubplate writes the stick again, and each song keeps its place in the
+  stick's Engine library. When a song's cues changed both on the decks and in rekordbox since,
+  the decks' win; the report says how many songs kept theirs.
+
 **Your choices stick.** Songs no longer go back to yellow after a Soulseek download or when the
-list is loaded again.
+list is loaded again. Songs you untick in a set (or tick, among those your DJ app already has)
+stay as you left them when dubplate checks the folder again, after a copy or an Undo. Undo and
+tidying up stick backups work only on the computer dubplate runs on, as restoring a stick does.
 
 - **A new way round the page.** The top bar has **Search or do** (Ctrl+K, ⌘K on a Mac): songs,
   tabs, saved views, what's waiting for you and anything the page can do, from the keyboard.

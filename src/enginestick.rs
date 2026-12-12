@@ -121,6 +121,8 @@ pub struct Written {
     pub left_out: Vec<String>,
     /// the decks had saved changes in the Engine library this one replaced: where it's kept
     pub kept: Option<String>,
+    /// songs that kept the cue points or loops a deck saved on the stick, in place of rekordbox's
+    pub carried: usize,
 }
 
 /// After the stick's rekordbox library changed: write its Engine library for the version `want`
@@ -162,7 +164,25 @@ fn write(stick: &str, version: &str, uuid: Option<&str>) -> Result<Written, Stri
     let uuid = uuid.map_or_else(|| new_uuid(stick), str::to_string);
     // songs the last write measured, so a stick of many songs isn't read through each time
     let known = if db.is_file() { lengths(&db) } else { HashMap::new() };
-    let (tracks, nodes, entries, left_out) = read_stick(stick, &known)?;
+    let (mut tracks, nodes, entries, left_out) = read_stick(stick, &known)?;
+    // the decks save cue points, loops and what was played in the library on the stick, and this
+    // one is made from the rekordbox library: the one it replaces is copied to the computer first
+    // (unless dubplate knows it's as it made it), and the report says so when the decks changed it
+    let changed = deck_changed(stick);
+    let copy = if db.is_file() && changed != Some(false) {
+        Some(keep_copy(stick).map_err(|e| format!("couldn't keep a copy of the Engine DJ library the decks may have changed ({e}), so it was left as it is"))?)
+    } else {
+        None
+    };
+    let kept = copy.as_ref().filter(|_| changed.is_some()).map(|to| to.to_string_lossy().into_owned());
+    // each song keeps its id, and the cue points and loops a deck changed since the last write
+    let old = match &copy {
+        Some(to) => before(&to.join("m.db"), true),
+        None if db.is_file() => before(&db, false),
+        None => HashMap::new(),
+    };
+    let rec: Record = std::fs::read(record_file(stick)).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
+    let (rec, carried) = carry(&mut tracks, &old, &rec);
     let fresh = dir.join("m.db.dubplate-new");
     let _ = std::fs::remove_file(&fresh);
     let lists = build(&fresh, version, &uuid, &tracks, &nodes, &entries).map_err(|e| {
@@ -172,16 +192,6 @@ fn write(stick: &str, version: &str, uuid: Option<&str>) -> Result<Written, Stri
     let fail = |e: String| {
         let _ = std::fs::remove_file(&fresh);
         e
-    };
-    // the decks save cue points, loops and what was played in the library on the stick, and this
-    // one is made from the rekordbox library: the one it replaces is copied to the computer first
-    // (unless dubplate knows it's as it made it), and the report says so when the decks changed it
-    let changed = deck_changed(stick);
-    let kept = if db.is_file() && changed != Some(false) {
-        let to = keep_copy(stick).map_err(|e| fail(format!("couldn't keep a copy of the Engine DJ library the decks may have changed ({e}), so it was left as it is")))?;
-        changed.map(|_| to.to_string_lossy().into_owned())
-    } else {
-        None
     };
     // the note first: a stick pulled out before the rename still has dubplate's own library on it
     let made = stamp(&fresh).unwrap_or_default();
@@ -194,7 +204,12 @@ fn write(stick: &str, version: &str, uuid: Option<&str>) -> Result<Written, Stri
         let _ = std::fs::remove_file(dir.join(extra));
     }
     crate::rekordbox::durable_rename(&fresh, &db).map_err(|e| fail(format!("couldn't write to the stick ({e})")))?;
-    Ok(Written { version: version_name(version).unwrap_or(version).to_string(), tracks: tracks.len(), playlists: lists, left_out, kept })
+    // after the library: a stick pulled out before this has the last record, which only makes
+    // the next write keep what's on the stick (what dubplate wrote anyway)
+    if let Ok(j) = serde_json::to_vec(&rec) {
+        let _ = rbl_core::durable::write(&record_file(stick), &j);
+    }
+    Ok(Written { version: version_name(version).unwrap_or(version).to_string(), tracks: tracks.len(), playlists: lists, left_out, kept, carried })
 }
 
 /// the database file's size and time (seconds), to tell later whether anything wrote to it since
@@ -306,6 +321,95 @@ struct Track {
     main_cue: f64,
     /// low, mid, high, 0 to 255
     wave: Vec<[u8; 3]>,
+    /// its id in the Engine library: the one it had there before, so it stays the same song
+    id: i64,
+    /// the cue points / loops a deck saved for it on the stick, kept in place of rekordbox's
+    deck_cues: Option<Vec<u8>>,
+    deck_loops: Option<Vec<u8>>,
+}
+
+/// a song as the stick's Engine library had it before a write: its id, cue points and loops
+struct Before {
+    id: i64,
+    cues: Option<Vec<u8>>,
+    loops: Option<Vec<u8>>,
+}
+
+/// each song of an Engine library by its path there (its id, cue points and loops). `ours`: a
+/// copy on this computer, opened so the changes a deck left beside it (m.db-wal) are read too
+fn before(db: &Path, ours: bool) -> HashMap<String, Before> {
+    let flags = if ours { rusqlite::OpenFlags::default() } else { rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY };
+    let Ok(c) = rusqlite::Connection::open_with_flags(db, flags) else { return HashMap::new() };
+    // from Engine DJ 4.1 they're in PerformanceData, before it in the song's own row
+    let sql = if columns(&c, "Track").is_ok_and(|h| h.iter().any(|x| x == "quickCues")) {
+        "SELECT id, path, quickCues, loops FROM Track"
+    } else {
+        "SELECT t.id, t.path, p.quickCues, p.loops FROM Track t LEFT JOIN PerformanceData p ON p.trackId = t.id"
+    };
+    let Ok(mut q) = c.prepare(sql) else { return HashMap::new() };
+    let rows = q.query_map([], |r| {
+        Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<Vec<u8>>>(2)?, r.get::<_, Option<Vec<u8>>>(3)?))
+    });
+    let mut m = HashMap::new();
+    for (id, path, cues, loops) in rows.into_iter().flatten().flatten() {
+        if let Some(p) = path {
+            m.entry(p).or_insert(Before { id, cues, loops });
+        }
+    }
+    m
+}
+
+/// dubplate's note of the cue points and loops it last wrote for each song (by path): a hash of
+/// each as written to the stick and as made from the rekordbox library, so the next write can
+/// tell what a deck changed since. Beside its note of the library ([`marker`]).
+type Record = HashMap<String, [String; 4]>;
+
+fn record_file(stick: &str) -> PathBuf {
+    marker(stick).with_file_name("engine-cues.json")
+}
+
+fn short_hash(b: &[u8]) -> String {
+    sha1_smol::Sha1::from(b).digest().bytes()[..8].iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Before a write: each song keeps the id it had, and the cue points and loops a deck changed
+/// on the stick since dubplate last wrote them (when rekordbox's changed too, the deck's win:
+/// they're what was set up for playing). -> the record for next time, and how many songs have
+/// the decks' cues or loops in place of rekordbox's
+fn carry(tracks: &mut [Track], old: &HashMap<String, Before>, rec: &Record) -> (Record, usize) {
+    let mut next = old.values().map(|b| b.id).max().unwrap_or(0);
+    let mut used = std::collections::HashSet::new();
+    let mut out = Record::new();
+    let mut carried = 0;
+    for t in tracks.iter_mut() {
+        let b = old.get(&t.path);
+        t.id = match b.map(|b| b.id).filter(|id| used.insert(*id)) {
+            Some(id) => id,
+            None => {
+                next += 1;
+                used.insert(next);
+                next
+            }
+        };
+        let was = rec.get(&t.path);
+        // the stick's stays when a deck changed it since (not as written), or when rekordbox's
+        // is as it was then (so a deck's from an earlier write stays too)
+        let keep = |on: Option<&Vec<u8>>, written: Option<&String>, made: Option<&String>, new: &[u8]| -> Option<Vec<u8>> {
+            let (on, written, made) = (on?, written?, made?);
+            (short_hash(on) != *written || short_hash(new) == *made).then(|| on.clone())
+        };
+        let (new_c, new_l) = (quick_cues(t), loops(t));
+        t.deck_cues = keep(b.and_then(|b| b.cues.as_ref()), was.map(|w| &w[0]), was.map(|w| &w[1]), &new_c).filter(|c| *c != new_c);
+        t.deck_loops = keep(b.and_then(|b| b.loops.as_ref()), was.map(|w| &w[2]), was.map(|w| &w[3]), &new_l).filter(|l| *l != new_l);
+        carried += usize::from(t.deck_cues.is_some() || t.deck_loops.is_some());
+        out.insert(t.path.clone(), [
+            short_hash(t.deck_cues.as_deref().unwrap_or(&new_c)),
+            short_hash(&new_c),
+            short_hash(t.deck_loops.as_deref().unwrap_or(&new_l)),
+            short_hash(&new_l),
+        ]);
+    }
+    (out, carried)
 }
 
 /// the sample count and rate of each song the stick's Engine library has, by its path there
@@ -729,19 +833,24 @@ fn build(
     let perf = columns(&tx, "PerformanceData")?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     let mut ids: HashMap<u32, i64> = HashMap::new();
-    for t in tracks {
+    // in the order of their ids: Engine won't take one lower than the last (the ids songs had
+    // before stay, so new songs come after them)
+    let mut by_id: Vec<&Track> = tracks.iter().collect();
+    by_id.sort_by_key(|t| t.id);
+    for t in by_id {
         // the performance data: in the track's own columns before Engine DJ 4.1, after it in
         // PerformanceData (a row its trigger made with the track)
         let blobs: Vec<(&str, Value)> = vec![
             ("trackData", Value::Blob(track_data(t))),
             ("overviewWaveFormData", Value::Blob(overview_data(t))),
             ("beatData", Value::Blob(beat_data(t))),
-            ("quickCues", Value::Blob(quick_cues(t))),
-            ("loops", Value::Blob(loops(t))),
+            ("quickCues", Value::Blob(t.deck_cues.clone().unwrap_or_else(|| quick_cues(t)))),
+            ("loops", Value::Blob(t.deck_loops.clone().unwrap_or_else(|| loops(t)))),
             ("activeOnLoadLoops", int(0)),
         ];
         let (own, apart): (Vec<_>, Vec<_>) = blobs.into_iter().partition(|(k, _)| have.iter().any(|h| h == k));
         let mut fields = vec![
+            ("id", int(t.id)),
             ("playOrder", if t.number > 0 { int(t.number) } else { Value::Null }),
             ("length", int(t.samples.max(0) * 1000 / (t.rate as i64).max(1) / 1000)),
             ("bpm", int(t.bpm.round() as i64)),
@@ -979,6 +1088,38 @@ mod tests {
         assert!(normalize(vec![(1_000.0, 0), (1_000.0, 4)], 10_000.0).is_empty());
         assert!(normalize(vec![(500.0, 0), (1_000.0, 4), (1_000.0, 8)], 10_000.0).is_empty());
         assert!(normalize(vec![(1_000.0, 0), (500.0, 4)], 10_000.0).is_empty());
+    }
+
+    #[test]
+    fn deck_cues_stay_until_rekordbox_changes_them() {
+        let song = |at: f64| {
+            let mut t = Track { path: "../Contents/a.mp3".into(), rate: 44_100.0, samples: 441_000, ..Default::default() };
+            t.cues[0] = Some(("Drop".into(), at, [255, 0, 0]));
+            vec![t]
+        };
+        let deck = b"cues a deck saved".to_vec();
+        // the first write: nothing before it
+        let mut t = song(1000.0);
+        let (rec, n) = carry(&mut t, &HashMap::new(), &Record::new());
+        assert_eq!((n, t[0].id), (0, 1));
+        // a deck changed its cue points: they stay, under the same id
+        let old = HashMap::from([(t[0].path.clone(), Before { id: 7, cues: Some(deck.clone()), loops: Some(loops(&t[0])) })]);
+        let mut t = song(1000.0);
+        let (rec, n) = carry(&mut t, &old, &rec);
+        assert_eq!((n, t[0].id, t[0].deck_cues.as_ref(), t[0].deck_loops.as_ref()), (1, 7, Some(&deck), None));
+        // the next write, nothing changed since: still the deck's
+        let mut t = song(1000.0);
+        let (rec, n) = carry(&mut t, &old, &rec);
+        assert_eq!((n, t[0].deck_cues.as_ref()), (1, Some(&deck)));
+        // the cue moved in rekordbox since (the deck left it alone): rekordbox's go in
+        let mut t = song(2000.0);
+        let (_, n) = carry(&mut t, &old, &rec);
+        assert_eq!((n, t[0].deck_cues.as_ref()), (0, None));
+        // a new song comes after the ids there are
+        let mut t = song(1000.0);
+        t.push(Track { path: "../Contents/b.mp3".into(), ..Default::default() });
+        carry(&mut t, &old, &Record::new());
+        assert_eq!((t[0].id, t[1].id), (7, 8));
     }
 
     #[test]

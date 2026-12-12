@@ -348,8 +348,11 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
             json!({"error": "Settings can only be changed on the computer dubplate is running on."}),
             false,
         )
-    } else if (path == "/api/stick/restore" || path == "/api/stick/unlisted/remove") && !here {
+    } else if matches!(path.as_str(), "/api/stick/restore" | "/api/stick/unlisted/remove" | "/api/stick/backups/tidy") && !here {
         (json!({"error": "A stick can only be restored or cleaned up on the computer dubplate is running on."}), false)
+    } else if path == "/api/changes/undo" && !here {
+        // it deletes files, or puts a stick's library back
+        (json!({"error": "Undo works only on the computer dubplate is running on."}), false)
     } else if path == "/api/rekordbox" && !here {
         (json!({"error": "Rekordbox sticks can only be made on the computer dubplate is running on."}), false)
     } else if path == "/api/slskd/test" && !here {
