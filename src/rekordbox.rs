@@ -668,6 +668,58 @@ fn own_dir(stick: &str) -> std::path::PathBuf {
     Path::new(stick).join(".dubplate")
 }
 
+/// The library id dubplate's exports give rbxport ("dubp" in ASCII), the same on every computer. With
+/// it, the songs' ids (`song_ids`) tie a stick's rows to their songs, and a song already on the
+/// stick is kept as it is rather than copied again. rekordbox's own ids are random, so a stick
+/// never reads as one of its libraries.
+const STICK_DB_ID: u64 = 0x6475_6270;
+
+/// Gives each song its id on this stick, kept in `.dubplate/rekordbox-ids.json` ({source path:
+/// id}). rbxport writes it into the stick's library as the song's library id, and that is how a
+/// later export knows the song is already there, whichever export put it on: with id 0 it knew
+/// only the songs of the last export and copied any other again ("name-2.wav", a second entry
+/// without the cues). A new song's id comes from its path, so it's mostly the same even if the
+/// file is lost; one already taken steps on to the next free one. Called with the stick locked.
+fn song_ids(stick: &str, tracks: &mut [SourceTrack]) -> Result<(), String> {
+    let file = own_dir(stick).join("rekordbox-ids.json");
+    let mut ids: std::collections::BTreeMap<String, u32> = match std::fs::read(&file) {
+        // a damaged file starts again from the paths, which give most songs the same ids
+        Ok(b) => serde_json::from_slice(&b).unwrap_or_default(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
+        Err(e) => return Err(format!("couldn't read the stick ({e})")),
+    };
+    let mut taken: std::collections::HashSet<u32> = ids.values().copied().collect();
+    let before = ids.len();
+    for t in tracks.iter_mut() {
+        let path = t.source_path.to_string_lossy().into_owned();
+        let id = match ids.get(&path) {
+            Some(id) => *id,
+            None => {
+                let mut id = path_id(&path);
+                while !taken.insert(id) {
+                    id = id % 0x7fff_ffff + 1;
+                }
+                ids.insert(path, id);
+                id
+            }
+        };
+        t.id = u64::from(id);
+    }
+    if ids.len() != before {
+        let json = serde_json::to_vec(&ids).map_err(|e| e.to_string())?;
+        // written before the export, so no song's id is ever on the stick without it
+        rbl_core::durable::write(&file, &json).map_err(|e| format!("couldn't write to the stick ({e})"))?;
+    }
+    Ok(())
+}
+
+/// A song's first-choice id: FNV-1a of its path, in 1..=2^31-1 (rekordbox's ids are positive
+/// 32-bit numbers)
+fn path_id(path: &str) -> u32 {
+    let h = path.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    (h & 0x7fff_ffff).max(1)
+}
+
 /// Only one dubplate writes a stick at a time (the page and a terminal, say). Held until dropped.
 struct StickLock(#[allow(dead_code)] std::fs::File);
 
@@ -863,10 +915,17 @@ pub fn export_set_for(
     let n = tracks.len();
     let playlist = SourcePlaylist { id: playlist_id(name), name: name.to_string(), track_indices: (0..n).collect(), ..Default::default() };
     // add to what the stick holds (other playlists stay), as rekordbox's "Export Playlist" does
-    let options = ExportOptions { compatibility: convert, keep_unlisted: true, cache: Some(&conversions), ..Default::default() };
+    let options = ExportOptions {
+        compatibility: convert,
+        keep_unlisted: true,
+        cache: Some(&conversions),
+        db_id_override: Some(STICK_DB_ID),
+        ..Default::default()
+    };
 
     let _lock = lock_stick(stick)?;
     settle(stick)?;
+    song_ids(stick, &mut tracks)?;
     // the stick's library as it is now, kept if the export changes it
     let backup = backup(stick)?;
     let before = files_state(&Path::new(stick).join("Contents"));
@@ -2313,6 +2372,76 @@ mod tests {
         let (lists, tracks) = crate::sticks::playlists(&st).unwrap();
         assert_eq!((lists.len(), tracks), (1, 2));
         assert_eq!(crate::enginestick::keep_in_step(&st, "").unwrap().map(|w| (w.tracks, w.playlists)), Some((2, 1)));
+    }
+
+    #[test]
+    fn a_song_already_on_the_stick_is_never_copied_again() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let songs = setup(tmp.path());
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let st = stick.to_string_lossy().into_owned();
+        export_set(&st, "A", &songs[..2], None, &[], &|_| {}).unwrap();
+        export_set(&st, "B", &songs[..1], None, &[], &|_| {}).unwrap();
+        // Second was in A, not in B: still known, so it isn't copied again as "Second-2"
+        let r = export_set(&st, "C", &songs[1..], None, &[], &|_| {}).unwrap();
+        assert_eq!((r.tracks, r.copied, r.reused), (2, 1, 1), "{r:?}");
+        let files = walk_files(&stick.join("Contents"));
+        assert_eq!(files.len(), 3, "{files:?}");
+        let v = rbl_export::verify(&stick).unwrap();
+        assert!(v.is_ok() && v.tracks == 3 && v.playlists == 3, "{v:?}");
+        // each song's row carries its id, one each, in dubplate's library
+        let snap = rbl_export::snapshot::Snapshot::read(&stick).unwrap();
+        let ids: std::collections::BTreeSet<u64> = snap.identity.values().map(|(_, id)| *id).collect();
+        assert!(snap.identity.len() == 3 && ids.len() == 3 && !ids.contains(&0), "{:?}", snap.identity);
+        assert!(snap.identity.values().all(|(db, _)| *db == STICK_DB_ID), "{:?}", snap.identity);
+    }
+
+    #[test]
+    fn a_stick_from_before_song_ids_keeps_its_songs() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let songs = setup(tmp.path());
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let st = stick.to_string_lossy().into_owned();
+        // what an older dubplate wrote: songs with no id, known to rbxport by path only
+        let old: Vec<SourceTrack> = songs[..2].iter().map(|s| prepare(s, None, None).unwrap()).collect();
+        assert!(old.iter().all(|t| t.id == 0));
+        let list = SourcePlaylist { id: playlist_id("Old"), name: "Old".into(), track_indices: vec![0, 1], ..Default::default() };
+        let options = ExportOptions { keep_unlisted: true, ..Default::default() };
+        rbl_export::export_with_options(&stick, &old, &[list], &[], &options, &mut |_| {}).unwrap();
+        // the first export with ids finds both (rbxport's manifest still names them by path)
+        let r = export_set(&st, "B", &songs[..2], None, &[], &|_| {}).unwrap();
+        assert_eq!((r.tracks, r.copied, r.reused), (2, 0, 2), "{r:?}");
+        assert_eq!(walk_files(&stick.join("Contents")).len(), 2);
+        // and from then on they are known by id, in or out of the last export
+        export_set(&st, "C", &songs[..1], None, &[], &|_| {}).unwrap();
+        let r = export_set(&st, "D", &songs[1..], None, &[], &|_| {}).unwrap();
+        assert_eq!((r.tracks, r.copied, r.reused), (2, 1, 1), "{r:?}");
+        assert_eq!(walk_files(&stick.join("Contents")).len(), 3);
+    }
+
+    #[test]
+    fn song_ids_stay_put_and_never_clash() {
+        let tmp = tempfile::tempdir().unwrap();
+        let st = tmp.path().to_string_lossy().into_owned();
+        let track = |p: &str| SourceTrack { source_path: p.into(), ..Default::default() };
+        // "/b" already holds the id "/a" would have had
+        let file = tmp.path().join(".dubplate/rekordbox-ids.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, format!(r#"{{"/b":{}}}"#, path_id("/a"))).unwrap();
+        let mut t = vec![track("/a"), track("/b"), track("/a")];
+        song_ids(&st, &mut t).unwrap();
+        assert_eq!(t[1].id, u64::from(path_id("/a")));
+        assert!(t[0].id != 0 && t[0].id != t[1].id && t[0].id == t[2].id, "{:?}", t.iter().map(|t| t.id).collect::<Vec<_>>());
+        // the same ids next time, from the file
+        let mut again = vec![track("/b"), track("/a")];
+        song_ids(&st, &mut again).unwrap();
+        assert_eq!((again[0].id, again[1].id), (t[1].id, t[0].id));
+        // ids are positive 32-bit numbers
+        assert!((1..=0x7fff_ffff).contains(&path_id("")) && (1..=0x7fff_ffff).contains(&path_id("/x/y.flac")));
     }
 
     #[test]

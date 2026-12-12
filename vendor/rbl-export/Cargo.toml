@@ -1,0 +1,58 @@
+[package]
+name = "rbl-export"
+version = "1.11.0"
+edition = "2021"
+rust-version = "1.89"
+license = "GPL-2.0-or-later"
+description = "Writes rekordbox-compatible USB exports."
+
+# rbxport's workspace lints, copied here because this crate is built outside that workspace.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+perf = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+await_holding_lock = "deny"
+needless_pass_by_value = "deny"
+large_enum_variant = "deny"
+inefficient_to_string = "deny"
+unnecessary_to_owned = "deny"
+implicit_clone = "deny"
+cloned_instead_of_copied = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+chunks_exact_to_as_chunks = "allow"
+manual_is_multiple_of = "allow"
+
+# rbxport's sibling crates come from the same tag (rbl-core from vendor/rbl-core, through the
+# [patch] in dubplate's Cargo.toml). Its tests and examples are left out: they need the whole
+# rbxport workspace (see DUBPLATE.md for how they were run).
+[dependencies]
+rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+blake3 = "1"
+fs2 = "0.4"
+unicode-normalization = "0.1"
+rbl-audio = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
+tempfile = "3"
+rbl-core = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
+rbl-pdb = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
+rbl-onelibrary = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
+rbl-anlz = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+thiserror = "2"
+tracing = "0.1"
+
+# `statfs` names the filesystem, which says whether macOS keeps AppleDouble
+# companions on it (plan.rs). Already in the lock through rbl-core.
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "1", features = ["fs"] }

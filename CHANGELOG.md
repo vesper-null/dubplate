@@ -22,6 +22,11 @@ Each version's notes are shown in dubplate's update card before you install it.
 - **The Library remembers** its grouping, filters and sort, and the browser's Back button steps
   back through them and closes the song panel. **Cover art** shows in the song panel (View menu).
 
+- **A song already on a rekordbox stick is never copied onto it again.** Before, dubplate only
+  knew the songs of the stick's last set: one from an earlier set went on a second time (a
+  "-3" copy, two entries in the decks' library, cue points on only one). Each song now keeps an
+  id on the stick. Sticks made before this keep their songs from the last set; one from an
+  older set that is sent again goes on once more, and is known from then on.
 - **Engine DJ sticks keep what the decks saved.** Cue points and loops set on Denon, Numark or
   RANE decks now stay when dubplate writes the stick again, and each song keeps its place in the
   stick's Engine library. When a song's cues changed both on the decks and in rekordbox since,

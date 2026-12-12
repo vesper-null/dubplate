@@ -25,6 +25,9 @@ cargo build --release  # target/release/dubplate
 - **`vendor/rbl-core`**: rbxport's `rbl-core` crate (v1.11.0) with one fix, used in place of the git
   copy through `[patch]` in `Cargo.toml`: renames on a stick are flushed, so a FAT32 stick pulled
   out mid-export on Linux isn't broken. What changed and when to drop it: `vendor/rbl-core/DUBPLATE.md`.
+- **`vendor/rbl-export`**: rbxport's `rbl-export` crate (v1.11.0) with one fix, used the same way:
+  a stick an older dubplate wrote (no library id, songs known by path) is taken over by the songs'
+  ids, so none is copied again. See `vendor/rbl-export/DUBPLATE.md`.
 - **Builds.** Every push builds and tests the Windows, Linux and macOS programs on GitHub's machines
   (`.github/workflows/build.yml`), including a smoke test of each built program
   (`tests/smoke_exe.py`, with a path over Windows' 260-character limit).

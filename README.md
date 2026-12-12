@@ -85,9 +85,10 @@ cargo build --release   # target/release/dubplate
 - The page's layout and look are modeled on [puppi3's DJ tools](https://github.com/puppi3-music/puppi3s-dj-tools)
   by DJ Puppi3 (no code is copied from them).
 - Rekordbox sticks are made with [rbxport](https://github.com/chrisle/rbxport) by Chris Le
-  (GPL-2.0-or-later), whose `rbl-*` crates dubplate uses, pinned to v1.11.0. One of them,
-  `rbl-core`, is carried in `vendor/rbl-core` with a fix for sticks pulled out mid-export (see its
-  `DUBPLATE.md`); the rest are unchanged. dubplate's analysis code is adapted from rbxport's app.
+  (GPL-2.0-or-later), whose `rbl-*` crates dubplate uses, pinned to v1.11.0. Two of them are
+  carried with a fix each (see their `DUBPLATE.md`): `rbl-core` in `vendor/rbl-core`, for sticks
+  pulled out mid-export, and `rbl-export` in `vendor/rbl-export`, so songs already on a stick
+  aren't copied again; the rest are unchanged. dubplate's analysis code is adapted from rbxport's app.
 
 ## License
 

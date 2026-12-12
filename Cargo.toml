@@ -58,10 +58,12 @@ tempfile = "3"
 rbl-onelibrary = { git = "https://github.com/chrisle/rbxport", tag = "v1.11.0" }
 
 # rbxport's rbl-core with one fix: a rename on a FAT32 stick is flushed, so a stick pulled out
-# while an export is published isn't broken. See vendor/rbl-core/DUBPLATE.md; drop it once an
-# rbxport release has the fix.
+# while an export is published isn't broken. And its rbl-export with one: a song an older dubplate
+# put on a stick (with no id) is found again once it has one. See vendor/*/DUBPLATE.md; drop each
+# once an rbxport release has the fix.
 [patch."https://github.com/chrisle/rbxport"]
 rbl-core = { path = "vendor/rbl-core" }
+rbl-export = { path = "vendor/rbl-export" }
 
 [profile.release]
 opt-level = 3
