@@ -14,6 +14,8 @@ pub struct Stick {
     pub total: String,
     /// free space in bytes (0 when unknown), for "will it fit"
     pub free_bytes: u64,
+    /// the stick's size (0: not known)
+    pub total_bytes: u64,
     /// it has a rekordbox library (PIONEER/rekordbox)
     pub rekordbox: bool,
     /// the library's playlists ("Folder / Name"), in the stick's order
@@ -146,6 +148,7 @@ pub fn info(path: &str) -> Stick {
         free: if free == u64::MAX { String::new() } else { paths::human(free) },
         total: if total == 0 { String::new() } else { paths::human(total) },
         free_bytes: if free == u64::MAX { 0 } else { free },
+        total_bytes: total,
         rekordbox: crate::rekordbox::has_library(path),
         playlists: Vec::new(),
         tracks: 0,

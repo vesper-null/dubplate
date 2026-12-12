@@ -896,8 +896,8 @@ pub fn export_set_for(
                 }
                 b => b.clone(),
             };
-            if let Some(b) = &kept {
-                keep_backups(stick, &[b]);
+            if kept.is_some() {
+                drop_partials(stick);
             }
             let note = kept.map(|b| format!(" The stick's library from before is backed up ({b})."));
             let why = match plain_error(&e.to_string()) {
@@ -913,7 +913,7 @@ pub fn export_set_for(
             None
         }
         Some(b) => {
-            keep_backups(stick, &[&b]);
+            drop_partials(stick);
             Some(b)
         }
         None => None,
@@ -1269,9 +1269,8 @@ fn same_library_dir(d: &str, a: &Path, b: &Path) -> bool {
 /// the folders on a stick that hold its library (not the music): rekordbox's databases, and
 /// rbxport's record of what it put there
 const LIBRARY_DIRS: [&str; 2] = ["rekordbox", "rbxport"];
-/// backups kept per stick: the first one dubplate made (the library from before dubplate ever
-/// touched the stick) and the newest ones, this many in all
-const KEEP_BACKUPS: usize = 10;
+/// past this many backups of a stick, Sticks offers to tidy them up (nothing is deleted unasked)
+pub const KEEP_BACKUPS: usize = 10;
 
 /// does the library under `root` match backup folder `from` exactly?
 fn library_is(root: &Path, from: &Path) -> bool {
@@ -1290,8 +1289,8 @@ fn library_matches(stick: &str, which: &str) -> bool {
 }
 
 /// Copy the stick's library (its databases, not the music) into a new backup, under rbxport's
-/// lock. Nothing to keep on a stick without one. Callers prune with `keep_backups` once they
-/// know the backup stays.
+/// lock. Nothing to keep on a stick without one. Older backups stay until you tidy them up
+/// (`tidy_backups`).
 fn backup(stick: &str) -> Result<Option<String>, String> {
     let _rbx = rbx_lock(stick, false)?; // no rbxport export writes it while it's copied
     if rbl_export::recovery_pending(Path::new(stick)) {
@@ -1351,30 +1350,66 @@ fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
     v
 }
 
-/// keep the stick's first backup, `keep`, and the newest ones; remove the rest (and half-made
-/// ones left over from a day ago)
-fn keep_backups(stick: &str, keep: &[&str]) {
+/// remove half-made backups left over from a day ago (finished ones stay until you tidy them up)
+fn drop_partials(stick: &str) {
     let Ok(Some(id)) = stick_id(stick, false) else { return };
-    let base = backups_base(&id);
-    let all = backups_in(&base); // newest first
-    let first = all.last().cloned();
-    let mut room = KEEP_BACKUPS.saturating_sub(1 + keep.iter().filter(|k| Some(**k) != first.as_deref()).count());
-    for b in &all {
-        if keep.contains(&b.as_str()) || Some(b) == first.as_ref() {
-            continue;
-        }
-        if room > 0 {
-            room -= 1;
-        } else {
-            let _ = std::fs::remove_dir_all(join(&base, b));
-        }
-    }
-    for e in std::fs::read_dir(&base).into_iter().flatten().flatten() {
+    for e in std::fs::read_dir(backups_base(&id)).into_iter().flatten().flatten() {
         let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 86400);
         if e.file_name().to_string_lossy().starts_with(".partial-") && old {
             let _ = std::fs::remove_dir_all(e.path());
         }
     }
+}
+
+/// which backups (newest first) a tidy keeping `keep` would delete: all but the first one (the
+/// stick's library from before dubplate ever touched it), the newest `keep - 1` and `protect`
+pub fn tidy_plan(all: &[String], keep: usize, protect: &[&str]) -> Vec<String> {
+    let first = all.last();
+    let mut room = keep.saturating_sub(1);
+    let mut gone = Vec::new();
+    for b in all {
+        if Some(b) == first || protect.contains(&b.as_str()) {
+            continue;
+        }
+        if room > 0 {
+            room -= 1;
+        } else {
+            gone.push(b.clone());
+        }
+    }
+    gone
+}
+
+/// the stick's backups, newest first, with their size on this computer
+pub fn backup_sizes(stick: &str) -> Vec<(String, u64)> {
+    let Ok(Some(id)) = stick_id(stick, false) else { return Vec::new() };
+    let base = backups_base(&id);
+    backups_in(&base)
+        .into_iter()
+        .map(|b| {
+            let size = walk(&Path::new(&base).join(&b)).iter().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum();
+            (b, size)
+        })
+        .collect()
+}
+
+/// delete the backups `tidy_plan` names (keeping at least the first and the newest); how many
+/// went, and their size
+pub fn tidy_backups(stick: &str, keep: usize, protect: &[&str]) -> Result<(usize, u64), String> {
+    if keep < 2 {
+        return Err("Keep at least two: the first backup and the newest.".into());
+    }
+    let Ok(Some(id)) = stick_id(stick, false) else { return Err("This stick has no backups.".into()) };
+    let base = backups_base(&id);
+    let sizes: std::collections::HashMap<String, u64> = backup_sizes(stick).into_iter().collect();
+    let (mut n, mut bytes) = (0, 0);
+    for b in tidy_plan(&backups_in(&base), keep, protect) {
+        if valid_name(&b) && std::fs::remove_dir_all(join(&base, &b)).is_ok() {
+            n += 1;
+            bytes += sizes.get(&b).copied().unwrap_or(0);
+        }
+    }
+    Ok((n, bytes))
 }
 
 fn discard_backup(stick: &str, which: &str) {
@@ -1520,11 +1555,8 @@ fn recover(stick: &str) -> Result<(), String> {
     let all_backup = set_aside
         .iter()
         .all(|d| backup_copy.as_ref().is_some_and(|b| b.join(d).is_dir() && same_library_dir(d, &b.join(d), &root.join(d))));
-    if !set_aside.is_empty() && !all_backup {
-        let kept = backup_locked(stick).map_err(fail)?;
-        if let Some(k) = kept {
-            keep_backups(stick, &[&k]);
-        }
+    if !set_aside.is_empty() && !all_backup && backup_locked(stick).map_err(fail)?.is_some() {
+        drop_partials(stick);
     }
     for d in LIBRARY_DIRS {
         let old = work.join(format!("old-{d}"));
@@ -1812,8 +1844,8 @@ pub fn restore_with(stick: &str, which: &str, library: &[String], anyway: bool) 
         problem = Some(format!("rbxport's recovery files from the old library couldn't be moved back; they're in {}", finished.display()));
     }
     drop(rbx);
-    if let Some(b) = &before {
-        keep_backups(stick, &[b, which]);
+    if before.is_some() {
+        drop_partials(stick);
     }
     // 4. check: the stick's databases are now byte for byte the backup's
     if problem.is_none() && !library_is(&root, &from) {
@@ -2574,9 +2606,16 @@ mod tests {
         let mut made = Vec::new();
         for _ in 0..14 {
             let b = backup(&st).unwrap().unwrap();
-            keep_backups(&st, &[&b]);
+            drop_partials(&st);
             made.push(b);
         }
+        // none is deleted unasked; a tidy keeps the first, the newest and the one protected
+        assert_eq!(list_backups(&st).len(), 14);
+        assert_eq!(tidy_plan(&list_backups(&st), KEEP_BACKUPS, &[]).len(), 4);
+        assert!(!tidy_plan(&list_backups(&st), 3, &[&made[5]]).contains(&made[5]));
+        assert_eq!(backup_sizes(&st).len(), 14);
+        assert!(tidy_backups(&st, 1, &[]).is_err());
+        assert_eq!(tidy_backups(&st, KEEP_BACKUPS, &[]).unwrap().0, 4);
         let all = list_backups(&st);
         assert_eq!(all.len(), KEEP_BACKUPS);
         assert_eq!(all.last(), made.first(), "the first backup is kept");

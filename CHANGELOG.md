@@ -4,6 +4,24 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **Check before writing, and Undo.** Copying to a folder or putting a set on a stick first
+  shows a table of every song and what happens to it (copy, convert for older decks, already
+  there). Untick any to leave them out; nothing is written before you say. Afterwards **Undo**
+  takes back that one write: a copy's songs and playlist file go again (a file changed since
+  stays), a stick's library goes back to the backup made just before, and your list's ticks
+  come back as they were. **Recent changes** (View menu, Ctrl+K, the job bar) lists every write.
+- **Old stick backups are no longer deleted on their own.** Past ten, Sticks offers **Tidy up
+  old backups…**: choose how many to keep and see what each choice deletes first.
+- **Library tiles say more.** Each has a small chart and a plain line under it, and "to go" is
+  split into songs never analysed and those that need a refresh (each one a filter). Your
+  library's keys show round a Camelot wheel.
+- **Simple view folds** the rarely used cards (genres online, songs that fit, what the decks
+  played) under **Details**. **Settings** are folded sections, each with a one-line summary.
+- **The keyboard:** `/` finds, ↑ ↓ go through the Library with the song panel open, Space plays
+  or stops it, Esc closes. In a list, Shift-click ticks a run and Ctrl-click (⌘) only that song.
+- **The Library remembers** its grouping, filters and sort, and the browser's Back button steps
+  back through them and closes the song panel. **Cover art** shows in the song panel (View menu).
+
 **Your choices stick.** Songs no longer go back to yellow after a Soulseek download or when the
 list is loaded again.
 

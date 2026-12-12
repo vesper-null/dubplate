@@ -559,6 +559,9 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let inside: Vec<&str> = inside_owned.iter().map(String::as_str).collect();
     let mut rows: Vec<Row> = Vec::new();
     let (mut total, mut analysed, mut errors, mut differ, mut pending, mut hyped) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+    // "to go", split: never analysed / analysed before, by an older dubplate or the file changed since
+    let mut stale = 0usize;
+    let mut fmt_counts: HashMap<String, usize> = HashMap::new();
     let mut bins = [0usize; 23]; // 70-185 BPM in 5s
     let mut key_counts: HashMap<String, usize> = HashMap::new();
     let mut groups: HashMap<String, usize> = HashMap::new();
@@ -578,6 +581,9 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             // what "Analyse" would do: songs never analysed, or analysed by an older version
             let todo_here = e.is_none_or(|e| e.v < VERSION && e.error.is_none());
             pending += usize::from(todo_here);
+            let stale_here = todo_here && st.map.contains_key(&t.path);
+            stale += usize::from(stale_here);
+            *fmt_counts.entry(t.ext.trim_start_matches('.').to_lowercase()).or_default() += 1;
             let facts = e.and_then(|e| e.facts.as_ref());
             let error = e.and_then(|e| e.error.as_ref());
             let sus = facts.and_then(|f| crate::quality::suspect(&t.ext, f.kbps, f.cut));
@@ -606,6 +612,8 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             let keep = match show.as_str() {
                 "analysed" => facts.is_some(),
                 "todo" => todo_here,
+                "never" => todo_here && !stale_here,
+                "stale" => stale_here,
                 "differs" => dif,
                 "genre" => gdif,
                 "suspect" => sus.is_some(),
@@ -717,7 +725,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let mut keys_sorted: Vec<(String, usize)> = key_counts.into_iter().collect();
     keys_sorted.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     json!({
-        "total": total, "analysed": analysed, "pending": pending, "errors": errors, "differs": differ, "hyped": hyped,
+        "total": total, "analysed": analysed, "pending": pending, "stale": stale, "never": pending - stale, "formats": fmt_counts, "errors": errors, "differs": differ, "hyped": hyped,
         "genre_checked": checked, "genre_differs": genre_differ, "suspect": suspects,
         "traktor": !apps.is_empty(), "apps": apps.iter().map(|(n, _)| *n).collect::<Vec<_>>(), "groups": groups,
         "bpm_bins": bins, "keys": keys_sorted, "matched": matched, "rows": page, "job": job(), "auto": auto_on(),

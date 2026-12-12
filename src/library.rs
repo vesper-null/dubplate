@@ -1208,3 +1208,43 @@ pub fn file_info(path: &str, root: &str) -> Track {
     t.fill_norms();
     t
 }
+
+/// a song's cover art: the picture in its tags (the front cover first), else a cover / folder /
+/// front image beside it; (its type, its bytes). Nothing is cached: the song panel asks once.
+pub fn cover(path: &str) -> Option<(&'static str, Vec<u8>)> {
+    use lofty::prelude::*;
+    let sniff = |d: &[u8]| -> Option<&'static str> {
+        match d {
+            [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+            [0xff, 0xd8, ..] => Some("image/jpeg"),
+            [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+            _ => None,
+        }
+    };
+    let opts = lofty::config::ParseOptions::new().read_properties(false);
+    if let Ok(f) = lofty::probe::Probe::open(path).and_then(|p| p.options(opts).read()) {
+        let pics: Vec<&lofty::picture::Picture> = f.tags().iter().flat_map(|t| t.pictures()).collect();
+        let front = pics.iter().find(|p| p.pic_type() == lofty::picture::PictureType::CoverFront).or(pics.first());
+        if let Some(p) = front.filter(|p| sniff(p.data()).is_some()) {
+            return Some((sniff(p.data())?, p.data().to_vec()));
+        }
+    }
+    let dir = crate::paths::dirname(path);
+    let mut names: Vec<(usize, std::path::PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            let (stem, ext) = n.rsplit_once('.')?;
+            let rank = ["cover", "folder", "front", "albumart"].iter().position(|s| *s == stem)?;
+            matches!(ext, "jpg" | "jpeg" | "png" | "webp").then(|| (rank, e.path()))
+        })
+        .collect();
+    names.sort();
+    names.into_iter().find_map(|(_, p)| {
+        let d = std::fs::read(p).ok().filter(|d| d.len() < 20 << 20)?;
+        Some((sniff(&d)?, d))
+    })
+}

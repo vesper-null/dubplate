@@ -200,6 +200,28 @@ fn converted_there(dst: &str, secs: f64) -> Option<String> {
     None
 }
 
+/// what `transfer` would do with (src, dst), without doing it: "there" (already there, left
+/// alone), "convert" (for older decks, on a stick) or "copy". Looks inside the song only for a stick.
+pub fn preview_one(src: &str, dst: &str, usb_format: Option<&str>) -> &'static str {
+    if already_there(src, dst).is_some() {
+        return "there";
+    }
+    let Some(fmt) = usb_format else { return "copy" };
+    let ext = splitext(src).1.to_lowercase();
+    match probe(src) {
+        Some(i) if deck_playable(src, &i) => "copy",
+        None if matches!(ext.as_str(), ".mp3" | ".wav" | ".aif" | ".aiff") => "copy",
+        i => {
+            let to = format!("{}{}", splitext(dst).0, if fmt == "mp3" { ".mp3" } else { ".aiff" });
+            if i.is_some_and(|i| converted_there(&to, i.secs).is_some()) {
+                "there"
+            } else {
+                "convert"
+            }
+        }
+    }
+}
+
 /// a temporary name next to dst, unique to this copy (finished copies are renamed to dst)
 pub fn part_name(dst: &str) -> String {
     let n = PART.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -781,6 +803,9 @@ pub struct Transfer {
     pub done: Vec<String>,
     #[serde(skip)]
     pub pairs: Vec<(String, String)>,
+    /// the files this copy made (copied or converted, not those already there): an undo's list
+    #[serde(skip)]
+    pub made: Vec<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -825,6 +850,9 @@ pub fn transfer(
             }
             "converted" => r.converted += 1,
             _ => r.skipped += 1,
+        }
+        if st != "skipped" {
+            r.made.push(fin.clone());
         }
         r.done.push(fin.clone());
         r.pairs.push((s.clone(), fin));

@@ -298,6 +298,17 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
             let p = query(&url).remove("path").unwrap_or_default();
             return play(ctx, req, &p);
         }
+        if path == "/api/cover" {
+            let p = query(&url).remove("path").unwrap_or_default();
+            let r = match library_file(ctx, &p).and_then(|p| crate::library::cover(&p)) {
+                Some((mime, data)) => Response::from_data(data)
+                    .with_header(Header::from_bytes("Content-Type", mime).unwrap())
+                    .with_header(Header::from_bytes("Cache-Control", "private, max-age=600").unwrap()),
+                None => Response::from_data(Vec::new()).with_status_code(StatusCode(404)),
+            };
+            let _ = req.respond(r);
+            return;
+        }
         let here = from_this_computer(&req);
         let v = get(ctx, &path, &query(&url), here);
         let _ = req.respond(json_response(
@@ -523,9 +534,28 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 json!({"backups": [], "rekordbox": false})
             } else {
                 let stick = rekordbox::stick_path(raw);
-                json!({"backups": rekordbox::list_backups(&stick), "rekordbox": rekordbox::has_library(&stick)})
+                let sizes = rekordbox::backup_sizes(&stick);
+                let names: Vec<String> = sizes.iter().map(|(b, _)| b.clone()).collect();
+                // past 10, the ways to tidy them up and what each one deletes (nothing is deleted unasked)
+                let protect = undo_backup(&stick);
+                let tidy: Vec<Value> = if names.len() > rekordbox::KEEP_BACKUPS {
+                    [10, 5, 3, 2]
+                        .into_iter()
+                        .filter(|k| *k < names.len())
+                        .map(|k| {
+                            let gone = rekordbox::tidy_plan(&names, k, &protect.iter().map(String::as_str).collect::<Vec<_>>());
+                            let bytes: u64 = sizes.iter().filter(|(b, _)| gone.contains(b)).map(|(_, s)| s).sum();
+                            json!({"keep": k, "gone": gone, "size": human(bytes)})
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let total: u64 = sizes.iter().map(|(_, s)| s).sum();
+                json!({"backups": names, "rekordbox": rekordbox::has_library(&stick), "size": human(total), "tidy": tidy, "protect": protect})
             }
         }
+        "/api/changes" => crate::changes::view(&crate::changes::list()),
         p if p.starts_with("/api/job/") => {
             let id = &p["/api/job/".len()..];
             match JOBS.lock().unwrap().get(id) {
@@ -1244,29 +1274,22 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             json!({"items": items})
         }
         "/api/rekordbox" => start_rekordbox(ctx, b),
-        "/api/stick/restore" => {
+        "/api/stick/restore" => restore_stick(ctx, s(b, "stick"), s(b, "backup"), b.get("force").and_then(Value::as_bool).unwrap_or(false)),
+        "/api/changes/undo" => undo_change(ctx, b),
+        "/api/stick/backups/tidy" => {
             let stick = rekordbox::stick_path(s(b, "stick"));
+            let keep = b.get("keep").and_then(Value::as_u64).unwrap_or(0) as usize;
             if s(b, "stick").trim().is_empty() {
                 json!({"error": "Pick your USB stick first."})
-            } else if RESTART_PENDING.load(std::sync::atomic::Ordering::SeqCst) {
-                json!({"error": RESTARTING})
             } else if RB_BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 json!({"error": "A rekordbox stick is being written; wait for it to finish."})
             } else {
-                let anyway = b.get("force").and_then(Value::as_bool).unwrap_or(false);
-                let r = match paths::can_write(&stick) {
-                    Err(e) if paths::isdir(&stick) => Err(format!("can't write to {stick} ({e})")),
-                    _ => std::panic::catch_unwind(|| rekordbox::restore_with(&stick, s(b, "backup"), &ctx.lib.roots(), anyway))
-                        .unwrap_or_else(|_| Err("dubplate hit a bug restoring the stick".into())),
-                };
+                let protect = undo_backup(&stick);
+                let r = rekordbox::tidy_backups(&stick, keep, &protect.iter().map(String::as_str).collect::<Vec<_>>());
                 RB_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
                 match r {
-                    Ok(r) => json!({"ok": true, "backup": r.backup, "missing": r.missing, "problem": r.problem,
-                                    "unlisted": r.unlisted, "unlisted_size": human(r.unlisted_bytes), "set_aside": r.set_aside}),
-                    Err(e) => {
-                        let e = rekordbox::plain_or_cleaned(&e);
-                        json!({"stuck": e.starts_with(rekordbox::STUCK), "error": e})
-                    }
+                    Ok((n, bytes)) => json!({"ok": true, "removed": n, "size": human(bytes)}),
+                    Err(e) => json!({"error": e}),
                 }
             }
         }
@@ -2130,6 +2153,77 @@ fn search_status(id: &str) -> Value {
     serde_json::to_value(&*j).unwrap_or(json!({"error": "not found"}))
 }
 
+/// put a stick's library back as it was in one of its backups (Sticks → Backups, and Undo)
+fn restore_stick(ctx: &Ctx, raw: &str, backup: &str, anyway: bool) -> Value {
+    let stick = rekordbox::stick_path(raw);
+    if raw.trim().is_empty() {
+        json!({"error": "Pick your USB stick first."})
+    } else if RESTART_PENDING.load(std::sync::atomic::Ordering::SeqCst) {
+        json!({"error": RESTARTING})
+    } else if RB_BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        json!({"error": "A rekordbox stick is being written; wait for it to finish."})
+    } else {
+        let r = match paths::can_write(&stick) {
+            Err(e) if paths::isdir(&stick) => Err(format!("can't write to {stick} ({e})")),
+            _ => std::panic::catch_unwind(|| rekordbox::restore_with(&stick, backup, &ctx.lib.roots(), anyway))
+                .unwrap_or_else(|_| Err("dubplate hit a bug restoring the stick".into())),
+        };
+        RB_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
+        match r {
+            Ok(r) => json!({"ok": true, "backup": r.backup, "missing": r.missing, "problem": r.problem,
+                            "unlisted": r.unlisted, "unlisted_size": human(r.unlisted_bytes), "set_aside": r.set_aside}),
+            Err(e) => {
+                let e = rekordbox::plain_or_cleaned(&e);
+                json!({"stuck": e.starts_with(rekordbox::STUCK), "error": e})
+            }
+        }
+    }
+}
+
+/// the backup Undo would put back on this stick (kept by a tidy-up)
+fn undo_backup(stick: &str) -> Option<String> {
+    let v = crate::changes::list();
+    crate::changes::undoable(&v).filter(|c| c.kind == "stick" && c.dest == stick).and_then(|c| c.backup.clone())
+}
+
+/// Undo: take back the newest write (named by its id, so a second tab can't undo another one)
+fn undo_change(ctx: &Ctx, b: &Value) -> Value {
+    let v = crate::changes::list();
+    let Some(c) = crate::changes::undoable(&v).filter(|c| c.id == s(b, "id")).cloned() else {
+        return json!({"error": "That can't be undone any more: Undo takes back only the newest change, once."});
+    };
+    if c.kind == "copy" {
+        if JOBS.lock().unwrap().values().any(|j| !j.finished && j.dest == c.dest) {
+            return json!({"error": "A copy into that folder is running; undo once it's done."});
+        }
+        let r = crate::changes::undo_copy(&c);
+        let mut note = format!("{} removed", plural(r.removed, "song"));
+        if r.playlist {
+            note.push_str(", and the playlist file");
+        }
+        if !r.changed.is_empty() {
+            note.push_str(&format!("; {} changed since, left where {}", plural(r.changed.len(), "file"), if r.changed.len() == 1 { "it is" } else { "they are" }));
+        }
+        crate::changes::mark_undone(&c.id, &note);
+        return json!({"ok": true, "kind": "copy", "what": c.what, "removed": r.removed, "playlist": r.playlist, "changed": r.changed, "ticks": c.ticks, "note": note});
+    }
+    let backup = c.backup.clone().unwrap_or_default();
+    let mut x = restore_stick(ctx, &c.dest, &backup, b.get("force").and_then(Value::as_bool).unwrap_or(false));
+    if x.get("ok") == Some(&json!(true)) {
+        crate::changes::mark_undone(&c.id, &format!("the stick's library put back as it was ({backup})"));
+        x["kind"] = json!("stick");
+        x["what"] = json!(c.what);
+        x["from"] = json!(backup);
+        x["stick"] = json!(c.dest);
+        x["ticks"] = c.ticks;
+    }
+    x
+}
+
+fn plural(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
 fn start_copy(ctx: &Ctx, b: &Value) -> Value {
     let dest_raw = s(b, "dest").trim();
     if dest_raw.is_empty() {
@@ -2245,6 +2339,16 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
     let list_name = s(b, "list_name").to_string();
     let total = copy::estimate_size(&plan, usb_format.as_deref());
     let free = free_space(&nearest_existing(&dest));
+    // the review table: what would happen to each song, nothing written
+    if b.get("dry").and_then(Value::as_bool).unwrap_or(false) {
+        let rows: Vec<Value> = plan
+            .iter()
+            .map(|(src, dst)| json!({"src": src, "dst": dst, "act": copy::preview_one(src, dst, usb_format.as_deref())}))
+            .chain(kept.iter().map(|(src, dst)| json!({"src": src, "dst": dst, "act": "list"})))
+            .collect();
+        return json!({"dry": true, "target": target, "rows": rows, "size": human(total), "free": human(free), "room": total <= free,
+                      "playlist": playlist.is_some(), "new_dirs": crate::changes::new_dirs(plan.iter().map(|(_, d)| d.as_str())).len()});
+    }
     if total > free {
         return json!({"error": format!("Not enough space: need about {}, only {} free there.", human(total), human(free))});
     }
@@ -2268,6 +2372,9 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
     let count = plan.len();
     // the music folder chosen in Settings, also while it's away (the library then reads another)
     let music = discover::setting_str("music").filter(|_| !ctx.music_from_cli).unwrap_or_else(|| ctx.lib.root());
+    // for Undo: the folders this copy makes, and the review table's ticks
+    let made_dirs = crate::changes::new_dirs(plan.iter().map(|(_, d)| d.as_str()));
+    let ticks = b.get("ticks").cloned().unwrap_or(Value::Null);
     std::thread::spawn(move || {
         // what was copied is remembered per destination: the folder, or the stick's playlist folder
         let key = if usb_format.is_some() {
@@ -2290,6 +2397,26 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             Some(f) => crate::playlists::write(&target, &list_name, crate::playlists::songs(&pairs, &meta), f, &music).map_err(|e| e.to_string()),
             None => Err(String::new()),
         };
+        // Recent changes, and Undo: what this copy made
+        let pl_made = pl.as_ref().ok().and_then(|p| crate::changes::made(&p.file));
+        if !r.made.is_empty() || pl_made.is_some() {
+            let place = paths::basename(&target).to_string();
+            let what = match r.made.len() {
+                0 => format!("A playlist file in {place}"),
+                n => format!("{} to {place}{}", plural(n, "song"), if pl_made.is_some() { ", with a playlist file" } else { "" }),
+            };
+            crate::changes::add(crate::changes::Change {
+                id: jid.clone(),
+                kind: "copy".into(),
+                what,
+                dest: target.clone(),
+                files: r.made.iter().filter_map(|p| crate::changes::made(p)).collect(),
+                dirs: made_dirs,
+                playlist: pl_made,
+                ticks,
+                ..Default::default()
+            });
+        }
         if let Some(j) = JOBS.lock().unwrap().get_mut(&jid) {
             j.kept = kept_n;
             j.copied = r.copied;
@@ -2398,6 +2525,7 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
     }
     let jid = id.clone();
     let count = songs.len();
+    let ticks = b.get("ticks").cloned().unwrap_or(Value::Null);
     std::thread::spawn(move || {
         struct Free;
         impl Drop for Free {
@@ -2415,6 +2543,20 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
             rekordbox::export_set_for(&stick, &name, &songs, convert, &engine, &library, &|p| set(&|j| j.progress = p.clone()))
         }))
         .unwrap_or_else(|_| Err("dubplate hit a bug writing the stick. If it had a library, it was backed up first (see Backups below).".into()));
+        // Recent changes, and Undo: the backup made just before (a stick that had no library has none)
+        if let Ok(rep) = &r {
+            if rep.copied > 0 || rep.backup.is_some() {
+                crate::changes::add(crate::changes::Change {
+                    id: jid.clone(),
+                    kind: "stick".into(),
+                    what: format!("“{}” on {} ({})", rep.playlist, paths::basename(&stick), plural(rep.tracks, "song")),
+                    dest: stick.clone(),
+                    backup: rep.backup.clone(),
+                    ticks: ticks.clone(),
+                    ..Default::default()
+                });
+            }
+        }
         set(&|j| {
             match &r {
                 Ok(rep) => j.report = Some(rep.clone()),
