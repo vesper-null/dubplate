@@ -174,8 +174,6 @@ button.tile{cursor:pointer}
 .tile .sub{display:block;font-size:12px;color:var(--mute);margin-top:4px;line-height:1.35}
 .tile .sub [data-show]{text-decoration:underline dotted;text-underline-offset:2px}
 .tile .sub [data-show]:hover{color:var(--ink)}
-.mini{display:flex;height:5px;border-radius:3px;overflow:hidden;background:var(--line);margin-top:6px}
-.mini i{display:block;height:100%}
 .libwheel{display:flex;flex-direction:column;align-items:center}
 .libwheel .wheel{width:min(240px,100%);height:auto}
 /* review before writing; Recent changes */
@@ -253,8 +251,7 @@ table.plain{table-layout:auto}
 .grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0 16px;align-items:start} /* (cards keep their own space below) */
 @media (max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
 /* library: browse | songs | the song and charts */
-.libgrid{display:grid;grid-template-columns:220px minmax(0,1fr) 320px;gap:16px;align-items:start}
-@media (max-width:1180px){.libgrid{grid-template-columns:200px minmax(0,1fr)}.libgrid>aside{grid-column:1/-1}}
+.libgrid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:760px){.libgrid{grid-template-columns:minmax(0,1fr)}}
 .browse{padding:14px}
 @media (min-width:761px){.browse{position:sticky;top:calc(var(--toph,56px) + 14px)}}
@@ -374,13 +371,13 @@ button.keytip{cursor:pointer}
 .nstep.done{opacity:.6}.nstep.done>i{background:var(--ok);border-color:var(--ok);color:var(--ok-ink)}
 .nstep button{padding:3px 10px;font-size:12.5px}
 /* ---- Set as steps, and its Where-to panel */
-.steps{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.steps li{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 12px;cursor:pointer;display:flex;gap:10px;align-items:center;min-width:0}
-.steps li>i{font-style:normal;flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;border:1.5px solid var(--line);color:var(--mute)}
-.steps li.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.steps li.on>i{border-color:var(--acc);color:var(--acc)}
+.steps{list-style:none;margin:0 0 0 8px;padding:0;display:flex;gap:2px;align-items:center;flex-wrap:wrap;font-size:13.5px}
+.steps li{display:flex;gap:6px;align-items:center;cursor:pointer;padding:3px 9px 3px 4px;border-radius:999px;color:var(--mute);white-space:nowrap}
+.steps li:hover{background:var(--bg)}
+.steps li+li::before{content:"›";margin:0 4px 0 -2px;color:var(--mute)}
+.steps li>i{font-style:normal;flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;border:1.5px solid var(--line);color:var(--mute)}
+.steps li.on{color:var(--ink);font-weight:600}.steps li.on>i{border-color:var(--acc);color:var(--acc)}
 .steps li.ok>i{background:var(--ok);border-color:var(--ok);color:var(--ok-ink)}
-.steps li div{min-width:0}.steps li b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.steps li span{display:block;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wtabs{display:flex;margin:0 0 14px}.wtabs button{flex:1;padding:6px 4px}
 .setgrid.nolist{grid-template-columns:minmax(0,440px)}
 #restable .path{display:none}
@@ -397,8 +394,8 @@ button.keytip{cursor:pointer}
 table.libt{table-layout:fixed;width:100%;min-width:560px}
 /* the Library's columns follow the page's own width (narrower beside a docked song panel) */
 main{container:main/inline-size}
-@container main (max-width:1180px){.libgrid{grid-template-columns:200px minmax(0,1fr)}.libgrid>aside{grid-column:1/-1}}
-@container main (max-width:760px){.libgrid{grid-template-columns:minmax(0,1fr)}}
+@container main (max-width:900px){.libgrid{grid-template-columns:180px minmax(0,1fr)}#libres .c-lufs,#libres .c-highs{display:none}table.libt{min-width:0}}
+@container main (max-width:560px){.libgrid{grid-template-columns:minmax(0,1fr)}}
 table.libt td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 table.libt .c-play{width:40px}table.libt .c-bpm{width:56px}table.libt .c-key{width:64px}table.libt .c-hype{width:54px}
 table.libt .c-lufs{width:92px}table.libt .c-highs{width:96px}table.libt .c-len{width:58px}
@@ -431,6 +428,59 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 .wheel text{font-size:9.5px;fill:var(--ink);pointer-events:none}
 .wheel path{cursor:pointer}.wheel path:hover{stroke:var(--ink)}
 #drfitslist .t[data-open]{cursor:pointer}#drfitslist .t[data-open]:hover{text-decoration:underline}
+/* ---- the look review (items 19-28): one band of counts and buttons a tab, one line a song */
+.setbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.setbar .fchips{margin:0}.setbar .sp{flex:1}
+#filterinfo{margin:-2px 0 8px}#filterinfo:empty{display:none}
+.fc .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--line)}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.alt{background:var(--alt)}.dot.bad{background:var(--bad)}
+#setname{max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fline{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
+.fline>*{flex:none}
+.fline .ft{flex:0 1 auto;min-width:3em;overflow:hidden;text-overflow:ellipsis}
+.fline .note{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fline .fmt,.fline .bpm{margin-left:0}
+.fline a.act{color:var(--acc);cursor:pointer;text-decoration:underline;font-size:12.5px}
+#restable select.alts{width:auto;max-width:4.6em;padding:1px 4px;font-size:12.5px}
+.gorow{position:sticky;bottom:0;z-index:2;background:var(--card);margin-top:8px;padding:10px 0 2px;border-top:1px solid var(--line)}
+button.chip{background:none;cursor:pointer}button.chip:hover{border-color:var(--acc);color:var(--ink)}
+.libhead{gap:6px 8px}
+.stats{display:flex;gap:2px;align-items:center;flex-wrap:wrap}
+.stat{display:inline-flex;align-items:center;gap:5px;border:1px solid transparent;background:none;border-radius:999px;padding:3px 9px;font-size:13.5px;color:var(--mute);white-space:nowrap}
+.stat b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.stat i{width:7px;height:7px;border-radius:50%;background:var(--line)}
+.stat.ok i{background:var(--ok)}.stat.warn i{background:var(--warn)}.stat.bad i{background:var(--bad)}.stat.acc i{background:var(--acc)}
+button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);color:var(--acc)}
+.anactl{gap:6px}.anactl select,.anactl button{padding:4px 10px;font-size:13.5px}
+#anasub:not(:empty){display:block;margin:0 0 8px}#anaprog{margin:0 0 10px}
+.libfilt{margin:10px 0}.libfilt .fchips{margin:0}
+.libov{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;align-content:start;align-items:start;overflow:auto}
+.libhead>button,.setbar button:not(.tip){padding:5px 12px;font-size:14px}
+.row>.views{margin:0}
+#v_set:not(.haslist) .vhead .preferbox{display:none}.vhead .preferbox{margin-right:6px}
+.mline{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px}.mline>.sugg,.mline>.soulacts{margin-top:0}
+.libov .card{margin:0;box-shadow:none}
+/* on a wide enough window the tab's header stays put and each column scrolls on its own: no page scroll */
+@media (min-width:981px) and (min-height:560px){
+ body.fit{overflow:hidden}
+ body.fit main{height:calc(100vh - var(--toph,56px));box-sizing:border-box;padding-bottom:14px;display:flex;flex-direction:column}
+ body.fit main>*{flex:none}
+ body.fit main>.view.on{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+ body.fit .view.on>*{flex:none}
+ body.fit .view.on>.fitbody{flex:1 1 0;min-height:0}
+ body.fit #dupscroll{overflow:auto}
+ body.fit #results{align-items:stretch;grid-template-rows:minmax(0,1fr)}
+ body.fit #setmain{display:flex;flex-direction:column;min-height:0}
+ body.fit #setmain>*{flex:none}
+ body.fit #setmain>.tablewrap{flex:1 1 0;min-height:0;overflow:auto}
+ body.fit #restable thead th{position:sticky;top:0;z-index:1;background:var(--bg)}
+ body.fit .sendpanel{position:static;max-height:none;min-height:0;overflow:auto}
+ body.fit .libgrid{align-items:stretch;grid-template-rows:minmax(0,1fr)}
+ body.fit .libgrid>.card{margin-bottom:0;min-height:0;display:flex;flex-direction:column}
+ body.fit .libgrid>.card>*{flex:none}
+ body.fit .libgrid>.card>.grouplist,body.fit .libgrid>.card>#libres,body.fit .libgrid>.card>#libov{flex:1 1 0;min-height:0;max-height:none}
+ body.fit .browse{position:static}
+}
 </style></head><body>
 <header class="top"><div class="topin">
   <span class="brand">dubplate</span>
@@ -442,7 +492,7 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
     <a href="#duplicates" data-view="duplicates" class="full-only">Duplicates</a>
     <a href="#settings" data-view="settings">Settings</a>
   </nav>
-  <span class="chips" id="chips"></span>
+  <span class="chips" id="chips"></span><button type="button" class="chip hidden" id="nextchip" aria-expanded="false"><i class="w"></i><span></span></button>
   <button type="button" class="kbtn" id="palbtn" title="Search songs, or do anything on the page (Ctrl+K)">🔍 Search or do <kbd>Ctrl K</kbd></button>
   <span class="viewmenu"><button type="button" id="viewbtn" aria-haspopup="true" aria-expanded="false">View ▾</button><div class="vmenu hidden" id="vmenu"></div></span>
 </div><div class="jobbar hidden" id="jobbar" aria-live="polite"></div></header>
@@ -460,10 +510,10 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 <div class="view" id="v_set">
   <div class="vhead">
     <div class="vtitle"><h1 id="setname">Your set</h1><span class="small" id="setsub">Load a list of songs: dubplate finds them in your library.</span></div>
+    <ol class="steps" id="setsteps" aria-label="The steps"></ol>
     <span class="sp"></span>
-    <button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button><button id="mixxxbtn" class="hidden">From Mixxx…</button><button id="seratobtn" class="hidden">From Serato…</button><button id="rekordboxbtn" class="hidden">From rekordbox…</button><button id="virtualdjbtn" class="hidden">From VirtualDJ…</button><button id="enginebtn" class="hidden">From Engine DJ…</button>
+    <span class="preferbox"><label class="preferlabel">Prefer <select id="prefer"><option value="flac">FLAC</option><option value="mp3">MP3</option><option value="any">Either one</option></select></label><button type="button" class="tip" data-tip="When your library has the same song in more than one format, which copy to use. FLAC sounds best but is bigger. MP3 plays on everything. (For a USB stick, FLAC is converted for the decks anyway.) The original album version is always preferred over live recordings and compilations.">?</button></span><button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button><button id="mixxxbtn" class="hidden">From Mixxx…</button><button id="seratobtn" class="hidden">From Serato…</button><button id="rekordboxbtn" class="hidden">From rekordbox…</button><button id="virtualdjbtn" class="hidden">From VirtualDJ…</button><button id="enginebtn" class="hidden">From Engine DJ…</button>
   </div>
-  <ol class="steps" id="setsteps" aria-label="The steps"></ol>
   <div id="loaderr" class="err"></div>
   <input type="file" id="file" class="hidden" accept=".csv,.tsv,.txt,.xlsx,.m3u,.m3u8,.nml">
   <div id="nomusic" class="hidden"></div>
@@ -485,7 +535,7 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 <li><span class="legend" style="background:var(--alt)"></span><b>Other version only</b>: you asked for, say, the <i>Extended Mix</i> but only have the radio version or a remix. Shown so you know, but <b>not copied</b> unless you tick it.</li>
 <li><span class="legend" style="background:var(--bad)"></span><b>Not found</b>: not in your music folder. <b>Download the missing songs as a CSV</b> to keep a shopping list.</li>
 </ul>
-<p>Every song has a ▶ button to listen first, and a menu to pick a different version you own.</p>
+<p>Every song has a ▶ button to listen first, and, when you own other versions, a <b>+2</b> at the end of its line to pick one of them instead.</p>
 <h3>3. Send them somewhere</h3>
 <p><b>Where to</b>, the panel beside the list, has three tabs. <b>📁 Folder</b> (e.g. the music folder Traktor or Mixxx uses): the files are copied exactly as they are. <b>＋ New folder</b> in Browse… makes a folder for the set, named after your list. Changing the folder never changes the list: songs already there are just marked.</p>
 <p><b>📄 Playlist</b> downloads a playlist file (for Mixxx or any app, Traktor, rekordbox or VirtualDJ) naming the songs where they are in your library: nothing is copied.</p>
@@ -511,17 +561,15 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
     </details>
   </section>
 
-  <div class="setgrid hidden" id="results">
+  <div class="setgrid fitbody hidden" id="results">
     <div class="setmain" id="setmain">
-      <div class="tiles" id="summary"></div>
-      <div class="fchips" id="fchips"></div>
-      <div class="row" style="margin-bottom:10px"><button id="lookagain" title="Read your library folders again (new songs, finished downloads) and look for every song of the list once more. Your choices are kept.">↻ Look again</button><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes; the Soulseek view shows the queue. Nothing downloads until you click Download.">?</button>
-        <button id="dlmissing" class="hidden">⬇ Download the missing songs as a CSV</button>
+      <div class="setbar"><div class="fchips" id="fchips"></div><span class="sp"></span><button id="lookagain" title="Read your library folders again (new songs, finished downloads) and look for every song of the list once more. Your choices are kept.">↻ Check again</button><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes; the Soulseek view shows the queue. Nothing downloads until you click Download.">?</button>
+        <button id="dlmissing" class="hidden">⬇ Missing songs (CSV)</button>
         <button type="button" class="tip" id="dltip" data-tip="A spreadsheet of the red (not found) and purple (other version only) songs, with the closest thing your library has. A shopping list for what to get next.">?</button>
-        <span class="small" id="filterinfo"></span>
-        <span class="preferbox"><label class="preferlabel">Prefer <select id="prefer"><option value="flac">FLAC (best quality)</option><option value="mp3">MP3 (smaller, plays anywhere)</option><option value="any">Either one</option></select></label><button type="button" class="tip" data-tip="When your library has the same song in more than one format, which copy to use. FLAC sounds best but is bigger. MP3 plays on everything. (For a USB stick, FLAC is converted for the decks anyway.) The original album version is always preferred over live recordings and compilations.">?</button></span></div>
+        </div>
+      <div class="small" id="filterinfo"></div>
       <div id="soulbar" class="hidden"><button class="primary" id="souldl"></button><span class="small" id="soulmsg"></span></div>
-      <div class="tablewrap"><table id="restable"><thead><tr><th><input type="checkbox" id="all" checked title="select all"></th><th>#</th><th>On your list</th><th>File that will be copied <button type="button" class="tip" data-tip="▶ plays the file. The menu under a song lists other versions you own; pick one to use it instead. Untick a song to leave it out.">?</button></th></tr></thead>
+      <div class="tablewrap"><table id="restable"><thead><tr><th><input type="checkbox" id="all" checked title="select all"></th><th>#</th><th>On your list</th><th>File that will be copied <button type="button" class="tip" data-tip="▶ plays the file. +2 at the end of a line lists the other versions you own; pick one to use it instead. Untick a song to leave it out.">?</button></th></tr></thead>
       <tbody id="tbody"></tbody></table></div>
     </div>
 
@@ -531,19 +579,16 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
       <div class="seg wtabs" role="tablist" aria-label="Where the songs go"><button type="button" role="tab" data-wt="stick" title="A rekordbox playlist or a set folder on a USB stick, for the decks">🎛 USB stick</button><button type="button" role="tab" data-wt="folder" title="Copy the files into a folder">📁 Folder</button><button type="button" role="tab" data-wt="playlist" title="A playlist file naming the songs where they are">📄 Playlist</button></div>
       <div id="wt_stick" class="hidden"><div id="wt_sticks"></div><div id="wt_stickadd"></div></div>
       <div id="wt_playlist" class="hidden">
-        <p class="small" style="margin:0 0 10px">A playlist naming the songs where they are in your library: nothing is copied. Import it into your DJ app on this computer.</p>
-        <label class="stackl" style="margin-top:0"><span>Name</span><input type="text" id="pl_name" spellcheck="false"></label>
+        <label class="stackl" style="margin-top:0"><span>Name <button type="button" class="tip" data-tip="A playlist naming the songs where they are in your library: nothing is copied. Import it into your DJ app on this computer.">?</button></span><input type="text" id="pl_name" spellcheck="false"></label>
         <label class="stackl"><span>For</span><select id="pl_fmt"><option value="m3u">Mixxx or any app (.m3u8)</option><option value="nml">Traktor (.nml)</option><option value="xml">rekordbox (.xml)</option><option value="vdjfolder">VirtualDJ (.vdjfolder)</option></select></label>
         <div class="row" style="margin-top:14px"><button class="primary" type="button" id="pl_go">Download the playlist</button></div>
         <div id="pl_done"></div>
       </div>
       <div id="wt_folder">
-      <p class="small" style="margin:0 0 10px">Copies the files as they are, e.g. into the music folder your DJ app watches.</p>
-      <label class="fieldlabel" for="dest"><span>Folder to copy into</span><button type="button" class="tip" data-tip="The folder the songs are copied into, e.g. the music folder Traktor (or your DJ software) watches. Click Browse… to pick it, or to make a new folder for the set. dubplate remembers it.">?</button></label>
+      <label class="fieldlabel" for="dest"><span>Folder to copy into</span><button type="button" class="tip" data-tip="The folder the songs are copied into, e.g. the music folder Traktor (or your DJ software) watches. Click Browse… to pick it, or to make a new folder for the set. dubplate remembers it. The files are copied as they are. Songs already copied to this folder are marked “already there” and left unticked, so after you add missing songs to your library you can load the same list again and copy only the new ones. A playlist file still lists them, where they are.">?</button></label>
       <div class="row"><input type="text" id="dest" spellcheck="false">
       <button id="browse">Browse…</button></div>
       <div class="browser" id="browser"></div>
-      <p class="small" style="margin:8px 0 0">Songs already copied to this folder are marked “already there” and left unticked, so after you add missing songs to your library you can load the same list again and copy only the new ones. A playlist file still lists them, where they are.</p>
       <div class="opts col" id="filesopts">
         <label><input type="checkbox" id="folders"> Keep Artist / Album folders<button type="button" class="tip" data-tip="Recreate your library's Artist/Album folders inside the destination. Off: all songs go into one folder.">?</button></label>
         <label><input type="checkbox" id="number"> Number files in list order (001, 002…)<button type="button" class="tip" data-tip="Put each song's position in your list in front of its name (“007 - …”), so the folder sorts in your list's order. Songs you add to the list later slot into their own place.">?</button></label>
@@ -552,7 +597,7 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
         <span class="small indent hidden" id="plhint" style="color:var(--bad)"></span>
       </div>
       <div class="opts col hidden" id="traktoropt"><label><input type="checkbox" id="skip_traktor"> <span>Leave out songs <span id="skipapps">Traktor</span> already has</span><button type="button" class="tip" data-tip="Your Traktor collection and your Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ libraries (Settings → DJ apps) are checked for each song: the same file, or the same artist and title. Those are unticked and marked “in Traktor”, “in Mixxx”, “in Serato”, “in rekordbox”, “in VirtualDJ” or “in Engine DJ”, so only new songs are copied. Tick one to copy it anyway.">?</button></label></div>
-      <div class="row" style="margin-top:14px"><button class="primary" id="go">Copy songs</button><span class="small" id="gohint"></span></div>
+      <div class="row gorow"><button class="primary" id="go">Copy songs</button><span class="small" id="gohint"></span></div>
       <div id="progress" class="hidden"><div class="bar"><i id="barfill"></i></div><div class="small" id="ptext"></div></div>
       <div id="done"></div>
       </div>
@@ -569,22 +614,36 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 
 <!-- ============================================================ Library -->
 <div class="view" id="v_library">
-  <div class="vhead">
-    <div class="vtitle"><h1>Library</h1><span class="small"><b id="root">your music folder</b> <span id="libinfo"></span></span></div>
+  <div class="vhead libhead">
+    <h1>Library</h1><div class="stats" id="libtiles"></div><span class="row anactl" id="anacard"><select id="anascope" aria-label="What to analyse"><option value="">Everything</option><option value="folder">A folder…</option></select><button class="primary" id="anago">Analyse</button><button id="anapause" class="hidden">Pause</button><button id="anastop" class="hidden">Stop</button></span><div class="stats" id="libtiles2"></div>
     <span class="sp"></span>
-    <button id="rescan">Look for new songs</button><button type="button" class="tip" data-tip="Read your music folders again, e.g. after adding songs. dubplate also does this by itself every time it starts.">?</button>
+    <button id="libovbtn" aria-pressed="false" title="Your library's BPMs, keys, folders and genres, in place of the list">Overview</button><button id="rescan" title="Read your music folders again, e.g. after adding songs. dubplate also does this by itself every time it starts.">Check again</button>
   </div>
-  <div class="tiles" id="libtiles"></div>
-  <section class="card strip" id="anacard">
-    <div class="row" style="justify-content:space-between;align-items:flex-start">
-      <div class="vtitle"><b>BPM, key and loudness</b><span class="small" id="anasub">Each song is analysed once (the same analysis rekordbox sticks get) and remembered until the file changes.</span></div>
-      <div class="row"><select id="anascope" aria-label="What to analyse"><option value="">The whole library</option><option value="folder">A folder…</option></select>
-        <button class="primary" id="anago">Analyse</button><button id="anapause" class="hidden">Pause</button><button id="anastop" class="hidden">Stop</button></div>
-    </div>
-    <div class="browser" id="br_ana"></div>
-    <div id="anaprog" class="hidden"><div class="bar"><i id="anabar"></i></div><div class="small" id="anatext"></div></div>
-  </section>
-  <section class="card strip rare" id="gencard">
+  <div class="anarow"><span class="small" id="anasub"></span><div class="browser" id="br_ana"></div><div id="anaprog" class="hidden"><div class="bar"><i id="anabar"></i></div><div class="small" id="anatext"></div></div></div>
+  <div class="libgrid fitbody">
+    <section class="card browse" aria-label="Browse the library">
+      <h2 class="panelh">Browse</h2>
+      <select id="libgroup" aria-label="Browse by" style="width:100%"><option value="artist">Artists</option><option value="album">Albums</option><option value="genre">Genres</option><option value="folder">Folders</option><option value="">Songs</option></select>
+      <input type="text" id="groupq" class="hidden" placeholder="Find one…" spellcheck="false" aria-label="Find one" style="width:100%;margin-top:8px">
+      <div id="grouplist" class="grouplist"></div>
+    </section>
+    <section class="card">
+      <div class="row"><input type="text" id="libq" placeholder="Search, or filter: bpm:150-160 key:9A~ genre:metal format:flac" title="Words find artists, titles, albums, folders and genres. Filters: bpm:150-160 (or bpm:128, or bpm:140+), key:9A (any notation: 1m, Am; add ~ for its neighbours), genre:words, format:flac,mp3, color:red, hype:7. Press Enter." spellcheck="false"><button id="libgo">Search</button><div class="views" id="libviews"></div></div>
+      <div class="fchips hidden" id="qchips" style="margin:10px 0 0"></div>
+      <div class="row small libfilt">
+        <div class="fchips" id="libchips"></div><span class="sp"></span>
+        <label class="preferlabel">BPM <input type="number" id="bpmlo" min="40" max="250" step="1" placeholder="from" class="num"> – <input type="number" id="bpmhi" min="40" max="250" step="1" placeholder="to" class="num"></label>
+        <label class="preferlabel">Key <select id="keyf" aria-label="Key"><option value="">any</option></select></label>
+        <label class="preferlabel hidden" id="hypebox">Hype <select id="hypef" aria-label="Hype at least"></select><button type="button" class="tip" data-tip="Hype is how energetic a song is, 1 to 10. It's read from “Hype NN” in the song's comment in Traktor or Mixxx, which puppi3's track analyzer writes.">?</button></label>
+      </div>
+      <div class="tablewrap libscroll" id="libres"><p class="small">Loading…</p></div>
+      <div class="libov hidden" id="libov">
+      <section class="card" id="charts"><h2 class="panelh">Your library</h2><div id="chartbody" class="small">Analyse your library to see its BPMs and keys here.</div></section>
+      <section class="card"><h2 class="panelh">Folders</h2>
+        <p class="small" style="margin:0 0 8px"><b id="root">your music folder</b> <span id="libinfo"></span></p>
+        <div id="libfolders" class="small">…</div>
+        <p class="small" style="margin:10px 0 0">Change them in <a href="#settings" data-goto="music">Settings → Music folders</a>.</p></section>
+        <section class="card strip rare" id="gencard">
     <div class="row" style="justify-content:space-between;align-items:flex-start">
       <div class="vtitle"><b>Genres online</b><span class="small" id="gensub"></span></div>
       <div class="row" id="genctl"><select id="genscope" aria-label="Whose genres to check"><option value="shown">The songs shown</option><option value="all">The whole library</option></select>
@@ -593,32 +652,9 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
     </div>
     <div id="genprog" class="hidden"><div class="bar"><i id="genbar"></i></div><div class="small" id="gentext"></div></div>
   </section>
-  <div class="libgrid">
-    <section class="card browse" aria-label="Browse the library">
-      <h2 class="panelh">Browse</h2>
-      <select id="libgroup" aria-label="Browse by" style="width:100%"><option value="artist">Artists</option><option value="album">Albums</option><option value="genre">Genres</option><option value="folder">Folders</option><option value="">Songs</option></select>
-      <input type="text" id="groupq" class="hidden" placeholder="Find one…" spellcheck="false" aria-label="Find one" style="width:100%;margin-top:8px">
-      <div id="grouplist" class="grouplist"></div>
-    </section>
-    <section class="card">
-      <div class="row"><input type="text" id="libq" placeholder="Search, or filter: bpm:150-160 key:9A~ genre:metal format:flac" title="Words find artists, titles, albums, folders and genres. Filters: bpm:150-160 (or bpm:128, or bpm:140+), key:9A (any notation: 1m, Am; add ~ for its neighbours), genre:words, format:flac,mp3, color:red, hype:7. Press Enter." spellcheck="false"><button id="libgo">Search</button></div>
-      <div class="fchips hidden" id="qchips" style="margin:10px 0 0"></div>
-      <div class="fchips" id="libchips" style="margin:10px 0"></div>
-      <div class="row small" style="margin-bottom:10px">
-        <label class="preferlabel">BPM <input type="number" id="bpmlo" min="40" max="250" step="1" placeholder="from" class="num"> – <input type="number" id="bpmhi" min="40" max="250" step="1" placeholder="to" class="num"></label>
-        <label class="preferlabel">Key <select id="keyf" aria-label="Key"><option value="">any</option></select></label>
-        <label class="preferlabel hidden" id="hypebox">Hype <select id="hypef" aria-label="Hype at least"></select><button type="button" class="tip" data-tip="Hype is how energetic a song is, 1 to 10. It's read from “Hype NN” in the song's comment in Traktor or Mixxx, which puppi3's track analyzer writes.">?</button></label>
       </div>
-      <div class="views" id="libviews"></div>
-      <div class="tablewrap libscroll" id="libres"><p class="small">Loading…</p></div>
-      <div class="row" style="margin-top:8px"><button id="libmore" class="hidden">Show more</button><span class="small" id="libcount"></span></div>
+      <div class="row" id="libmorerow" style="margin-top:8px"><button id="libmore" class="hidden">Show more</button><span class="small" id="libcount"></span></div>
     </section>
-    <aside>
-      <section class="card" id="charts"><h2 class="panelh">Your library</h2><div id="chartbody" class="small">Analyse your library to see its BPMs and keys here.</div></section>
-      <section class="card rare"><h2 class="panelh">Folders</h2>
-        <div id="libfolders" class="small">…</div>
-        <p class="small" style="margin:10px 0 0">Change them in <a href="#settings" data-goto="music">Settings → Music folders</a>.</p></section>
-    </aside>
   </div>
 </div>
 
@@ -626,7 +662,7 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 <div class="view" id="v_sticks">
   <div class="vhead">
     <div class="vtitle"><h1>Sticks</h1><span class="small">What's on your USB sticks: their playlists and set folders, what the decks played, and their backups. To put a set or a folder on one: Set → Where to → USB stick.</span></div>
-    <span class="sp"></span><button id="sticksreload">Look again</button>
+    <span class="sp"></span><button id="sticksreload">Check again</button>
   </div>
   <div class="stickgrid">
     <div>
@@ -658,8 +694,8 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
   </div>
   <div class="tiles" id="duptiles"></div>
   <p class="small" id="dupnote"></p>
-  <div id="duplist"></div>
-  <div class="row"><button id="dupmore" class="hidden">Show more</button></div>
+  <div class="fitbody" id="dupscroll"><div id="duplist"></div>
+  <div class="row"><button id="dupmore" class="hidden">Show more</button></div></div>
 </div>
 
 <!-- ============================================================ Settings -->
@@ -830,7 +866,7 @@ const store={get:k=>{try{return localStorage.getItem('sc_'+k)}catch(e){return nu
 let WT=['stick','folder','playlist'].includes(store.get('wt'))?store.get('wt'):'folder';
 let SAVED=[];try{SAVED=JSON.parse(store.get('views')||'[]')}catch(e){}
 const LIBF={bpm:null,key:null,near:false,genre:'',formats:[],color:'',hype:0};
-let LIBMORE=false,GROUPFOLD=false,NEXTLIB=null,NEXTSTEPS=[],JOBT=null,STICKSAT=0;const JOBSEEN={};
+let LIBMORE=false,GROUPFOLD=false,NEXTLIB=null,NEXTOPEN=false,NEXTSTEPS=[],JOBT=null,STICKSAT=0;const JOBSEEN={};
 const DOCK={on:store.get('docked')==='1',w:+store.get('dockw')||560};
 const UI={simple:store.get('ui_simple')==='1',compact:store.get('ui_compact')==='1',covers:store.get('ui_covers')!=='0'};
 const PAL={open:false,items:[],k:0,q:'',songs:[],t:null,n:0};
@@ -850,8 +886,12 @@ function show(v){if(!VIEWS.includes(v))v='set';if(VIEW===v)return;VIEW=v;
  $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v_'+v));$$('#nav a').forEach(a=>{a.classList.toggle('on',a.dataset.view===v);a.toggleAttribute('aria-current',a.dataset.view===v)});
  hideTip();window.scrollTo(0,0);
  if(v==='settings')openSettings(SETMSG);SETMSG='';
- if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek')renderSoul();if(v==='duplicates'&&!DUPS)loadDups();nextDraw()}
+ if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek')renderSoul();if(v==='duplicates'&&!DUPS)loadDups();nextDraw();fitApply();dockApply()}
 addEventListener('hashchange',()=>show(location.hash.slice(1)));
+// on a wide enough window the tab's header stays put and each column scrolls on its own (CSS body.fit):
+// the Library, Duplicates, and Set once a list is loaded (not while its drop area or paste box shows)
+function fitApply(){const set=VIEW==='set'&&RESULTS.length>0&&$('#listcard').classList.contains('hidden');
+ document.body.classList.toggle('fit',VIEW==='library'||VIEW==='duplicates'||set)}
 let SETMSG='';
 // open Settings at one section, with a message
 function goSettings(sec,msg){SETMSG=msg||'';setSection(sec||'music');if(VIEW==='settings'){openSettings(SETMSG);SETMSG=''}else location.hash='#settings'}
@@ -1016,25 +1056,23 @@ async function libLoad(append){const my=++LIBN;if(!append)libRemember();let r;tr
  LIB=r;LIBROWS=append?LIBROWS.concat(r.rows):r.rows;drawLibHead();drawGroups();drawLibTable();drawQChips();if(!append)$('#libres').scrollTop=0}
 // the numbers (each one a filter), the analysis card and the charts (also while the analysis runs)
 function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
- const tile=(show,cls,n,word,tip,sub,mini)=>`<button type="button" class="tile ${cls} ${LIBQ.show===show?'active':''} ${n?'':'zero'}" data-show="${show}" title="${esc(tip)}"><b>${n.toLocaleString()}</b><span>${word}</span>${mini||''}${sub?`<span class="sub">${sub}</span>`:''}</button>`;
- // a small bar under the number: parts of the whole library
- const bar=parts=>`<span class="mini">${parts.filter(([n])=>n>0).map(([n,c,tt])=>`<i style="width:${(100*n/Math.max(1,r.total)).toFixed(2)}%;background:${c}" title="${esc(tt)}"></i>`).join('')}</span>`,pct=n=>Math.round(100*n/Math.max(1,r.total));
- const F=Object.entries(r.formats||{}).sort((a,b)=>b[1]-a[1]),FC=['var(--acc)','var(--ok)','var(--warn)','var(--alt)'],never=r.never??r.pending,stale=r.stale||0;
- const fparts=F.slice(0,4).map(([f,n],k)=>[n,FC[k],`${f.toUpperCase()}: ${n.toLocaleString()}`]).concat(F.length>4?[[F.slice(4).reduce((a,[,n])=>a+n,0),'var(--mute)','Other formats']]:[]);
- $('#libtiles').innerHTML=tile('','ok',r.total,'songs','Every song in your music folders',F.slice(0,3).map(([f,n])=>`${esc(f.toUpperCase())} ${pct(n)||'<1'}%`).join(' · '),F.length?bar(fparts):'')+
-  tile('analysed','acc',r.analysed,'analysed','Only the songs dubplate has analysed',r.pending?`<span data-show="never" title="Show the songs never analysed">${never.toLocaleString()} never analysed</span>${stale?` · <span data-show="stale" title="Analysed by an older dubplate, or changed since: show them">${stale.toLocaleString()} need a refresh</span>`:''}`:r.total?'All of them, up to date':'',
-   bar([[Math.max(0,r.total-r.pending-r.errors),'var(--acc)','Analysed, up to date'],[stale,'var(--warn)','Need a refresh']]))+
-  tile('differs','warn',r.differs,r.traktor?`differ from ${esc(app)}`:'no DJ app collection',r.traktor?`Songs where ${app}'s BPM or key isn't what dubplate heard. Rekordbox sticks get ${app}'s.`:'No Traktor collection or Mixxx library found: see Settings.',r.traktor?(r.differs?`${esc(app)}'s BPM or key isn't what dubplate heard`:`${esc(app)} agrees with dubplate`):'Set one up in Settings → DJ apps')+
-  (r.genre_checked?tile('genre','warn',r.genre_differs,'genre differs',`Songs whose own genre says something else than the genres found online (${r.genre_checked.toLocaleString()} songs have some)`,`of ${r.genre_checked.toLocaleString()} with genres found online`):'')+
-  (r.analysed?tile('suspect','warn',r.suspect,'suspect','Songs that may not sound as good as their files say: the sound stops early, like a low-bitrate MP3 (open one to see why)',r.suspect?'may sound worse than their files say':'none sound worse than their files say'):'')+
-  tile('errors','bad',r.errors,'couldn\'t be read','Songs dubplate couldn\'t read: open one to see why',r.errors?'open one to see why':'every song could be read');
+ const st=(show,cls,n,word,tip)=>`<button type="button" class="stat ${cls} ${LIBQ.show===show?'active':''}" data-show="${show}" title="${esc(tip)}"><i></i><b>${n.toLocaleString()}</b> ${word}</button>`,pct=n=>Math.round(100*n/Math.max(1,r.total));
+ const F=Object.entries(r.formats||{}).sort((a,b)=>b[1]-a[1]),never=r.never??r.pending,stale=r.stale||0;
+ // one slim line: the counts (each one a filter; the ones at 0 left out), the analysis between them
+ $('#libtiles').innerHTML=st('','ok',r.total,'songs','Every song in your music folders'+(F.length?': '+F.slice(0,4).map(([f,n])=>`${f.toUpperCase()} ${pct(n)||'<1'}%`).join(' · '):''))+
+  (never?st('never','acc',never,'never analysed','Songs dubplate hasn\'t analysed yet: show them'):r.total&&!r.pending?'<span class="stat">all analysed</span>':'')+
+  (stale?st('stale','warn',stale,stale===1?'needs a refresh':'need a refresh','Analysed by an older dubplate, or changed since: show them'):'');
+ $('#libtiles2').innerHTML=(r.traktor&&r.differs?st('differs','warn',r.differs,`${r.differs===1?'differs':'differ'} from ${esc(app)}`,`Songs where ${app}'s BPM or key isn't what dubplate heard. Rekordbox sticks get ${app}'s.`):'')+
+  (r.genre_differs?st('genre','warn',r.genre_differs,'genre differs',`Songs whose own genre says something else than the genres found online (${(r.genre_checked||0).toLocaleString()} songs have some)`):'')+
+  (r.suspect?st('suspect','warn',r.suspect,'suspect','Songs that may not sound as good as their files say: the sound stops early, like a low-bitrate MP3 (open one to see why)'):'')+
+  (r.errors?st('errors','bad',r.errors,'can\'t be read','Songs dubplate couldn\'t read: open one to see why'):'');
  const running=!!j.running;$('#anago').classList.toggle('hidden',running);$('#anascope').classList.toggle('hidden',running);
  $('#anapause').classList.toggle('hidden',!running);$('#anastop').classList.toggle('hidden',!running);$('#anapause').textContent=j.paused?'Go on':'Pause';
  $('#anaprog').classList.toggle('hidden',!running);
  if(running){$('#anabar').style.width=(100*j.done/Math.max(1,j.total))+'%';
   const eta=j.eta!=null?(j.eta>5400?`about ${Math.round(j.eta/3600*10)/10} hours left`:j.eta>90?`about ${Math.round(j.eta/60)} min left`:'less than 2 min left'):'';
   $('#anatext').textContent=j.paused?`Paused at ${j.done.toLocaleString()} of ${j.total.toLocaleString()} songs. What's done is kept.`:`Analysing ${j.scope||''}: ${j.done.toLocaleString()} of ${j.total.toLocaleString()}${eta?' · '+eta:''}${j.current&&j.current.length?' · '+j.current[0]:''}`}
- $('#anasub').title=$('#anasub').textContent=r.auto?'New songs are analysed by themselves (Settings → Analysis).':'Each song is analysed once (the same analysis rekordbox sticks get) and remembered until the file changes.';
+ $('#anago').title=r.auto?'New songs are analysed by themselves (Settings → Analysis).':'Each song is analysed once (the same analysis rekordbox sticks get) and remembered until the file changes.';
  clearTimeout(LIBPOLL);if(running&&VIEW==='library')LIBPOLL=setTimeout(async()=>{try{const s=await api('/api/analysis/library',{...libBody(false),limit:0});const was=LIB.job.running;Object.assign(LIB,{...s,rows:LIB.rows});drawLibHead();if(was&&!s.job.running)libLoad(false)}catch(e){}},2000);
  // charts
  if(r.analysed){const max=Math.max(...r.bpm_bins,1);
@@ -1065,7 +1103,7 @@ const kHz=c=>(c/1000).toFixed(1)+' kHz';
 const highs=x=>x.suspect?`<span class="tag guess" title="${esc(x.suspect)}">suspect</span>${x.cut?' '+kHz(x.cut):''}`:x.cut?kHz(x.cut):x.cut===0?'<span title="No sharp cut: the sound goes on to the top, or fades out gently">no cut</span>':'';
 function drawLibTable(){const r=LIB,hy=r.hyped>0||!!$('#hypef').value,col=(k,t,c)=>`<th data-sort="${k}" class="${LIBQ.sort===k?'on':''} ${c||''}">${t}${LIBQ.sort===k?(LIBQ.desc?' ↓':' ↑'):''}</th>`;
  $('#libres').innerHTML=LIBROWS.length?`<table class="plain libt"><thead><tr><th class="c-play"></th>${col('title','Song','c-song')}${col('bpm','BPM','c-bpm')}${col('key','Key','c-key')}${hy?col('hype','Hype','c-hype'):''}${col('lufs','Loudness','c-lufs full-only')}${col('cut','<span title="Where the sound stops. An MP3 encoder cuts the highs off: a sharp stop below 19 kHz is suspect.">Highs</span>','c-highs full-only')}${col('secs','Length','c-len')}</tr></thead><tbody>`+
-  LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td class="c-song" title="${esc(x.artist+' – '+x.title)}">${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.genre_differs?` <span class="tag intk" title="${esc('Found online: '+x.online.genres.join(', '))}">genre differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
+  LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td class="c-song" title="${esc([x.artist,x.title].filter(Boolean).join(' – '))}">${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.genre_differs?` <span class="tag intk" title="${esc('Found online: '+x.online.genres.join(', '))}">genre differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
    `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs full-only">${fmtLufs(x.lufs)}</td><td class="small c-highs full-only">${highs(x)}</td><td class="small c-len">${fmtSecs(x.secs)}</td></tr>`).join('')+'</tbody></table>'
   :`<p class="small">${r.total?'No songs match.':'Your library is empty, or still being read.'}</p>`;
  $('#libcount').textContent=r.matched?`${LIBROWS.length.toLocaleString()} of ${r.matched.toLocaleString()} songs`:'';
@@ -1119,9 +1157,16 @@ $('#genstop').onclick=async()=>{await api('/api/genres/stop',{});genPoll(null,tr
 $('#libgo').onclick=libSearch;$('#libq').onkeydown=e=>{if(e.key==='Enter')libSearch()};
 ['#bpmlo','#bpmhi','#keyf','#hypef'].forEach(s=>$(s).addEventListener('change',()=>{libFromInputs();libLoad(false)}));
 $('#libmore').onclick=()=>libLoad(true);
-const showClick=e=>{const b=e.target.closest('[data-show]');if(b){LIBQ.show=b.dataset.show===LIBQ.show&&b.dataset.show?'':b.dataset.show;libLoad(false);return}
+const showClick=e=>{if(LIBOV&&e.target.closest('[data-show],[data-key]'))libOv(false);const b=e.target.closest('[data-show]');if(b){LIBQ.show=b.dataset.show===LIBQ.show&&b.dataset.show?'':b.dataset.show;libLoad(false);return}
  const k=e.target.closest('[data-key]');if(k){LIBF.key=k.dataset.key;LIBF.near=false;libSync();libLoad(false)}};
-$('#libtiles').onclick=showClick;$('#libchips').onclick=showClick;$('#chartbody').onclick=showClick;
+$('#libtiles').onclick=showClick;$('#libtiles2').onclick=showClick;$('#libchips').onclick=showClick;$('#chartbody').onclick=e=>{if(e.target.closest('[data-show],[data-key]'))showClick(e)};
+// Overview: the library's charts, folders and genres, in place of the list (a search, a filter or a group brings the list back)
+let LIBOV=false;
+function libOv(on){LIBOV=on;$('#libov').classList.toggle('hidden',!on);$('#libres').classList.toggle('hidden',on);$('#libmorerow').classList.toggle('hidden',on);
+ const b=$('#libovbtn');b.setAttribute('aria-pressed',on?'true':'false');b.textContent=on?'Back to the songs':'Overview'}
+$('#libovbtn').onclick=()=>libOv(!LIBOV);
+$('#libq').addEventListener('input',()=>{if(LIBOV)libOv(false)});
+$('#grouplist').addEventListener('click',()=>{if(LIBOV)libOv(false)},true);
 $('#libgroup').onchange=e=>{LIBQ.group=e.target.value;LIBQ.in=null;$('#groupq').value='';store.set('libgroup',LIBQ.group);libLoad(false)};
 $('#groupq').oninput=drawGroups;
 $('#grouplist').onclick=e=>{if(e.target.closest('[data-fold]')){GROUPFOLD=!GROUPFOLD;drawGroups();return}const up=e.target.closest('[data-up]');if(up){LIBQ.in=up.dataset.up||null;$('#groupq').value='';libLoad(false);return}
@@ -1165,8 +1210,8 @@ function loadFile(f){LISTNAME=f.name.replace(/\.[^.]+$/,'');const r=new FileRead
 // the head of the Set view, and which parts show: the empty start, or the set and its panel
 function setHead(){const n=RESULTS.length;$('#setname').textContent=n?LISTNAME:'Your set';
  if(n)$('#setsub').textContent=`${plural(n,'song')} on your list`;
- $('#listcard').classList.toggle('hidden',!!n&&!PASTEOPEN);const fo=!n&&WT==='stick'&&!!ADD.src;$('#results').classList.toggle('hidden',!n&&!fo);$('#results').classList.toggle('nolist',!n);$('#setmain').classList.toggle('hidden',!n);
- $('#pastebtn').textContent=PASTEOPEN&&!$('#pastebox').classList.contains('hidden')?'Hide the paste box':'Paste songs';drawSteps()}
+ $('#listcard').classList.toggle('hidden',!!n&&!PASTEOPEN);$('#v_set').classList.toggle('haslist',!!n);const fo=!n&&WT==='stick'&&!!ADD.src;$('#results').classList.toggle('hidden',!n&&!fo);$('#results').classList.toggle('nolist',!n);$('#setmain').classList.toggle('hidden',!n);
+ $('#pastebtn').textContent=PASTEOPEN&&!$('#pastebox').classList.contains('hidden')?'Hide the paste box':'Paste songs';drawSteps();fitApply()}
 async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';if(location.hash!=='#set'&&VIEW!=='set')location.hash='#set';
  const first=$('#libinfo').textContent.includes('first time');
  $('#setsub').textContent='Looking for your songs…'+(first?' (waiting for the library to finish reading - only slow the very first time)':'');
@@ -1211,12 +1256,14 @@ async function choose(r,f){r.file=f;r.alternatives=r.alternatives.filter(a=>a.pa
 function fileCell(r,i){
  if(!r.file){let h=`<span class="tag missing">NOT FOUND</span>`;
   if(r.suggestions.length){h+=`<div class="sugg"><span class="small">Did you mean:</span>`+r.suggestions.map((s,k)=>`<a data-i="${i}" data-s="${k}">${esc(s.rel)}</a>`).join('')+`</div>`}
-  h+=`<div class="sugg"><a data-search="${i}">Search the library myself…</a></div>`;return h+soulBlock(i)}
- const f=r.file;let h=(r.copied?`<span class="tag there">already in this folder</span> `:inTraktor(r)?`<span class="tag intk">in ${esc(r.in_app||'Traktor')}</span> `:'')+`<span class="tag ${r.status}">${{found:'FOUND',guess:'BEST GUESS',version:'OTHER VERSION ONLY'}[r.status]}</span> <b>${esc(f.title)}</b> <span class="small">by ${esc(f.artist)}</span><span class="fmt">${esc(f.ext.toUpperCase())}</span>${factChip(f.path)}${djChip(f.path)}`
- +` <button class="play" data-play="${esc(f.path)}" title="Listen">▶</button><div class="path">${esc(f.rel)}</div>`;
- const ok=canPick(r)&&!r.picked&&(r.status==='guess'||r.status==='version');
- if(r.note||r.picked||ok)h+=`<div class="note ${r.picked?'mine':''}">${esc(r.note)}${ok?` <a class="act" data-keep="${i}">That's the one</a>`:''}${r.picked&&canPick(r)?` <a class="act" data-forget="${i}">Forget my choice</a>`:''}</div>`;
- if(r.alternatives.length){h+=`<div class="sugg"><select data-alt="${i}"><option value="">${r.alternatives.length} other version${r.alternatives.length>1?'s':''} in your library…</option>`+r.alternatives.map((a,k)=>`<option value="${k}">${esc(a.rel)}</option>`).join('')+`</select></div>`}
+  h+=`<div class="sugg"><a data-search="${i}">Search the library myself…</a></div>`;return `<div class="mline">${h}${soulBlock(i)}</div>`}
+ const f=r.file,n=r.alternatives.length,ok=canPick(r)&&!r.picked&&(r.status==='guess'||r.status==='version');
+ // one line a song: its other versions behind +N at the end, what to decide beside it
+ let h=`<div class="fline">`+(r.copied?`<span class="tag there">already in this folder</span>`:inTraktor(r)?`<span class="tag intk">in ${esc(r.in_app||'Traktor')}</span>`:'')+`<span class="tag ${r.status}">${{found:'FOUND',guess:'BEST GUESS',version:'OTHER VERSION ONLY'}[r.status]}</span><span class="ft" title="${esc(f.rel)}"><b>${esc(f.title)}</b>${f.artist?` <span class="small">by ${esc(f.artist)}</span>`:''}</span><span class="fmt">${esc(f.ext.toUpperCase())}</span>${factChip(f.path)}${djChip(f.path)}`
+ +`<button class="play" data-play="${esc(f.path)}" title="Listen">▶</button>`
+ +(n?`<select class="alts" data-alt="${i}" title="${plural(n,'other version')} in your library: pick one to use it instead" aria-label="${plural(n,'other version')} in your library"><option value="">+${n}</option>`+r.alternatives.map((a,k)=>`<option value="${k}">${esc(a.rel)}</option>`).join('')+`</select>`:'')
+ +(r.note||r.picked?`<span class="note ${r.picked?'mine':''}" title="${esc(r.note)}">${esc(r.note)}</span>`:'')
+ +(ok?`<a class="act" data-keep="${i}">That's the one</a>`:'')+(r.picked&&canPick(r)?`<a class="act" data-forget="${i}">Forget my choice</a>`:'')+`</div><div class="path">${esc(f.rel)}</div>`;
  // (and under a song whose download came suspect: the warning, the next file, how that one's going)
  return h+(r.status==='version'||r.status==='guess'||downsFor(r).some(D=>D.suspect)?soulBlock(i):'')}
 // BPM and key of an analysed song; colour, hype and genre from the DJ app
@@ -1286,19 +1333,17 @@ function render(){outDraw();
  const apps=[...new Set(RESULTS.filter(r=>r.in_traktor).map(r=>r.in_app||'Traktor'))].sort().reverse();const appsTxt=apps.join(' or ')||'Traktor';$('#skipapps').textContent=appsTxt;
  const c={found:0,guess:0,version:0,missing:0,copied:0,traktor:0};RESULTS.forEach(r=>{c[r.status]++;if(r.copied)c.copied++;else if(inTraktor(r))c.traktor++});
  if(FILTER==='copied'&&!c.copied||FILTER==='traktor'&&!c.traktor)FILTER=null;
- const tile=(f,cls,n,word,title)=>`<button type="button" class="tile ${cls} ${FILTER===f?'active':''} ${n?'':'zero'}" data-f="${f}" ${title?`title="${esc(title)}"`:''}><b>${n}</b><span>${word}</span></button>`;
- $('#summary').innerHTML=tile('found','ok',c.found,'found')+tile('guess','warn',c.guess,'best guess','A close match (a typo, a different spelling): listen to check it.')+
-  tile('version','alt',c.version,'other version only','You don\'t have the exact version asked for (e.g. Extended Mix). Not copied unless you tick it.')+tile('missing','bad',c.missing,'not found');
- const look=c.guess+c.version+c.missing;
- $('#fchips').innerHTML=`<button type="button" class="fc ${!FILTER?'on':''}" data-f="">All ${RESULTS.length}</button>`+
-  (look&&c.found?`<button type="button" class="fc ${FILTER==='look'?'on':''}" data-f="look">Needs a look ${look}</button>`:'')+
+ if(['found','guess','version','missing'].includes(FILTER)&&!c[FILTER])FILTER=null;
+ const fc=(f,cls,n,word,title)=>n?`<button type="button" class="fc ${FILTER===f?'on':''}" data-f="${f}" ${title?`title="${esc(title)}"`:''}><i class="dot ${cls}"></i>${n} ${word}</button>`:'';
+ $('#fchips').innerHTML=`<button type="button" class="fc ${!FILTER?'on':''}" data-f="">All ${RESULTS.length}</button>`+fc('found','ok',c.found,'found')+fc('guess','warn',c.guess,'best guess','A close match (a typo, a different spelling): listen to check it.')+
+  fc('version','alt',c.version,'other version only','You don\'t have the exact version asked for (e.g. Extended Mix). Not copied unless you tick it.')+fc('missing','bad',c.missing,'not found','Not in your music folders. Click a suggestion under it to use that instead.')+
   (c.copied?`<button type="button" class="fc ${FILTER==='copied'?'on':''}" data-f="copied" title="Already copied in this folder on an earlier run: marked and left unticked. Tick one to copy it again.">Already in this folder ${c.copied}</button>`:'')+
   (c.traktor?`<button type="button" class="fc ${FILTER==='traktor'?'on':''}" data-f="traktor" title="${esc(appsTxt)} already has these: marked and left unticked. Tick one to copy it anyway.">In ${esc(appsTxt)} ${c.traktor}</button>`:'')+
   (c.copied||c.traktor?`<button type="button" class="fc toggle" data-hide="1">${HIDE?'Show songs already there':'Hide songs already there'}</button>`:'');
  $('#dlmissing').classList.toggle('hidden',!(c.missing||c.version));soulButtons();$('#dltip').classList.toggle('hidden',!(c.missing||c.version));
  const hiddenNow=HIDE&&!FILTER?c.copied+c.traktor:0;
  $('#filterinfo').textContent=FILTER==='copied'?`These are already in this folder. Tick one to copy it again.`:FILTER==='traktor'?`${appsTxt} already has these. Tick one to copy it anyway.`:FILTER?'Showing only one group. Click it again to show all.':
-  (c.missing?'Songs that weren\'t found are shown in red. Click a suggestion to use it instead.':'')+(hiddenNow?` ${plural(hiddenNow,'song')} already there ${hiddenNow===1?'is':'are'} hidden.`:'');
+  (hiddenNow?` ${plural(hiddenNow,'song')} already there ${hiddenNow===1?'is':'are'} hidden.`:'');
  const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>shown(r));
  if(!rows.length&&!FILTER&&hiddenNow)$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already in this folder or in ${appsTxt}. 🎉`:`${appsTxt} already has everything found. 🎉`):`Everything found is already in this folder. 🎉`;
  patchRows($('#tbody'),rows.map(([r,i])=>[String(i),`<tr data-i="${i}" class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small">${r.row==='s'?'<span title="Suggested: not in your library">↗</span> ':''}${i+1}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`]));
@@ -1334,7 +1379,7 @@ new IntersectionObserver(es=>$('#copybar').classList.toggle('gone',es[0].isInter
 $('#copybargo').onclick=()=>$('#copycard').scrollIntoView({behavior:'smooth',block:'start'});
 const filterClick=e=>{const h=e.target.closest('[data-hide]');if(h){HIDE=!HIDE;remember();render();return}
  const f=e.target.closest('[data-f]');if(!f)return;const v=f.dataset.f||null;FILTER=FILTER===v?null:v;render()};
-$('#summary').onclick=filterClick;$('#fchips').onclick=filterClick;
+$('#fchips').onclick=filterClick;
 $('#all').onchange=e=>{RESULTS.forEach(r=>{if(r.file&&shown(r))r.checked=e.target.checked});render()};
 $('#skip_traktor').onchange=()=>{remember();skipTraktor();render()};
 // Shift-click ticks (or unticks) every song from the last one clicked to this one; Ctrl-click (⌘ on a Mac) ticks only this one
@@ -1539,7 +1584,7 @@ async function loadSticks(){let r;try{r=await api('/api/sticks')}catch(e){r={sti
  if(STICK){const n=STICKS.find(s=>s.path===STICK.path);if(n)STICK=n}
  STICKSAT=Date.now();drawStickList();if(!STICK&&STICKS.length===1)STICK=STICKS[0];if(!STICKBUSY){drawStick();drawStickAdd()}} // (a stick being written keeps its progress)
 function drawStickList(){$('#sticklist').innerHTML=STICKS.length?STICKS.map((s,k)=>`<button type="button" class="stick ${STICK&&STICK.path===s.path?'on':''}" data-k="${k}"><b>${s.warning&&s.warning.bad?'<span style="display:inline;font-size:inherit;color:var(--bad)" title="Your decks won&#39;t read this stick as it is">⚠</span> ':''}${esc(s.name)}</b><span>${s.rekordbox?`rekordbox${s.engine&&s.engine!=='other'?' + Engine DJ':''} library · ${plural(s.playlists.length,'playlist')}`:s.sets.length?plural(s.sets.length,'set folder'):s.error?'not readable':'empty'}</span><span>${s.free?esc(s.free)+' free'+(s.total?' of '+esc(s.total):''):''}</span></button>`).join('')
-  :'<p class="small" style="margin:0 0 8px">No USB sticks found. Plug one in and click <b>Look again</b>, or choose a folder.</p>'}
+  :'<p class="small" style="margin:0 0 8px">No USB sticks found. Plug one in and click <b>Check again</b>, or choose a folder.</p>'}
 $('#sticklist').onclick=e=>{const b=e.target.closest('[data-k]');if(!b||STICKBUSY)return;STICK=STICKS[+b.dataset.k];drawStickList();drawStick()};
 $('#sticksreload').onclick=()=>{if(!STICKBUSY)loadSticks()};
 $('#stickpick').onclick=()=>{const b=$('#br_stick');if(b.style.display==='block'){b.style.display='none';return}
@@ -1603,7 +1648,7 @@ function drawStickAdd(){const box=$('#wt_stickadd');if(!box)return;if(!STICK&&ST
    ${kind==='rb'?engineChoice(s):''}
    ${kind==='usb'?'<p class="small" id="st_ffmpeg" style="margin:8px 0 0"></p>':''}
    <div id="st_quality" class="small" style="margin:12px 0 0"></div>
-   <div class="row" style="margin-top:14px"><button class="primary" type="button" id="st_go"></button><span class="small" id="st_hint"></span></div>
+   <div class="row gorow"><button class="primary" type="button" id="st_go"></button><span class="small" id="st_hint"></span></div>
    <div id="st_progress" class="hidden"><div class="bar"><i id="st_bar"></i></div><div class="small" id="st_text"></div></div>
    <div id="st_done">${STICKMSG[s.path]||''}</div>`;
  const m=box,nm=$('#st_name'),cv=$('#st_conv'),go=$('#st_go'),hint=$('#st_hint');
@@ -1776,14 +1821,14 @@ async function watchTransfers(){clearTimeout(WATCH);const active=DOWNS.filter(D=
  render();
  // as soon as some have finished, look for them (don't wait for one stuck in someone's queue)
  const fresh=DOWNS.filter(D=>(D.state||'').includes('Succeeded')&&!D.looked);
- if(fresh.length&&!LOOKING){LOOKING=true;fresh.forEach(D=>D.looked=true);try{await afterDownloads(fresh)}catch(e){$('#soulmsg').textContent='dubplate didn\'t answer while looking for the downloads: click ↻ Look again.'}finally{LOOKING=false}}
+ if(fresh.length&&!LOOKING){LOOKING=true;fresh.forEach(D=>D.looked=true);try{await afterDownloads(fresh)}catch(e){$('#soulmsg').textContent='dubplate didn\'t answer while looking for the downloads: click ↻ Check again.'}finally{LOOKING=false}}
  if(DOWNS.some(D=>!D.done))WATCH=setTimeout(watchTransfers,2000)}
 // read the library folders again
 async function rescan(){await api('/api/rescan',{}); // the "scanning" flag is set before this answers
  for(;;){const i=await api('/api/info');if(!i.scanning)break;await new Promise(ok=>setTimeout(ok,1000))}}
 // ... and look for the list's songs once more (choices are kept)
 $('#lookagain').onclick=async()=>{const b=$('#lookagain');b.disabled=true;b.textContent='Reading your library…';
- try{await rescan();if(window.LAST)await match(window.LAST,true)}catch(e){$('#loaderr').textContent='dubplate didn\'t answer.'}finally{b.disabled=false;b.textContent='↻ Look again'}};
+ try{await rescan();if(window.LAST)await match(window.LAST,true)}catch(e){$('#loaderr').textContent='dubplate didn\'t answer.'}finally{b.disabled=false;b.textContent='↻ Check again'}};
 // songs that already got their downloaded file as their own (the first one finished for them)
 const PINNED=new Set();
 const samePath=(a,b)=>!!a&&!!b&&a.replace(/\\/g,'/').toLowerCase()===b.replace(/\\/g,'/').toLowerCase();
@@ -1975,7 +2020,7 @@ document.addEventListener('focusout',e=>{if(e.target.closest(TIPS))hideTip()});
 // a tap first "hovers" the ? (which already opened it): only a second tap closes it
 document.addEventListener('click',e=>{const t=e.target.closest('.tip');if(t){e.preventDefault();e.stopPropagation();(TIPON===t&&Date.now()-TIPAT>500)?hideTip():showTip(t);return}hideTip()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip()});
-addEventListener('scroll',hideTip,{passive:true});
+addEventListener('scroll',hideTip,{passive:true,capture:true});
 // opened from another device: rekordbox sticks and updates only work on the computer dubplate
 // runs on, so those controls are switched off here with a word on why (the server refuses them too)
 let AWAY='This only works on the computer dubplate runs on.';
@@ -2059,12 +2104,13 @@ function saveView(){const n=$('#viewname').value.trim();if(!n){$('#viewname').fo
 // the list scrolls on its own: more songs come as it nears the end
 $('#libres').addEventListener('scroll',()=>{const e=$('#libres');if(LIB&&LIBROWS.length<LIB.matched&&!LIBMORE&&e.scrollTop+e.clientHeight>e.scrollHeight-300){LIBMORE=true;libLoad(true).finally(()=>{LIBMORE=false})}});
 
-// ---- the song panel: a drawer on the right, over the page; from 1440 px wide it can be docked
+// ---- the song panel: a drawer on the right, over the page; from 1200 px wide it can be docked (beside
+// the Library; beside the other tabs from 1440 px)
 // beside it, at a width dragged and remembered (the page stays centred while there's room, then
 // moves left, and only then gets narrower)
-function dockApply(){const can=innerWidth>=1440,open=$('#drawer').classList.contains('open');
+function dockApply(){const can=innerWidth>=1200,open=$('#drawer').classList.contains('open');
  DOCK.w=Math.round(Math.min(Math.max(DOCK.w,380),Math.max(380,innerWidth-700)));document.documentElement.style.setProperty('--dock-w',DOCK.w+'px');
- document.body.classList.toggle('docked',DOCK.on&&can&&open);
+ document.body.classList.toggle('docked',DOCK.on&&can&&open&&(VIEW==='library'||innerWidth>=1440));
  const b=$('#drdock');if(b){b.classList.toggle('hidden',!can);b.textContent=DOCK.on?'Undock':'Dock';b.title=DOCK.on?'Let the panel slide over the page again':'Keep the panel beside the page'}}
 addEventListener('resize',dockApply);
 new ResizeObserver(()=>document.documentElement.style.setProperty('--toph',$('header.top').offsetHeight+'px')).observe($('header.top'));
@@ -2083,7 +2129,7 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  <div class="dhead"><button type="button" data-dmove="-1" ${k>0?'':'disabled'} title="The song before, in the list" aria-label="The song before">‹</button><button type="button" data-dmove="1" ${k>=0&&(k<LIBROWS.length-1||more)?'':'disabled'} title="The next song, in the list" aria-label="The next song">›</button>
   <h2 id="drtitle">${cdot(x.tk_color)}${esc(x.title||x.rel)}</h2><button type="button" id="drdock" class="hidden"></button><button type="button" id="drclose" aria-label="Close" title="Close (Esc)">✕</button></div>
  <div class="dfull hidden" id="drfull">${esc(x.title||x.rel)}</div>
- <div class="drwho">${UI.covers?`<img class="cover" src="/api/cover?path=${encodeURIComponent(x.path)}" alt="" onerror="this.remove()">`:''}<div class="small">${esc(x.artist)}${x.album?' · '+esc(x.album):''}</div></div>
+ <div class="drwho">${UI.covers?`<img class="cover" src="/api/cover?path=${encodeURIComponent(x.path)}" alt="" onerror="this.remove()">`:''}<div class="small">${[x.artist,x.album].filter(Boolean).map(esc).join(' · ')}</div></div>
  ${needs.length?`<div class="needs"><b>Needs a look</b><ul>${needs.map(n=>`<li>${n}</li>`).join('')}</ul></div>`:''}
  <dl class="kv" style="margin-top:12px">
   <dt>BPM</dt><dd>${fmtBpm(x.bpm)||'–'}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}</dd>
@@ -2177,7 +2223,8 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)jobsSoon()
 // ---- "What to do next": the steps until dubplate is set up, shown in Set and Library until
 // they're done or hidden
 async function nextDraw(fresh){const el=$('#nextstrip'),i=window.INFO;
- if(!i||store.get('nexthide')==='1'||(VIEW!=='set'&&VIEW!=='library')){el.classList.add('hidden');return}
+ if(!i||store.get('nexthide')==='1'){el.classList.add('hidden');$('#nextchip').classList.add('hidden');return}
+ if(VIEW!=='set'&&VIEW!=='library'){el.classList.add('hidden');return}
  if(fresh||!NEXTLIB){try{NEXTLIB=await api('/api/analysis/library',{limit:0})}catch(e){}}
  const L=NEXTLIB||{},D=i.decks||{},ch=(D.chosen||[]).length,skip=JSON.parse(store.get('nextskip')||'[]'),job=L.job||{};
  NEXTSTEPS=[
@@ -2186,11 +2233,15 @@ async function nextDraw(fresh){const el=$('#nextstrip'),i=window.INFO;
   {id:'soul',ok:!!i.soulseek,t:'Connect Soulseek',s:'optional: finds missing songs',b:'Connect…',run:()=>goSettings('soul'),opt:1},
   {id:'decks',ok:ch>0,t:'Your decks',s:ch?plural(ch,'deck'):'optional: for USB sticks',b:'Choose…',run:()=>goSettings('sticks'),opt:1}];
  const left=NEXTSTEPS.filter(s=>!s.ok&&!skip.includes(s.id));
- if(!left.length){el.classList.add('hidden');return}
+ // one step left: a chip in the top bar instead, which opens the strip
+ const chip=$('#nextchip'),one=left.length===1;chip.classList.toggle('hidden',!one);
+ if(one){chip.lastElementChild.textContent='1 step left';chip.title=`Set-up: ${left[0].t}${left[0].s?` (${left[0].s})`:''}. Click to see the steps.`;chip.setAttribute('aria-expanded',NEXTOPEN?'true':'false')}
+ if(!left.length||one&&!NEXTOPEN){el.classList.add('hidden');return}
  el.classList.remove('hidden');
  const html=`<b>What to do next</b>`+NEXTSTEPS.map((s,k)=>{const off=s.ok||skip.includes(s.id);return `<div class="nstep ${off?'done':''}"><i>${s.ok?'✓':k+1}</i><span>${esc(s.t)}<br><span class="small">${esc(s.ok?'done':skip.includes(s.id)?'skipped':s.s)}</span></span>${off?'':`<button type="button" data-nx="${k}">${esc(s.b)}</button>${s.opt?`<button type="button" class="mini" data-nskip="${s.id}" title="Leave this step out">Skip</button>`:''}`}</div>`}).join('')+
   `<span class="sp"></span><button type="button" class="mini" id="nexthide" title="Hide these steps (Ctrl+K → Set-up steps brings them back)">Hide</button>`;
  if(el._h!==html){el.innerHTML=html;el._h=html}}
+$('#nextchip').onclick=()=>{if(VIEW!=='set'&&VIEW!=='library'){NEXTOPEN=true;location.hash='#set';return}NEXTOPEN=!NEXTOPEN;nextDraw()};
 $('#nextstrip').onclick=e=>{const t=e.target;
  if(t.dataset.nx!=null){NEXTSTEPS[+t.dataset.nx].run();return}
  if(t.dataset.nskip){const sk=JSON.parse(store.get('nextskip')||'[]');sk.push(t.dataset.nskip);store.set('nextskip',JSON.stringify(sk));nextDraw();return}
@@ -2224,11 +2275,11 @@ function palTodo(){const c={guess:0,version:0,missing:0},L=NEXTLIB||LIB||{},bad=
   {label:`${plural(L.differs||0,'song')} where your DJ app's BPM or key differs`,off:!L.differs,run:()=>{LIBQ.show='differs';toLib(()=>libLoad(false))()}},
   {label:`${plural(L.suspect||0,'song')} that may not sound as good as their files say`,off:!L.suspect,run:()=>{LIBQ.show='suspect';toLib(()=>libLoad(false))()}},
   {label:`${plural(bad.length,'stick')} your decks may not read as ${bad.length===1?'it is':'they are'}`,off:!bad.length,run:()=>{STICK=bad[0];location.hash='#sticks';drawStickList();drawStick()}},
-  {label:`Set-up steps: ${plural(left,'step')} left`,off:!left||!$('#nextstrip').classList.contains('hidden')&&VIEW==='set',run:()=>{store.set('nexthide','0');store.set('nextskip','[]');if(VIEW!=='set'&&VIEW!=='library')location.hash='#set';nextDraw(true)}}]}
+  {label:`Set-up steps: ${plural(left,'step')} left`,off:!left||!$('#nextstrip').classList.contains('hidden')&&VIEW==='set',run:()=>{NEXTOPEN=true;store.set('nexthide','0');store.set('nextskip','[]');if(VIEW!=='set'&&VIEW!=='library')location.hash='#set';nextDraw(true)}}]}
 function palActions(){return [
  {label:'Load a list…',hint:'Set',run:()=>{location.hash='#set';$('#file').click()}},
  {label:'Paste songs',hint:'Set',run:()=>{location.hash='#set';if($('#pastebox').classList.contains('hidden'))$('#pastebtn').click()}},
- {label:'Look for new songs in your folders',hint:'Library',run:()=>$('#rescan').click()},
+ {label:'Check your music folders again for new songs',hint:'Library',run:()=>$('#rescan').click()},
  {label:'Analyse the library',hint:'Library',run:toLib(()=>$('#anacard').scrollIntoView({behavior:'smooth'}))},
  {label:'Save this Library view',hint:'Library',run:toLib(()=>$('#viewsave').click())},
  {label:'Put the set on a USB stick',hint:'Set → Where to',run:()=>{location.hash='#set';wtShow('stick')}},
@@ -2240,13 +2291,13 @@ function palActions(){return [
  {label:UI.compact?'Roomy rows':'Compact rows',hint:'View',run:()=>setUI('compact',!UI.compact)},
  ...[['','Automatic theme'],['light','Light theme'],['dark','Dark theme']].map(([v,l])=>({label:l,hint:'View',off:(store.get('theme')||'')===v,run:()=>setTheme(v)})),
  ...[['camelot','Keys as Camelot (8A)'],['open','Keys as Open Key (1m)'],['musical','Keys as musical names (Am)']].map(([v,l])=>({label:l,hint:'View',off:KEYNOTE===v,run:()=>setKeys(v)})),
- {label:DOCK.on?'Undock the song panel':'Dock the song panel',hint:'View',off:innerWidth<1440,run:()=>{DOCK.on=!DOCK.on;store.set('docked',DOCK.on?'1':'0');dockApply()}}]}
+ {label:DOCK.on?'Undock the song panel':'Dock the song panel',hint:'View',off:innerWidth<1200,run:()=>{DOCK.on=!DOCK.on;store.set('docked',DOCK.on?'1':'0');dockApply()}}]}
 function palOpen(){PAL.open=true;PAL.q='';PAL.k=0;PAL.songs=[];$('#palq').value='';$('#palette').classList.remove('hidden');palDraw();$('#palq').focus()}
 function palClose(){PAL.open=false;$('#palette').classList.add('hidden')}
 function palDraw(){const q=PAL.q.trim().toLowerCase(),words=q.split(/\s+/).filter(Boolean),hit=i=>words.every(w=>(i.label+' '+(i.hint||'')).toLowerCase().includes(w));
  const groups=[['Saved views',SAVED.map(v=>({label:v.name,hint:'Library view',run:()=>applyView(v)}))],['Tabs',VIEWS.map(v=>({label:TABNAME[v],hint:'Tab',run:()=>{location.hash='#'+v}}))],
   ['To decide',palTodo()],['Actions',palActions()]].map(([g,l])=>[g,l.filter(i=>!i.off&&(!q||hit(i)))]);
- groups.push(['Songs',PAL.songs.map(x=>({label:`${x.artist} – ${x.title}`,hint:[fmtBpm(x.bpm),x.camelot?keyText(x.camelot):'',(x.ext||'').toUpperCase()].filter(Boolean).join(' · '),run:()=>drawDrawer(x)}))]);
+ groups.push(['Songs',PAL.songs.map(x=>({label:[x.artist,x.title].filter(Boolean).join(' – '),hint:[fmtBpm(x.bpm),x.camelot?keyText(x.camelot):'',(x.ext||'').toUpperCase()].filter(Boolean).join(' · '),run:()=>drawDrawer(x)}))]);
  PAL.items=[];let h='';for(const [g,l] of groups){if(!l.length)continue;h+=`<div class="palg">${g}</div>`;for(const i of l){const k=PAL.items.push(i)-1;h+=`<button type="button" class="pali ${k===PAL.k?'on':''}" data-pk="${k}" role="option"><span>${esc(i.label)}</span>${i.hint?`<small>${esc(i.hint)}</small>`:''}</button>`}}
  if(PAL.k>=PAL.items.length)PAL.k=Math.max(0,PAL.items.length-1);
  $('#pallist').innerHTML=h||`<p class="small" style="margin:10px">${q.length<2?'Type to search.':'Nothing matches.'}</p>`;const on=$('#pallist .pali.on');if(on)on.scrollIntoView({block:'nearest'})}
@@ -2276,11 +2327,11 @@ function drawSteps(){const n=RESULTS.length,c={found:0,guess:0,version:0,missing
  const st=[['list',n?esc(LISTNAME):'Your list',n?plural(n,'song'):'a file, pasted songs or a DJ app\'s playlist',!!n],
   ['found','What was found',n?`${c.found} found`+(c.guess?` · ${c.guess} to check`:'')+(miss?` · ${miss} missing`:''):'after you load a list',n&&!c.guess],
   ['where','Where to',n?`${plural(sel,'song')} to ${esc(where)}`:esc(where),false]];
- const on=!n?0:c.guess?1:2,html=st.map(([k,t,s,ok],i)=>`<li data-step="${k}" class="${i===on?'on':''} ${ok?'ok':''}"><i>${ok?'✓':i+1}</i><div><b>${t}</b><span>${s}</span></div></li>`).join('');
+ const on=!n?0:c.guess?1:2,html=st.map(([k,t,s,ok],i)=>`<li data-step="${k}" class="${i===on?'on':''} ${ok?'ok':''}" title="${t}: ${s}"><i>${ok?'✓':i+1}</i>${['List','Found','Where to'][i]}</li>`).join('');
  const el=$('#setsteps');if(el._h!==html){el.innerHTML=html;el._h=html}}
 $('#setsteps').onclick=e=>{const li=e.target.closest('[data-step]');if(!li)return;const k=li.dataset.step;
  if(k==='list'){if(RESULTS.length){PASTEOPEN=true;setHead()}$('#listcard').scrollIntoView({behavior:'smooth'})}
- else if(k==='found'){if(RESULTS.length)$('#setmain').scrollIntoView({behavior:'smooth'})}
+ else if(k==='found'){if(RESULTS.length){$('#setmain').scrollIntoView({behavior:'smooth'});$('#setmain .tablewrap').scrollTo({top:0,behavior:'smooth'})}}
  else{if(!RESULTS.length&&WT!=='stick')return;if($('#results').classList.contains('hidden')){ADD.src='folder';wtShow('stick')}$('#copycard').scrollIntoView({behavior:'smooth'})}};
 
 // ---- Set's "Where to": one panel for a USB stick, a folder or a playlist file

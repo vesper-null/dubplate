@@ -4,6 +4,27 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **The top stays put, the list scrolls.** On Set, the Library and Duplicates the tab's name,
+  counts, filters and column names stay under the top bar; only the list moves, and each column
+  scrolls on its own. The page itself no longer scrolls there (in a window at least 981 by 560
+  pixels).
+- **Set: one band, one line a song.** The list's name, a slim step line (List › Found › Where
+  to), Prefer and the counts as filters (the ones at 0 left out) replace the step cards, the four
+  tiles and the All / Needs a look chips. The other versions you own sit behind a small **+N** at
+  the end of the song's line, so about twice as many songs fit. Where to keeps its Copy button
+  in view at the panel's foot; its explanations moved behind the ?.
+- **Library: the list comes first.** The big tiles, the analysis card and the genres card became
+  one slim line: songs · never analysed [Analyse] · differ from your DJ app · suspect · can't be
+  read, each one a filter. The right-hand column (BPM chart, Camelot wheel, folders, genres
+  online) is behind **Overview**, shown in place of the list, so the list gets the full width.
+  **+ Save this view** sits beside the search box.
+- **1 step left.** With one set-up step to go, "What to do next" folds into a chip in the top bar,
+  which opens it.
+- **Check again** is the one name for reading things again, on every tab.
+- **The song panel docks from 1200 pixels wide** beside the Library (1440 beside the other tabs).
+  A song with no artist no longer shows a stray "·" before its album.
+- Fixed: small buttons (+ Save this view, Skip, Hide, Analyse it again) were drawn squashed flat.
+
 - **Check before writing, and Undo.** Copying to a folder or putting a set on a stick first
   shows a table of every song and what happens to it (copy, convert for older decks, already
   there). Untick any to leave them out; nothing is written before you say. Afterwards **Undo**
