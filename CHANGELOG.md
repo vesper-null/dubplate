@@ -4,6 +4,12 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **puppi3's Track Analyzer, recommended in Settings → DJ apps.** It hears each song's genre,
+  mood, colour and hype and writes them where dubplate picks them up. Settings shows whether
+  it's on this computer (with a link to its page while it runs), or installs it in one click:
+  the newest version for your computer is downloaded into Downloads, checked against GitHub's
+  SHA-256 of the file, and its installer opened (Windows: its setup; Mac: its disk image;
+  Linux: the one line to run, as installing a .deb needs your password).
 - **Edit tags.** A song's panel has **Edit tags…**: title, artist, album, album artist, genre,
   year, track, comment and label, written into the file. With a filter on, the Library has
   **Edit tags of these N songs…** (up to 1,000): fields the songs share are filled in, and only

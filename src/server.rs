@@ -352,6 +352,8 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
         (json!({"error": "A stick can only be restored or cleaned up on the computer dubplate is running on."}), false)
     } else if path == "/api/stick/format" && !here {
         (json!({"error": "A stick can only be formatted on the computer dubplate is running on."}), false)
+    } else if path == "/api/puppi3/install" && !here {
+        (json!({"error": "It can only be installed on the computer dubplate is running on."}), false)
     } else if path == "/api/tags/write" && !here {
         // it changes the song files themselves
         (json!({"error": "Tags can only be changed on the computer dubplate is running on."}), false)
@@ -571,6 +573,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             }
         }
         "/api/changes" => crate::changes::view(&crate::changes::list()),
+        "/api/puppi3" => crate::puppi3::status(),
         "/api/tags/job" => TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().map_or(json!({}), |j| serde_json::to_value(j).unwrap_or_default()),
         p if p.starts_with("/api/job/") => {
             let id = &p["/api/job/".len()..];
@@ -1338,6 +1341,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         "/api/stick/restore" => restore_stick(ctx, s(b, "stick"), s(b, "backup"), b.get("force").and_then(Value::as_bool).unwrap_or(false)),
         "/api/changes/undo" => undo_change(ctx, b),
         "/api/tags" => tags_read(ctx, b),
+        "/api/puppi3/install" => crate::puppi3::start_install(),
         "/api/tags/write" => tags_write(ctx, b),
         "/api/stick/backups/tidy" => {
             let stick = rekordbox::stick_path(s(b, "stick"));

@@ -1,0 +1,223 @@
+//! puppi3's Track Analyzer, recommended beside dubplate. It works out genres, moods, colours
+//! and a hype score from the sound and writes them into Traktor or rekordbox; dubplate reads
+//! those and does the rest (sticks, copies, tags). Settings → DJ apps shows whether it's on this
+//! computer and opens its page while it runs, or installs it: the newest release's installer for
+//! this computer (its 2.0 betas included: that's where its installers are), checked against the
+//! SHA-256 GitHub gives for the file, saved in Downloads and opened. Installing is the user's
+//! click: nothing is downloaded otherwise.
+
+use crate::paths::{self, join};
+use serde::Serialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::io::Read;
+use std::sync::{LazyLock, Mutex};
+
+const REPO: &str = "puppi3-music/puppi3s-track-analyzer";
+/// where its page opens
+const PORT: u16 = 8766;
+
+/// its data folder: there once it has run on this computer
+fn data_dir() -> String {
+    if cfg!(windows) {
+        join(&std::env::var("LOCALAPPDATA").unwrap_or_default(), "Puppi3's Track Analyzer")
+    } else if cfg!(target_os = "macos") {
+        join(&paths::home(), "Library/Application Support/Puppi3's Track Analyzer")
+    } else {
+        let base = std::env::var("XDG_DATA_HOME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| join(&paths::home(), ".local/share"));
+        join(&base, "puppi3s-track-analyzer")
+    }
+}
+
+/// its page answers on this computer
+fn running() -> bool {
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], PORT));
+    std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)).is_ok()
+}
+
+/// an install: where it got to
+#[derive(Serialize, Clone, Default)]
+struct Install {
+    /// "finding", "downloading", "done", or "" (none yet)
+    stage: String,
+    got: u64,
+    total: u64,
+    version: String,
+    file: String,
+    /// the installer was opened (Windows: its setup; Mac: its disk image)
+    opened: bool,
+    /// Linux: the line that installs it (it needs the user's password)
+    command: String,
+    error: String,
+}
+
+static INSTALL: LazyLock<Mutex<Install>> = LazyLock::new(Default::default);
+
+fn with<T>(f: impl FnOnce(&mut Install) -> T) -> T {
+    f(&mut INSTALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+}
+
+/// for Settings: on this computer? running? an install under way or done?
+pub fn status() -> Value {
+    json!({
+        "installed": std::path::Path::new(&data_dir()).is_dir(),
+        "running": running(),
+        "page": format!("http://127.0.0.1:{PORT}"),
+        "releases": format!("https://github.com/{REPO}/releases"),
+        "install": with(|i| i.clone()),
+    })
+}
+
+/// start installing it, in the background (Settings follows `status`)
+pub fn start_install() -> Value {
+    let busy = with(|i| {
+        if matches!(i.stage.as_str(), "finding" | "downloading") {
+            return true;
+        }
+        *i = Install { stage: "finding".into(), ..Default::default() };
+        false
+    });
+    if busy {
+        return json!({"error": "It's being downloaded already."});
+    }
+    std::thread::spawn(|| {
+        let r = std::panic::catch_unwind(install).unwrap_or_else(|_| Err("Something went wrong while installing it.".into()));
+        with(|i| match r {
+            Ok(()) => i.stage = "done".into(),
+            Err(e) => {
+                i.stage = String::new();
+                i.error = e;
+            }
+        });
+    });
+    json!({"ok": true})
+}
+
+/// does a release file install it on this computer?
+fn for_this_computer(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    if cfg!(windows) {
+        n.ends_with("setup.exe")
+    } else if cfg!(target_os = "macos") {
+        n.ends_with(".dmg") && (n.contains(std::env::consts::ARCH) || (std::env::consts::ARCH == "aarch64" && n.contains("arm64")))
+    } else {
+        std::env::consts::ARCH == "x86_64" && n.ends_with("_amd64.deb")
+    }
+}
+
+/// where downloads go: the user's Downloads folder (else dubplate's own)
+fn downloads() -> String {
+    let d = join(&paths::home(), "Downloads");
+    if std::path::Path::new(&d).is_dir() {
+        d
+    } else {
+        paths::app_dir()
+    }
+}
+
+fn install() -> Result<(), String> {
+    let agent = crate::update::agent();
+    let list: Vec<Value> = agent
+        .get(&format!("https://api.github.com/repos/{REPO}/releases?per_page=15"))
+        .call()
+        .map_err(|e| format!("GitHub didn't answer ({e})."))?
+        .into_json()
+        .map_err(|e| format!("GitHub's answer couldn't be read ({e})."))?;
+    // the newest release with an installer for this computer ("dev" builds left out)
+    let found = list.iter().filter(|r| r["draft"] != true && r["tag_name"].as_str().is_some_and(|t| t.starts_with('v'))).find_map(|r| {
+        let a = r["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(for_this_computer))?;
+        Some((r["tag_name"].as_str().unwrap_or_default().to_string(), a.clone()))
+    });
+    let Some((version, asset)) = found else {
+        return Err("Its releases have no installer for this computer: get the zip from its release page instead.".into());
+    };
+    let name = asset["name"].as_str().unwrap_or_default().to_string();
+    // a plain file name: nothing that could point outside Downloads
+    if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+        return Err("Its release file has an odd name, so dubplate left it.".into());
+    }
+    let url = asset["browser_download_url"].as_str().unwrap_or_default().to_string();
+    if !url.starts_with(&format!("https://github.com/{REPO}/releases/download/")) {
+        return Err("Its release file isn't where dubplate expects it, so it left it.".into());
+    }
+    let sha = asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase);
+    let total = asset["size"].as_u64().unwrap_or(0);
+    let file = join(&downloads(), &name);
+    with(|i| {
+        i.stage = "downloading".into();
+        i.total = total;
+        i.version = version.clone();
+        i.file = file.clone();
+    });
+    // already downloaded (and the same file): not again
+    let have = std::fs::read(&file).ok().filter(|b| sha.as_deref().is_some_and(|s| hex(&Sha256::digest(b)) == s));
+    let bytes = match have {
+        Some(b) => b,
+        None => {
+            let resp = agent.get(&url).call().map_err(|e| format!("The download didn't start ({e})."))?;
+            let mut r = resp.into_reader().take(1 << 30);
+            let mut buf = Vec::with_capacity(total as usize);
+            let mut chunk = vec![0u8; 1 << 16];
+            loop {
+                let n = r.read(&mut chunk).map_err(|e| format!("The download stopped ({e})."))?;
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                with(|i| i.got = buf.len() as u64);
+            }
+            buf
+        }
+    };
+    if let Some(s) = &sha {
+        if hex(&Sha256::digest(&bytes)) != *s {
+            let _ = std::fs::remove_file(&file);
+            return Err("The download didn't match the file on GitHub (its SHA-256 differs), so dubplate threw it away. Try again.".into());
+        }
+    } else if total > 0 && bytes.len() as u64 != total {
+        return Err("The download is incomplete. Try again.".into());
+    }
+    paths::write_atomic(&file, &bytes).map_err(|e| format!("dubplate couldn't save it in {} ({e}).", downloads()))?;
+    with(|i| i.got = bytes.len() as u64);
+    open(&file)
+}
+
+/// hand the installer to the computer: Windows runs its setup, a Mac opens its disk image;
+/// Linux needs the user's password for a .deb, so it gets the line to type (and the folder)
+fn open(file: &str) -> Result<(), String> {
+    use std::process::Command;
+    if cfg!(windows) {
+        Command::new(file).spawn().map_err(|e| format!("Its setup is in your Downloads, but dubplate couldn't start it ({e}). Double-click it there."))?;
+        with(|i| i.opened = true);
+    } else if cfg!(target_os = "macos") {
+        Command::new("open").arg(file).spawn().map_err(|e| format!("It's in your Downloads, but dubplate couldn't open it ({e}). Double-click it there."))?;
+        with(|i| i.opened = true);
+    } else {
+        with(|i| i.command = format!("sudo apt install '{}'", file.replace('\'', r"'\''")));
+        crate::server::open_browser(paths::dirname(file));
+    }
+    Ok(())
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_the_installer_for_this_computer() {
+        let names = ["puppi3s-track-analyzer-2.0.0b2-macos-arm64.dmg", "puppi3s-track-analyzer-2.0.0b2-setup.exe", "puppi3s-track-analyzer-2.0.0b2.zip", "puppi3s-track-analyzer_2.0.0b2_amd64.deb"];
+        let picked: Vec<&str> = names.iter().copied().filter(|n| for_this_computer(n)).collect();
+        assert!(picked.len() <= 1, "one at most: {picked:?}");
+        assert!(!picked.iter().any(|n| n.ends_with(".zip")), "never the zip");
+        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            assert_eq!(picked, ["puppi3s-track-analyzer_2.0.0b2_amd64.deb"]);
+        }
+        if cfg!(windows) {
+            assert_eq!(picked, ["puppi3s-track-analyzer-2.0.0b2-setup.exe"]);
+        }
+    }
+}

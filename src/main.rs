@@ -29,6 +29,7 @@ mod outside;
 mod paths;
 mod picks;
 mod playlists;
+mod puppi3;
 mod quality;
 mod rekordbox_app;
 mod virtualdj;

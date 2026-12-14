@@ -726,7 +726,11 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
   <p class="small" id="slskdfolderinfo"></p>
       </div>
       <div class="setsec hidden" data-sec="dj"><h2 class="panelh">DJ apps</h2>
-      <h3 class="subh">Traktor</h3>
+      <h3 class="subh">puppi3's Track Analyzer <span class="small">· recommended</span></h3>
+  <p class="small" style="margin-top:-4px">The companion to dubplate: it hears each song's <b>genre, mood, colour and hype</b> and writes them into your songs' tags, Traktor or rekordbox, where dubplate picks them up for your sticks, filters and sets. dubplate does what it doesn't: sticks for every deck, copies, tags. Free, by puppi3.</p>
+  <div class="row" id="p3row"><span class="small">Looking…</span></div>
+  <p class="small" id="p3msg" style="margin:6px 0 0"></p>
+      <h3 class="subh" style="margin-top:22px">Traktor</h3>
   <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Traktor's beat grid, BPM, key and cue points</b> for songs that are in your Traktor collection (hot cues 1–8 become A–H, other cues and loops memory cues). Songs Traktor doesn't know are analysed by dubplate.</p>
   <label class="fieldlabel" for="set_traktor">Traktor folder<button type="button" class="tip" data-tip="The folder with Traktor's collection.nml: usually Documents\Native Instruments\Traktor 3.x.x (or 4.x). Leave it empty to use the one in its usual place on this computer. If Traktor is on another computer, point this at a copy of its collection.nml.">?</button></label>
   <div class="row"><input type="text" id="set_traktor" spellcheck="false" placeholder="automatic"><button data-browse="set_traktor">Browse…</button></div>
@@ -1927,7 +1931,23 @@ async function pick(box,start,useText,onUse){const r=await api('/api/ls?path='+e
 
 // ---- Settings: one section at a time
 // (each section folds, with a one-line summary; one open at a time, or none)
-function setSection(sec){$$('.setsec').forEach(d=>{const on=d.dataset.sec===sec;d.classList.toggle('open',on);const h=d.querySelector('.sethead');if(h)h.setAttribute('aria-expanded',String(on))});$('#savebar').classList.toggle('hidden',sec==='updates'||sec==='display')}
+// puppi3's Track Analyzer: on this computer, running, or a button that installs it
+async function p3Draw(){let r;try{r=await api('/api/puppi3')}catch(e){return}const row=$('#p3row'),msg=$('#p3msg'),i=r.install||{};
+ const rel=`<a href="${esc(r.releases)}" target="_blank" rel="noopener">its releases</a>`,mb=n=>(n/1048576).toFixed(0);
+ if(i.stage==='finding'||i.stage==='downloading'){row.innerHTML='<button type="button" disabled>Installing…</button>';
+  msg.textContent=i.stage==='finding'?'Finding the newest version…':`Downloading ${esc(i.version)}: ${mb(i.got)} of ${mb(i.total)} MB`;setTimeout(p3Draw,500);return}
+ row.innerHTML=r.running?`<span style="color:var(--ok)">✓ It's running.</span> <a href="${esc(r.page)}" target="_blank" rel="noopener">Open its page</a>`
+  :r.installed?`<span style="color:var(--ok)">✓ It's on this computer.</span> <span class="small">Start it to open its page.</span>`
+  :'<button type="button" class="primary" id="p3go">Install puppi3\'s Track Analyzer</button>';
+ msg.innerHTML=i.error?`<span style="color:var(--bad)">${esc(i.error)}</span> Or get it from ${rel}.`
+  :i.stage==='done'?(i.command?`Downloaded ${esc(i.version)}. Installing it needs your password: run this in a terminal, then start it from your apps.<br><code>${esc(i.command)}</code> <button type="button" class="mini" id="p3copy">Copy</button>`
+   :`${esc(i.version)} is in your Downloads and ${/\.exe$/i.test(i.file)?'its setup is open: follow it':'its disk image is open: drag the app into Applications'}.`)
+  :r.running||r.installed?`Updates come from its own page (Setup tab). Its releases: ${rel}.`
+  :`Downloads the newest version for this computer from ${rel} (checked against GitHub's fingerprint of the file), then opens its installer. Nothing is sent anywhere.`;
+ const go=$('#p3go');if(go)go.onclick=async()=>{go.disabled=true;let x;try{x=await api('/api/puppi3/install',{})}catch(e){x={error:'dubplate didn\'t answer.'}}
+  if(x.error){go.disabled=false;msg.innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`;return}p3Draw()};
+ const cp=$('#p3copy');if(cp)cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(i.command);cp.textContent='Copied'}}
+function setSection(sec){if(sec==='dj')p3Draw();$$('.setsec').forEach(d=>{const on=d.dataset.sec===sec;d.classList.toggle('open',on);const h=d.querySelector('.sethead');if(h)h.setAttribute('aria-expanded',String(on))});$('#savebar').classList.toggle('hidden',sec==='updates'||sec==='display')}
 $$('.setsec').forEach(d=>{d.classList.remove('hidden');const h=d.querySelector('h2.panelh'),name=h?h.textContent:d.dataset.sec;if(h)h.remove();
  const body=document.createElement('div');body.className='setbody';while(d.firstChild)body.appendChild(d.firstChild);
  d.innerHTML=`<button type="button" class="sethead" data-sechead="${d.dataset.sec}" aria-expanded="false"><b>${esc(name)}</b><span class="setsum" data-sum="${d.dataset.sec}"></span></button>`;d.appendChild(body)});
