@@ -115,7 +115,7 @@ fn drive_type(root: &str) -> u32 {
 }
 
 /// the stick's name: its volume label on Windows, else its folder's name
-fn label(path: &str) -> String {
+pub(crate) fn label(path: &str) -> String {
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;

@@ -350,6 +350,8 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
         )
     } else if matches!(path.as_str(), "/api/stick/restore" | "/api/stick/unlisted/remove" | "/api/stick/backups/tidy") && !here {
         (json!({"error": "A stick can only be restored or cleaned up on the computer dubplate is running on."}), false)
+    } else if path == "/api/stick/format" && !here {
+        (json!({"error": "A stick can only be formatted on the computer dubplate is running on."}), false)
     } else if path == "/api/changes/undo" && !here {
         // it deletes files, or puts a stick's library back
         (json!({"error": "Undo works only on the computer dubplate is running on."}), false)
@@ -492,6 +494,13 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
         "/api/ls" => list_dir(q.get("path").map(String::as_str).unwrap_or("~")),
         // the sticks plugged into this computer, and what's on them
         "/api/sticks" => json!({"sticks": crate::sticks::plugged_in().iter().map(|p| crate::sticks::info(p)).collect::<Vec<_>>()}),
+        "/api/stick/format" => {
+            let raw = q.get("path").map(String::as_str).unwrap_or("").trim();
+            match crate::format::inspect(&rekordbox::stick_path(raw), &format_keep(ctx)) {
+                Ok(d) => json!({"drive": d}),
+                Err(e) => json!({"error": e}),
+            }
+        }
         "/api/stick" => {
             let raw = q.get("path").map(String::as_str).unwrap_or("").trim();
             if raw.is_empty() {
@@ -847,6 +856,50 @@ fn history_playlist(ctx: &Ctx, b: &Value) -> Value {
 
 /// everything running, for the page's job bar: the library being read, the analysis, genres
 /// and songs from outside being looked up, copies, sticks being made, Soulseek searches
+/// folders a stick being formatted must not hold
+fn format_keep(ctx: &Ctx) -> Vec<(&'static str, String)> {
+    let mut v = vec![("your music folder", ctx.lib.root())];
+    if let Some(m) = discover::setting_str("music") {
+        v.push(("your music folder", m));
+    }
+    for k in ["dj_music", "share_music", "move_downloads"] {
+        if let Some(m) = discover::setting_str(k) {
+            v.push(("a folder in dubplate's settings", m));
+        }
+    }
+    v.push(("dubplate's own folder", crate::paths::app_dir()));
+    if let Ok(e) = std::env::current_exe() {
+        v.push(("dubplate itself", e.to_string_lossy().into_owned()));
+    }
+    v
+}
+
+/// Sticks → Format this stick as FAT32 (MBR), once the user typed "confirm"
+fn format_stick(ctx: &Ctx, b: &Value) -> Value {
+    let path = rekordbox::stick_path(s(b, "path"));
+    if s(b, "confirm").trim().to_lowercase() != crate::format::CONFIRM {
+        return json!({"error": format!("Type {} to format the stick.", crate::format::CONFIRM)});
+    }
+    let norm = |p: &str| paths::normcase(p.trim_end_matches(['/', '\\']));
+    let root = norm(&path);
+    let on = |p: &str| norm(p) == root || norm(p).starts_with(&format!("{root}{}", std::path::MAIN_SEPARATOR));
+    let busy = JOBS.lock().unwrap().values().any(|j| !j.finished && on(&j.dest)) || RB_JOBS.lock().unwrap().values().any(|j| !j.finished && on(&j.stick));
+    if busy {
+        return json!({"error": "dubplate is still writing to this stick: wait for that to finish."});
+    }
+    let size = b.get("size").and_then(Value::as_u64).unwrap_or(0);
+    match crate::format::format(&path, s(b, "dev"), size, s(b, "label"), &format_keep(ctx)) {
+        Ok(new) => {
+            // what was written to it is gone: nothing there to undo
+            for c in crate::changes::list().iter().filter(|c| c.undone.is_none() && on(&c.dest)) {
+                crate::changes::mark_undone(&c.id, "The stick was formatted after this.");
+            }
+            json!({"ok": true, "stick": crate::sticks::info(&new)})
+        }
+        Err(e) => json!({"error": e}),
+    }
+}
+
 fn jobs_view(ctx: &Ctx) -> Value {
     let copies: Vec<Value> = JOBS
         .lock()
@@ -1277,6 +1330,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             json!({"items": items})
         }
         "/api/rekordbox" => start_rekordbox(ctx, b),
+        "/api/stick/format" => format_stick(ctx, b),
         "/api/stick/restore" => restore_stick(ctx, s(b, "stick"), s(b, "backup"), b.get("force").and_then(Value::as_bool).unwrap_or(false)),
         "/api/changes/undo" => undo_change(ctx, b),
         "/api/stick/backups/tidy" => {

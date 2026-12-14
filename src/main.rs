@@ -19,6 +19,7 @@ mod discover;
 mod enginedj;
 mod enginestick;
 mod folders;
+mod format;
 mod genres;
 mod library;
 mod lists;
@@ -87,6 +88,21 @@ enum Cmd {
         /// go back to the version you had before the last update
         #[arg(long)]
         rollback: bool,
+    },
+    /// (Windows, run by dubplate itself as administrator) format a USB stick as FAT32 (MBR)
+    #[command(hide = true)]
+    FormatStick {
+        /// the disk's number
+        #[arg(long)]
+        disk: String,
+        /// its size in bytes, as shown to the user (another drive isn't touched)
+        #[arg(long)]
+        size: u64,
+        #[arg(long)]
+        label: String,
+        /// where to leave "" (done) or why not
+        #[arg(long)]
+        result: String,
     },
     /// (for testing) match requests read as JSON lines from stdin, print results as JSON lines
     #[command(hide = true)]
@@ -275,6 +291,10 @@ fn resolve_music(arg: Option<String>) -> String {
 }
 
 fn main() {
+    // the copy of dubplate Windows runs as administrator to format a stick: that, and nothing else
+    if std::env::args().nth(1).as_deref() == Some("format-stick") {
+        std::process::exit(run(Cli::parse()));
+    }
     update::remember_exe();
     if WINDOWS {
         discover::migrate_old_server();
@@ -320,6 +340,7 @@ fn run(cli: Cli) -> i32 {
         ..Default::default()
     }));
     match cmd {
+        Cmd::FormatStick { disk, size, label, result } => format::elevated(&disk, size, &label, &result),
         Cmd::Serve(a) => {
             let restarting = crate::update::is_restart();
             if WINDOWS && cli.music.is_none() && !restarting && server::already_running(a.port) {

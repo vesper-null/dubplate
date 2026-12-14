@@ -4,6 +4,13 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **Format a stick as FAT32 (MBR) from dubplate.** When a stick is in a format one of your decks
+  won't read, the warning in Sticks has **Format this stick as FAT32 (MBR)…**: the format every
+  deck reads, old Pioneer ones too, and every computer. It shows the stick's name, size and
+  what's on it; you choose its new name and type *confirm*. Only a drive plugged in by USB, and
+  never one with your music folders, dubplate or the computer's system on it. Linux formats it
+  through the system's disk service (no password), a Mac with diskutil; on Windows dubplate
+  writes the FAT32 itself after asking for permission, so sticks over 32 GB work too.
 - **The top stays put, the list scrolls.** On Set, the Library and Duplicates the tab's name,
   counts, filters and column names stay under the top bar; only the list moves, and each column
   scrolls on its own. The page itself no longer scrolls there (in a window at least 981 by 560

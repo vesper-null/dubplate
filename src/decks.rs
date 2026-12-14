@@ -126,8 +126,7 @@ pub fn format(path: &str) -> Option<Format> {
         if std::fs::metadata(p.parent()?).ok()?.dev() == m.dev() {
             return None;
         }
-        let dev = m.dev();
-        let (major, minor) = (((dev >> 32) & 0xffff_f000) | ((dev >> 8) & 0xfff), ((dev >> 12) & 0xffff_ff00) | (dev & 0xff));
+        let (major, minor) = majmin(m.dev());
         let mut f = std::fs::read_to_string(format!("/run/udev/data/b{major}:{minor}")).map(|t| from_udev(&t)).unwrap_or_default();
         if f.fs.is_empty() {
             f.fs = std::fs::read_to_string("/proc/self/mountinfo").ok().and_then(|t| from_mountinfo(&t, &format!("{major}:{minor}")))?;
@@ -159,6 +158,12 @@ pub fn format(path: &str) -> Option<Format> {
     {
         windows_format(path)
     }
+}
+
+/// a Linux device number as (major, minor)
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) fn majmin(dev: u64) -> (u64, u64) {
+    (((dev >> 32) & 0xffff_f000) | ((dev >> 8) & 0xfff), ((dev >> 12) & 0xffff_ff00) | (dev & 0xff))
 }
 
 /// a file system's name as decks' manuals write it, from Linux's name for it (and the FAT width)
@@ -208,7 +213,7 @@ fn from_mountinfo(text: &str, majmin: &str) -> Option<String> {
 
 /// the string after `<key>KEY</key>` in diskutil's plist
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn plist_string(xml: &str, key: &str) -> Option<String> {
+pub(crate) fn plist_string(xml: &str, key: &str) -> Option<String> {
     let at = xml.find(&format!("<key>{key}</key>"))?;
     let rest = &xml[at..];
     let s = rest.find("<string>")? + "<string>".len();

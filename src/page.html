@@ -848,6 +848,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
 <aside class="drawer" id="drawer" aria-label="Song" aria-hidden="true"></aside>
 <div class="palette hidden" id="palette" role="dialog" aria-modal="true" aria-label="Search or do"><div class="palbox"><input type="text" id="palq" placeholder="Search songs, or type what to do…" spellcheck="false" autocomplete="off" aria-label="Search or do"><div id="pallist" role="listbox"></div><div class="palhint"><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to do it</span><span><kbd>Esc</kbd> to close</span></div></div></div>
 <div class="modal hidden" id="review" role="dialog" aria-modal="true" aria-labelledby="rvtitle"><div class="modalbox"><header><h2 id="rvtitle"></h2><p class="small" id="rvsub" style="margin:4px 0 0"></p></header><div class="modalbody" id="rvbody"></div><footer id="rvfoot"></footer></div></div>
+<div class="modal hidden" id="fmtdlg" role="dialog" aria-modal="true" aria-labelledby="fmttitle"><div class="modalbox"><header><h2 id="fmttitle">Format this stick as FAT32 (MBR)</h2><p class="small" style="margin:4px 0 0">The format every deck and every computer reads.</p></header><div class="modalbody" id="fmtbody"></div><footer id="fmtfoot"></footer></div></div>
 <div class="modal hidden" id="changes" role="dialog" aria-modal="true" aria-label="Recent changes"><div class="modalbox"><header><h2>Recent changes</h2><p class="small" style="margin:4px 0 0">What dubplate wrote into folders and onto sticks, newest first. Undo takes back the newest one.</p></header><div class="modalbody" id="chbody"></div><footer><span class="sp"></span><button type="button" id="chclose">Close</button></footer></div></div>
 <div id="tipbox" class="hidden" role="tooltip"></div>
 <audio id="audio"></audio>
@@ -1551,7 +1552,7 @@ const CONV={usb:store.get('usb_format')||'',rb:store.get('rb_convert')||''};
 const convNow=kind=>CONV[kind]||(kind==='rb'&&((window.INFO||{}).decks||{}).convert)||'aiff';
 // the user's decks that won't play what “Leave them as they are” leaves
 function noFlac(){const D=(window.INFO||{}).decks||{all:[],chosen:[]};return D.all.filter(d=>D.chosen.includes(d.id)&&!d.flac).map(d=>d.name)}
-const FMTTIP='Formatting erases everything on the stick, so copy anything you want to keep first. Windows: for sticks over 32 GB Windows only offers exFAT or NTFS; the free tool Rufus does FAT32 on an MBR map (Boot selection: Non bootable, Partition scheme: MBR, File system: FAT32). Mac: Disk Utility → View → Show All Devices, pick the stick itself (not the volume under it), Erase → Format: MS-DOS (FAT), Scheme: Master Boot Record. Linux: Disks → the stick → Format Disk (MBR / DOS), then + a FAT partition.';
+const FMTTIP='Format this stick as FAT32 (MBR)… does it for you, for a drive plugged in by USB. Formatting erases everything on the stick, so copy anything you want to keep first. To do it by hand: Windows: for sticks over 32 GB Windows only offers exFAT or NTFS; the free tool Rufus does FAT32 on an MBR map (Boot selection: Non bootable, Partition scheme: MBR, File system: FAT32). Mac: Disk Utility → View → Show All Devices, pick the stick itself (not the volume under it), Erase → Format: MS-DOS (FAT), Scheme: Master Boot Record. Linux: Disks → the stick → Format Disk (MBR / DOS), then + a FAT partition.';
 const CONVS={usb:[['aiff','AIFF (lossless)'],['mp3','MP3 320 kbps (smaller)']],
  rb:[['aiff','AIFF (lossless)'],['mp3','MP3 320 kbps (smaller)'],['wav','WAV (lossless, no tags)'],['none','Leave them as they are']]};
 // an Engine DJ library beside the rekordbox one (Denon, Numark, RANE decks), for the versions dubplate writes
@@ -1611,7 +1612,7 @@ async function stickQuality(again){if(!$('#st_quality'))return;
 function drawStick(){const s=STICK,m=$('#stickmain');
  if(!s){m.innerHTML='<section class="card"><p class="small" style="margin:0">Plug in a USB stick and pick it on the left, or choose a folder to use as one.</p></section>';return}
  m.innerHTML=`<section class="card"><div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:8px"><h2 class="panelh" style="margin:0;overflow-wrap:anywhere">${esc(s.name)}</h2><span class="row"><button type="button" data-put="set" title="Set → Where to → USB stick, with this stick">Put a set on it…</button><button type="button" data-put="folder" title="A whole folder of songs, no list needed">Put a folder on it…</button></span></div>
-   ${s.warning?`<div class="banner ${s.warning.bad?'bad':'warn'}" style="margin:0 0 12px">⚠ ${esc(s.warning.text)} <button type="button" class="tip" data-tip="${esc(FMTTIP)}">?</button></div>`:''}
+   ${s.warning?`<div class="banner ${s.warning.bad?'bad':'warn'}" style="margin:0 0 12px">⚠ ${esc(s.warning.text)} <button type="button" class="tip" data-tip="${esc(FMTTIP)}">?</button>${s.format&&!(s.format.fs.startsWith('FAT')&&s.format.map!=='GPT')?' <button type="button" id="st_fmt">Format this stick as FAT32 (MBR)…</button>':''}</div>`:''}
    <p style="margin:0 0 6px">${[s.rekordbox?plural(s.playlists.length,'playlist'):'',s.rekordbox?plural(s.tracks,'song'):'',s.sets.length?plural(s.sets.length,'set folder'):''].filter(Boolean).join(' · ')||'Nothing from dubplate on it yet'}</p>
    ${s.total_bytes?`<div class="usebar" title="${esc(s.free)} free of ${esc(s.total)}"><i style="width:${Math.max(0,Math.min(100,100*(1-s.free_bytes/s.total_bytes))).toFixed(1)}%"></i></div>`:''}
    <p class="small" style="margin:0 0 10px;overflow-wrap:anywhere">${esc(s.path)}${s.format?` · ${esc(s.format.fs)}${s.format.map?' ('+esc(s.format.map)+')':''}`:''}${s.free?` · ${esc(s.free)} free${s.total?' of '+esc(s.total):''}`:''}</p>
@@ -1623,8 +1624,38 @@ function drawStick(){const s=STICK,m=$('#stickmain');
   ${s.rekordbox?'<section class="card rare"><h2 class="panelh">Played on this stick</h2><div id="st_played" class="small">Reading what the decks played…</div></section>':''}
   ${s.rekordbox||!s.sets.length?`<section class="card"><h2 class="panelh">Backups of this stick's library</h2><div id="st_backups" class="small"></div><div id="sk_done"></div></section>`:''}`;
  m.querySelectorAll('[data-put]').forEach(b=>b.onclick=()=>{if(STICKBUSY)return;ADD.src=b.dataset.put;wtGo(s)});
+ const fb=$('#st_fmt');if(fb)fb.onclick=()=>{if(!STICKBUSY)fmtOpen(s)};
  if(s.rekordbox||!s.sets.length)backupsUI(s.path,$('#st_backups'),$('#sk_done'),()=>VIEW==='sticks'&&STICK===s,refreshStick);
  if(s.rekordbox)playedUI(s)}
+// Sticks → Format this stick as FAT32 (MBR): what's on it, a new name, and "confirm" typed
+const FMT={path:null,busy:false};
+function fmtClose(){if(FMT.busy)return;FMT.path=null;$('#fmtdlg').classList.add('hidden')}
+async function fmtOpen(s){FMT.path=s.path;FMT.busy=false;const body=$('#fmtbody'),foot=$('#fmtfoot'),win=/Win/.test(navigator.platform||'');
+ $('#fmtdlg').classList.remove('hidden');body.innerHTML='<p class="small" style="margin:0">Looking at the stick…</p>';
+ foot.innerHTML='<span class="sp"></span><button type="button" id="fmtcancel">Cancel</button>';$('#fmtcancel').onclick=fmtClose;
+ let r;try{r=await api('/api/stick/format?path='+encodeURIComponent(s.path))}catch(e){r={error:String(e.message||e)}}
+ if(FMT.path!==s.path)return;
+ if(r.error){body.innerHTML=`<p class="err" style="margin:0">${esc(r.error)}</p>`;return}
+ const d=r.drive;
+ body.innerHTML=`<table class="plain"><tbody><tr><th>Stick</th><td><b>${esc(d.name)}</b>${d.model?' · '+esc(d.model):''}</td></tr><tr><th>Size</th><td>${kb(d.size)}</td></tr>
+   <tr><th>On it now</th><td>${d.top.length?`${kb(d.used)} used: ${d.top.map(esc).join(', ')}${d.more?` and ${d.more} more`:''}`:'Nothing'}</td></tr></tbody></table>
+  <p class="err" style="margin:12px 0">Everything on the stick will be erased. Copy off anything you want to keep first. (dubplate's backups of its rekordbox library stay on this computer.)</p>
+  <p style="margin:0 0 10px"><label>New name <input type="text" id="fmtlabel" maxlength="11" value="${esc(d.label)}" autocomplete="off" spellcheck="false" style="text-transform:uppercase"></label> <span class="small">up to 11 of A to Z, 0 to 9, space, - and _</span></p>
+  <p style="margin:0"><label>Type <b>confirm</b> to format it <input type="text" id="fmtok" autocomplete="off" spellcheck="false"></label></p>
+  <p class="small" id="fmtmsg" style="margin:10px 0 0">${win?'Windows will ask for permission to change the drive.':''}</p>`;
+ foot.innerHTML='<span class="sp"></span><button type="button" id="fmtcancel">Cancel</button><button type="button" class="primary" id="fmtgo" disabled>Format</button>';
+ $('#fmtcancel').onclick=fmtClose;
+ const ok=()=>$('#fmtok').value.trim().toLowerCase()==='confirm'&&!!$('#fmtlabel').value.trim();
+ body.oninput=()=>{$('#fmtgo').disabled=!ok()};$('#fmtok').focus();
+ $('#fmtgo').onclick=async()=>{if(!ok()||FMT.busy)return;FMT.busy=true;
+  body.querySelectorAll('input').forEach(i=>i.disabled=true);$('#fmtgo').disabled=$('#fmtcancel').disabled=true;
+  $('#fmtmsg').textContent=(win?'Formatting… Windows asks for permission first. ':'Formatting… ')+'Don’t unplug the stick.';
+  let res;try{res=await api('/api/stick/format',{path:s.path,dev:d.dev,size:d.size,label:$('#fmtlabel').value,confirm:$('#fmtok').value})}catch(e){res={error:String(e.message||e)}}
+  FMT.busy=false;
+  if(res.error){$('#fmtmsg').innerHTML=`<span class="err">${esc(res.error)}</span>`;body.querySelectorAll('input').forEach(i=>i.disabled=false);$('#fmtcancel').disabled=false;$('#fmtgo').disabled=!ok();return}
+  const n=res.stick;STICKS=STICKS.filter(x=>x.path!==s.path&&x.path!==n.path);STICKS.push(n);STICK=n;drawStickList();drawStick();loadSticks();
+  body.innerHTML=`<p style="margin:0">Done: <b>${esc(n.name)}</b> is FAT32 with an MBR partition map now, the format every deck reads.</p>`;
+  foot.innerHTML='<span class="sp"></span><button type="button" class="primary" id="fmtcancel">Close</button>';$('#fmtcancel').onclick=fmtClose;$('#fmtcancel').focus()}}
 // Set → Where to → USB stick: what goes on the chosen stick (this set, or a whole folder), how
 // (a rekordbox playlist or a plain set folder), and making it
 function drawStickAdd(){const box=$('#wt_stickadd');if(!box)return;if(!STICK&&STICKS.length){STICK=STICKS[0];drawStickList();drawStick()}wtSticksDraw();const s=STICK;
@@ -2314,6 +2345,7 @@ if(/Mac|iPhone|iPad/.test(navigator.platform||'')){$('#palbtn kbd').textContent=
 document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){e.preventDefault();PAL.open?palClose():palOpen();return}
  if(e.key!=='Escape'){keyNav(e);return}
+ if(FMT.path){e.preventDefault();fmtClose();return}
  if(RV.res){e.preventDefault();rvEnd(false);return}
  if(!$('#changes').classList.contains('hidden')){e.preventDefault();changesClose();return}
  if(PAL.open){e.preventDefault();palClose();return}
