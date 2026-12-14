@@ -354,9 +354,12 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
         (json!({"error": "A stick can only be formatted on the computer dubplate is running on."}), false)
     } else if path == "/api/puppi3/install" && !here {
         (json!({"error": "It can only be installed on the computer dubplate is running on."}), false)
-    } else if path == "/api/tags/write" && !here {
+    } else if matches!(path.as_str(), "/api/tags/write" | "/api/tags/apply") && !here {
         // it changes the song files themselves
         (json!({"error": "Tags can only be changed on the computer dubplate is running on."}), false)
+    } else if matches!(path.as_str(), "/api/tags/lookup" | "/api/tags/lookup/stop") && !here {
+        // it sends the songs' names (and the user's keys) to MusicBrainz, AcoustID or Discogs
+        (json!({"error": "Songs can only be looked up on the computer dubplate is running on."}), false)
     } else if path == "/api/changes/undo" && !here {
         // it deletes files, or puts a stick's library back
         (json!({"error": "Undo works only on the computer dubplate is running on."}), false)
@@ -575,6 +578,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
         "/api/changes" => crate::changes::view(&crate::changes::list()),
         "/api/puppi3" => crate::puppi3::status(),
         "/api/tags/job" => TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().map_or(json!({}), |j| serde_json::to_value(j).unwrap_or_default()),
+        "/api/tags/lookup/job" => LOOKJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().map_or(json!({}), |j| serde_json::to_value(j).unwrap_or_default()),
         p if p.starts_with("/api/job/") => {
             let id = &p["/api/job/".len()..];
             match JOBS.lock().unwrap().get(id) {
@@ -1343,6 +1347,12 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         "/api/tags" => tags_read(ctx, b),
         "/api/puppi3/install" => crate::puppi3::start_install(),
         "/api/tags/write" => tags_write(ctx, b),
+        "/api/tags/apply" => tags_apply(ctx, b),
+        "/api/tags/lookup" => tags_lookup(ctx, b),
+        "/api/tags/lookup/stop" => {
+            crate::lookup::stop();
+            json!({"ok": true})
+        }
         "/api/stick/backups/tidy" => {
             let stick = rekordbox::stick_path(s(b, "stick"));
             let keep = b.get("keep").and_then(Value::as_u64).unwrap_or(0) as usize;
@@ -1520,6 +1530,8 @@ fn settings_view(ctx: &Ctx) -> Value {
             "dc": discover::setting_str("discogs_token").is_some(),
             "lf": discover::setting_str("lastfm_key").is_some(),
         },
+        // Look up in the tag editor: whether an AcoustID key is saved (it never leaves either)
+        "lookup": {"ac": discover::setting_str("acoustid_key").is_some()},
         // songs that fit from outside the library (ListenBrainz, then Last.fm)
         "outside": crate::outside::on(),
         // the shops missing songs get buy links to (Settings → Buy links)
@@ -1862,6 +1874,12 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
         Some(k) if crate::genres::lastfm_key_ok(k) => Some(Some(k.to_string())),
         Some(_) => return Err("A Last.fm API key is 32 letters and digits: copy the “API key” (not the shared secret) from your Last.fm API account.".into()),
     };
+    let acoustid = match b.get("acoustid_key").and_then(Value::as_str).map(str::trim) {
+        None => None,
+        Some("") => Some(None),
+        Some(k) if crate::lookup::key_ok(k) => Some(Some(k.to_string())),
+        Some(_) => return Err("That doesn't look like an AcoustID key: copy the “API key” of the application you registered on acoustid.org (Your applications).".into()),
+    };
     let key = match b.get("slskd_key").and_then(Value::as_str).map(str::trim) {
         None => None,
         Some("") => Some(None), // disconnect
@@ -1952,7 +1970,7 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     if let Some(on) = b.get("outside_on").and_then(Value::as_bool) {
         discover::save_setting("outside_on", Value::from(on));
     }
-    for (name, v) in [("discogs_token", discogs), ("lastfm_key", lastfm)] {
+    for (name, v) in [("discogs_token", discogs), ("lastfm_key", lastfm), ("acoustid_key", acoustid)] {
         match v {
             Some(Some(t)) => discover::save_setting(name, Value::from(t)),
             Some(None) => discover::remove_setting(name),
@@ -2314,28 +2332,35 @@ struct TagJob {
     result: Option<Value>,
 }
 static TAGJOB: LazyLock<Mutex<Option<TagJob>>> = LazyLock::new(Default::default);
+/// songs being looked up online (the same shape: the result holds what was found)
+static LOOKJOB: LazyLock<Mutex<Option<TagJob>>> = LazyLock::new(Default::default);
+
+type JobSlot = LazyLock<Mutex<Option<TagJob>>>;
 
 /// run `work` in the background as the tag job (`step` is told each song as it starts);
 /// answers {job: true}, or an error when one is running
 fn tag_job(total: usize, work: impl FnOnce(&mut dyn FnMut(usize, &str)) -> Value + Send + 'static) -> Value {
+    run_job(&TAGJOB, "dubplate is already changing tags: wait for that to finish.", "dubplate ran into a problem while changing tags; songs not reached yet were left as they were. Recent changes shows what was done.", total, work)
+}
+
+fn run_job(slot: &'static JobSlot, busy: &str, broke: &'static str, total: usize, work: impl FnOnce(&mut dyn FnMut(usize, &str)) -> Value + Send + 'static) -> Value {
     {
-        let mut j = TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut j = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if j.as_ref().is_some_and(|j| j.result.is_none()) {
-            return json!({"error": "dubplate is already changing tags: wait for that to finish."});
+            return json!({"error": busy});
         }
         *j = Some(TagJob { total, ..Default::default() });
     }
     std::thread::spawn(move || {
         let mut step = |i: usize, p: &str| {
-            if let Some(j) = TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
+            if let Some(j) = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
                 j.done = i;
                 j.current = paths::basename(p).to_string();
             }
         };
         // a song that trips up a reader mustn't leave the job running for ever
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&mut step)))
-            .unwrap_or_else(|_| json!({"error": "dubplate ran into a problem while changing tags; songs not reached yet were left as they were. Recent changes shows what was done."}));
-        if let Some(j) = TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&mut step))).unwrap_or_else(|_| json!({"error": broke}));
+        if let Some(j) = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
             j.done = j.total;
             j.result = Some(r);
         }
@@ -2421,13 +2446,61 @@ fn tags_write(ctx: &Ctx, b: &Value) -> Value {
         return json!({"error": "None of those songs' tags can be changed here (MP3, FLAC, M4A, WAV and AIFF in your library only)."});
     }
     let lib = ctx.lib.clone();
-    tag_job(songs.len(), move |step| tags_write_all(&lib, &songs, &want, skipped, step))
+    let songs: Vec<_> = songs.into_iter().map(|p| (p, want.clone())).collect();
+    tag_job(songs.len(), move |step| tags_write_all(&lib, &songs, skipped, step))
 }
 
-fn tags_write_all(lib: &Library, songs: &[String], want: &crate::tagedit::Values, skipped: Vec<String>, step: &mut dyn FnMut(usize, &str)) -> Value {
-    let o = crate::tagedit::write_all(songs, want, step);
+/// look songs up online, in the background: {paths}. The page asks /api/tags/lookup/job for
+/// what was found
+fn tags_lookup(ctx: &Ctx, b: &Value) -> Value {
+    let (songs, _) = tag_songs(ctx, b);
+    if songs.is_empty() {
+        return json!({"error": "None of those songs can be looked up here (MP3, FLAC, M4A, WAV and AIFF in your library only)."});
+    }
+    if songs.len() > crate::lookup::MOST {
+        return json!({"error": format!("Look up takes up to {} songs at a time (MusicBrainz answers about one question a second): show fewer in the Library first.", crate::lookup::MOST)});
+    }
+    let keys = crate::lookup::keys();
+    run_job(&LOOKJOB, "dubplate is already looking songs up: wait for that to finish, or stop it.", "dubplate ran into a problem while looking songs up.", songs.len(), move |step| {
+        crate::lookup::look_all(&songs, &keys, step)
+    })
+}
+
+/// write what was picked from a lookup: {songs: [{path, set: {field: value}}]}, each song its own
+/// values (an empty value takes the field out, as in the editor)
+fn tags_apply(ctx: &Ctx, b: &Value) -> Value {
+    let mut items = Vec::new();
+    let mut skipped = Vec::new();
+    for x in b.get("songs").and_then(Value::as_array).into_iter().flatten().take(TAG_SONGS) {
+        let Some(set) = x.get("set").and_then(Value::as_object).filter(|m| !m.is_empty()) else { continue };
+        let p = s(x, "path");
+        let Some(f) = library_file(ctx, p).filter(|f| crate::tagedit::can_edit(f)) else {
+            skipped.push(paths::basename(p).to_string());
+            continue;
+        };
+        let mut want = crate::tagedit::Values::new();
+        for (k, v) in set {
+            let v = v.as_str().unwrap_or_default().trim();
+            if let Err(e) = crate::tagedit::check_value(k, v) {
+                return json!({"error": e});
+            }
+            want.insert(k.clone(), if v.is_empty() { vec![] } else { vec![v.to_string()] });
+        }
+        if !items.iter().any(|(q, _)| *q == f) {
+            items.push((f, want));
+        }
+    }
+    if items.is_empty() {
+        return json!({"error": "Nothing to change."});
+    }
+    let lib = ctx.lib.clone();
+    tag_job(items.len(), move |step| tags_write_all(&lib, &items, skipped, step))
+}
+
+fn tags_write_all(lib: &Library, songs: &[(String, crate::tagedit::Values)], skipped: Vec<String>, step: &mut dyn FnMut(usize, &str)) -> Value {
+    let o = crate::tagedit::write_all(songs, step);
     retagged(lib, &o.edits.iter().map(|e| (e.path.clone(), e.was)).collect::<Vec<_>>());
-    let fields: Vec<&str> = crate::tagedit::FIELDS.iter().copied().filter(|f| want.contains_key(*f)).map(crate::tagedit::label).collect();
+    let fields: Vec<&str> = crate::tagedit::FIELDS.iter().copied().filter(|f| o.edits.iter().any(|e| e.after.contains_key(*f) || e.before.contains_key(*f))).map(crate::tagedit::label).collect();
     let mut change = Value::Null;
     if !o.edits.is_empty() {
         let what = match o.edits.as_slice() {

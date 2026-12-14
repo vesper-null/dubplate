@@ -23,6 +23,7 @@ pub const SOURCES: [(&str, &str); 3] = [("mb", "MusicBrainz"), ("dc", "Discogs")
 pub(crate) fn source_name(id: &str) -> &'static str {
     match id {
         "lb" => "ListenBrainz",
+        "ac" => "AcoustID",
         _ => SOURCES.iter().find(|s| s.0 == id).map_or("?", |s| s.1),
     }
 }
@@ -343,6 +344,7 @@ pub(crate) fn base(src: &str) -> String {
         "mb" => ("DUBPLATE_MUSICBRAINZ_URL", "https://musicbrainz.org"),
         "lb" => ("DUBPLATE_LISTENBRAINZ_URL", "https://api.listenbrainz.org"),
         "dc" => ("DUBPLATE_DISCOGS_URL", "https://api.discogs.com"),
+        "ac" => ("DUBPLATE_ACOUSTID_URL", "https://api.acoustid.org"),
         _ => ("DUBPLATE_LASTFM_URL", "https://ws.audioscrobbler.com"),
     };
     std::env::var(var).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| url.into())
@@ -376,8 +378,8 @@ impl Http {
     pub(crate) fn new(stop: &'static AtomicBool) -> Http {
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(20))
-            // MusicBrainz asks every program to say what it is and where to find out more
-            .user_agent(&format!("dubplate/{} ( {} )", env!("CARGO_PKG_VERSION"), env!("CARGO_PKG_REPOSITORY")))
+            // MusicBrainz asks every program to say what it is; only its name and version are sent
+            .user_agent(&format!("dubplate/{}", env!("CARGO_PKG_VERSION")))
             .build();
         Http { agent, stop }
     }
@@ -388,7 +390,7 @@ impl Http {
     pub(crate) fn get(&mut self, src: &'static str, make: &dyn Fn(&ureq::Agent) -> ureq::Request) -> Result<Option<Value>, Fail> {
         let gap = Duration::from_millis(match src {
             "lf" => 250,
-            "lb" => 350,
+            "lb" | "ac" => 350, // AcoustID: three a second
             _ => 1100,
         });
         for wait in [3, 8, 20, 0] {
@@ -435,6 +437,15 @@ fn answer(src: &str, code: u16, body: Value) -> Result<Option<Value>, Fail> {
             return Err(Fail::Other(format!("Last.fm answered error {n} {msg}").trim().to_string()));
         }
         _ => {}
+    }
+    // AcoustID: {"status": "error", "error": {"code": 4, "message": "invalid API key"}}
+    if src == "ac" {
+        if let Some(e) = body.get("error").filter(|_| body.get("status").and_then(Value::as_str) == Some("error")) {
+            return Err(match e.get("code").and_then(Value::as_u64) {
+                Some(4) => Fail::Auth("AcoustID didn't accept your key: check it in Settings → Look up.".into()),
+                _ => Fail::Other(format!("AcoustID answered: {}", e.get("message").and_then(Value::as_str).unwrap_or("an error"))),
+            });
+        }
     }
     match code {
         200 => Ok(Some(body)),

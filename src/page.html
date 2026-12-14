@@ -710,6 +710,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       <a href="#settings" data-sec="buy">Buy links</a>
       <a href="#settings" data-sec="analysis">Analysis</a>
       <a href="#settings" data-sec="genres">Genres</a>
+      <a href="#settings" data-sec="lookup">Look up</a>
       <a href="#settings" data-sec="display">Display</a>
       <a href="#settings" data-sec="updates">Updates</a>
     </nav>
@@ -829,6 +830,13 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
         <h3 class="subh" style="margin-top:22px">Songs you don't have</h3>
         <label style="cursor:pointer;display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="set_out" style="margin-top:4px"> <span>Suggest songs from outside your library<br><span class="small">Under <b>Songs that fit this set</b> in the Set view: songs by the artists ListenBrainz listeners play next to the set's artists, kept to the set's genres, that your library doesn't have, each with <b>🔎 Find on Soulseek</b> and links to look it up. Free, no account needed (MusicBrainz tells which artist is which). When ListenBrainz finds few and you've saved a Last.fm API key above, Last.fm's similar songs too. Only the names of the set's main artists and songs are sent. What's found is kept in dubplate's own folder for a month.</span></span></label>
         <p class="small" id="gkmsg" style="margin:10px 0 0"></p>
+      </div>
+      <div class="setsec hidden" data-sec="lookup"><h2 class="panelh">Look up</h2>
+        <p class="small" style="margin-top:-4px"><b>Look up online</b> in <b>Edit tags</b> finds what MusicBrainz knows about your songs (title, artist, album, album artist, year, track number, label) and shows it beside what each song says; you tick what to take. With an AcoustID key, songs are recognised by their sound, so badly tagged ones are found too; without one, by their artist and title. When MusicBrainz knows nothing, Discogs is asked, if you saved a Discogs token under <b>Genres</b>. Genre is only taken when you tick it, and comments are never touched. Only the songs' artist, title and length are sent (with AcoustID, also a fingerprint of their first two minutes).</p>
+        <label class="fieldlabel" for="set_ac" style="margin-top:16px">AcoustID key<button type="button" class="tip" data-tip="AcoustID recognises a song by its sound and tells which MusicBrainz recording it is. The key is free: it's for a program (here, your copy of dubplate), not for your account. It's stored only on this computer.">?</button></label>
+        <div class="row"><input type="password" id="set_ac" spellcheck="false" autocomplete="off"><button id="rmac" class="hidden" title="Remove the saved key from dubplate">Remove</button></div>
+        <p class="small" style="margin:4px 0 0">Sign in at <a href="https://acoustid.org/login" target="_blank" rel="noopener">acoustid.org</a>, then <a href="https://acoustid.org/new-application" target="_blank" rel="noopener">register an application</a> (name: dubplate) and copy its API key.</p>
+        <p class="small" id="lkmsg" style="margin:10px 0 0"></p>
       </div>
       <div class="setsec hidden" data-sec="display"><h2 class="panelh">Display</h2>
         <label class="fieldlabel" for="set_theme">Theme</label>
@@ -2014,7 +2022,9 @@ $('#copyyaml').onclick=async()=>{try{await navigator.clipboard.writeText($('#key
 // Settings → Genres: what's saved shows as a placeholder (the token and key never come back)
 function gkState(){const G=SET.genres||{};$('#set_gmb').checked=!!G.mb;$('#set_out').checked=!!SET.outside;$('#set_dc').value='';$('#set_lf').value='';
  $('#set_dc').placeholder=G.dc?'saved - paste a new one to replace it':'paste your token';$('#set_lf').placeholder=G.lf?'saved - paste a new one to replace it':'paste your API key';
- $('#rmdc').classList.toggle('hidden',!G.dc);$('#rmlf').classList.toggle('hidden',!G.lf);GENON=G}
+ $('#rmdc').classList.toggle('hidden',!G.dc);$('#rmlf').classList.toggle('hidden',!G.lf);GENON=G;
+ const ac=!!(SET.lookup||{}).ac;$('#set_ac').value='';$('#set_ac').placeholder=ac?'saved - paste a new one to replace it':'paste your key';$('#rmac').classList.toggle('hidden',!ac)}
+$('#rmac').onclick=async()=>{const r=await api('/api/settings',{acoustid_key:''});if(r.error){$('#lkmsg').textContent=r.error;return}SET=r;gkState();$('#lkmsg').textContent='Removed: songs are looked up by their artist and title now.'};
 for(const [b,k,what] of [['#rmdc','discogs_token','token'],['#rmlf','lastfm_key','API key']])$(b).onclick=async()=>{const r=await api('/api/settings',{[k]:''});
  if(r.error){$('#gkmsg').textContent=r.error;return}SET=r;gkState();$('#gkmsg').textContent=`Removed: the ${what} is no longer kept by dubplate. Genres found with it stay.`};
 function keyState(){$('#set_key').placeholder=SET.slskd.key_set?'saved - type a new one to replace it':'paste or make a key';$('#disconnect').classList.toggle('hidden',!SET.slskd.key_set)}
@@ -2039,6 +2049,7 @@ $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body=
  if($('#set_gmb').checked!==!!(SET.genres||{}).mb)body.genre_mb=$('#set_gmb').checked;
  if($('#set_out').checked!==!!SET.outside)body.outside_on=$('#set_out').checked;
  const dc=$('#set_dc').value.trim(),lf=$('#set_lf').value.trim();if(dc)body.discogs_token=dc;if(lf)body.lastfm_key=lf;
+ const ac=$('#set_ac').value.trim();if(ac)body.acoustid_key=ac;
  const mv=$('#set_move').checked?$('#set_movef').value.trim():'';if($('#set_move').checked&&!mv){$('#setmsg').innerHTML='<span style="color:var(--bad)">Type the name of the folder for downloads (like Singles), or untick moving them.</span>';return}
  if(mv!==(SET.move_downloads||''))body.move_downloads=mv;
  const mf=$('#mixxx_off').checked?'off':$('#set_mixxx').value.trim(),M=SET.mixxx||{};if(mf!==(M.off?'off':(M.folder||'')))body.mixxx_folder=mf;
@@ -2467,11 +2478,11 @@ async function stickReview(kind,body,s,hint){
 
 // ---- Edit tags: one song (its panel), or the songs a Library filter shows. Only the fields changed are
 // written, the same to every song; BPM, key, cues and the DJ apps' and puppi3's data stay as they are.
-const TE={open:false,busy:false,paths:null,n:0};
+const TE={open:false,busy:false,paths:null,n:0,what:'',looking:false,look:null};
 const TEF=[['title','Title'],['artist','Artist'],['album','Album'],['albumartist','Album artist'],['genre','Genre'],['year','Year'],['track','Track'],['comment','Comment'],['label','Label']];
 const TAGEXT=/\.(mp3|flac|m4a|mp4|wav|aiff?|aifc)$/i;
-function teClose(){TE.open=false;TE.paths=null;$('#tagdlg').classList.add('hidden')}
-async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;const my=++TE.n,body=$('#tebody'),foot=$('#tefoot');
+function teClose(){TE.open=false;TE.paths=null;TE.look=null;if(TE.looking){TE.looking=false;api('/api/tags/lookup/stop',{}).catch(()=>{})}$('#tagdlg').classList.add('hidden')}
+async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;TE.what=what||'';TE.look=null;if(TE.looking){TE.looking=false;api('/api/tags/lookup/stop',{}).catch(()=>{})}const my=++TE.n,body=$('#tebody'),foot=$('#tefoot');body.onchange=null;
  $('#tetitle').textContent=paths.length===1?'Edit tags':`Edit the tags of ${plural(paths.length,'song')}`;$('#tesub').textContent=what||'';
  $('#tagdlg').classList.remove('hidden');body.innerHTML='<p class="small" style="margin:0">Reading the tags…</p>';
  foot.innerHTML='<span class="sp"></span><button type="button" id="tecancel">Cancel</button>';$('#tecancel').onclick=teClose;
@@ -2483,8 +2494,8 @@ async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;const
   ${r.n_skipped?`<p class="small">${plural(r.n_skipped,'song')} can't be changed here, so ${r.n_skipped>1?'they are':'it is'} left out${r.skipped.length?': '+r.skipped.map(esc).join(', ')+(r.n_skipped>r.skipped.length?', …':''):''}.</p>`:''}
   <p class="small" style="margin:8px 0 0">${one?'':'Only the fields you change are written, the same on every song. '}BPM, key, cue points, beat grids, ratings, cover art, and Serato's, Traktor's and puppi3's data stay as they are. Each song is checked before the changed one takes its place. Undo is in Recent changes. DJ apps show the new tags once they read the file again.</p>
   <p class="small" id="temsg" style="margin:8px 0 0"></p>`;
- foot.innerHTML='<span class="sp"></span><button type="button" id="tecancel">Cancel</button><button type="button" class="primary" id="tesave" disabled>Save</button>';
- $('#tecancel').onclick=teClose;
+ foot.innerHTML=`<button type="button" id="telook" title="Find ${one?'this song':'these songs'} on MusicBrainz (and Discogs) and pick what to take">Look up online…</button><span class="sp"></span><button type="button" id="tecancel">Cancel</button><button type="button" class="primary" id="tesave" disabled>Save</button>`;
+ $('#tecancel').onclick=teClose;$('#telook').onclick=()=>teLook(r.paths);
  const changed=()=>{const set={};for(const i of body.querySelectorAll('input[data-f]')){const v=i.value.trim();if(v!==i.dataset.was.trim())set[i.dataset.f]=v}return set};
  body.oninput=()=>{$('#tesave').disabled=!Object.keys(changed()).length};
  body.onkeydown=e=>{if(e.key==='Enter'&&!$('#tesave').disabled){e.preventDefault();$('#tesave').click()}};
@@ -2494,16 +2505,65 @@ async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;const
   let x;try{x=await api('/api/tags/write',{paths:TE.paths,set});if(x.job)x=await tagWait(m=>{if(TE.open)$('#temsg').textContent=m})}catch(e){x={error:'dubplate didn\'t answer.'}}
   TE.busy=false;if(!TE.open||my!==TE.n){if(x.paths)tagsChanged(x.paths);return}
   if(x.error){$('#temsg').innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`;$('#tesave').disabled=false;return}
-  const fail=x.failed||[];
-  body.innerHTML=`<p style="margin:0">${x.written?`<b>Saved</b> on ${plural(x.written,'song')}.${x.same?` ${plural(x.same,'song')} already said that.`:''}`:`Nothing to change: ${x.same===1?'it already says':'they already say'} that.`}</p>`+
-   (fail.length?`<p class="err" style="margin:10px 0 4px">${plural(fail.length,'song')} left as ${fail.length>1?'they were':'it was'}:</p><ul class="small" style="margin:0">${fail.slice(0,12).map(f=>`<li>${esc(f.name)}: ${esc(f.why)}</li>`).join('')}${fail.length>12?`<li>and ${fail.length-12} more</li>`:''}</ul>`:'')+
-   (x.change?undoOffer(x.change,'tags'):'');
-  foot.innerHTML='<span class="sp"></span><button type="button" class="primary" id="tecancel">Close</button>';$('#tecancel').onclick=teClose;$('#tecancel').focus();
-  tagsChanged(x.paths||[])}}
+  teDone(x)}}
+// what a write did, in the dialog
+function teDone(x){const fail=x.failed||[];
+ $('#tebody').innerHTML=`<p style="margin:0">${x.written?`<b>Saved</b> on ${plural(x.written,'song')}.${x.same?` ${plural(x.same,'song')} already said that.`:''}`:`Nothing to change: ${x.same===1?'it already says':'they already say'} that.`}</p>`+
+  (fail.length?`<p class="err" style="margin:10px 0 4px">${plural(fail.length,'song')} left as ${fail.length>1?'they were':'it was'}:</p><ul class="small" style="margin:0">${fail.slice(0,12).map(f=>`<li>${esc(f.name)}: ${esc(f.why)}</li>`).join('')}${fail.length>12?`<li>and ${fail.length-12} more</li>`:''}</ul>`:'')+
+  (x.skipped&&x.skipped.length?`<p class="small">Left out (dubplate can't change their tags here): ${x.skipped.slice(0,12).map(esc).join(', ')}</p>`:'')+
+  (x.change?undoOffer(x.change,'tags'):'');
+ $('#tefoot').innerHTML='<span class="sp"></span><button type="button" class="primary" id="tecancel">Close</button>';$('#tecancel').onclick=teClose;$('#tecancel').focus();
+ tagsChanged(x.paths||[])}
+// ---- Look up online: each song's releases on MusicBrainz (found by sound with an AcoustID key, else by artist
+// and title; Discogs when MusicBrainz has nothing), beside what the song says. Genre only when ticked.
+const LKF=[['title','Title'],['artist','Artist'],['album','Album'],['albumartist','Album artist'],['year','Year'],['track','Track'],['label','Label'],['genre','Genre']];
+async function teLook(paths){const my=TE.n,body=$('#tebody'),foot=$('#tefoot'),n=paths.length;TE.looking=true;
+ body.innerHTML=`<p class="small" style="margin:0" id="lkprog">Looking up${n>1?` ${plural(n,'song')} (about ${Math.max(1,Math.round(n*2/60))} min)`:''}…</p>`;
+ foot.innerHTML='<span class="sp"></span><button type="button" id="lkstop">Stop</button>';
+ $('#lkstop').onclick=()=>{$('#lkstop').disabled=true;api('/api/tags/lookup/stop',{}).catch(()=>{})};
+ let r;try{r=await api('/api/tags/lookup',{paths});if(r.job)r=await tagWait(m=>{if(TE.open&&my===TE.n)$('#lkprog').textContent=m},'/api/tags/lookup/job','Looking up')}catch(e){r={error:'dubplate didn\'t answer.'}}
+ TE.looking=false;if(!TE.open||my!==TE.n)return;
+ if(!r.songs||!r.songs.length){body.innerHTML=`<p class="err" style="margin:0">${esc(r.error||'Nothing was looked up.')}</p>`;
+  foot.innerHTML='<span class="sp"></span><button type="button" id="lkback">Back</button><button type="button" class="primary" id="tecancel">Close</button>';$('#tecancel').onclick=teClose;$('#lkback').onclick=()=>teOpen(paths,TE.what);return}
+ TE.look={songs:r.songs,pick:r.songs.map(()=>0),on:r.songs.map(s=>!!(s.cands[0]&&s.cands[0].changes.length)),take:new Set(LKF.map(f=>f[0]).filter(f=>f!=='genre')),
+  note:r.error||(r.stopped?`Stopped: ${plural(r.songs.length,'song')} of ${n} looked up.`:''),n:paths.length};
+ lkDraw(paths)}
+function lkSet(L,i){const s=L.songs[i],c=s.cands[L.pick[i]];const set={};if(c)for(const x of c.changes)if(L.take.has(x.f))set[x.f]=x.new;return set}
+function lkDraw(paths){const L=TE.look,body=$('#tebody'),foot=$('#tefoot');if(!L)return;const one=L.songs.length===1;
+ const lab=f=>(LKF.find(x=>x[0]===f)||[f,f])[1],how=c=>c.by==='sound'?`recognised by sound, ${c.score}%`:c.src==='Discogs'?'Discogs, by artist and title':`by artist and title, ${c.score}%`;
+ const found=L.songs.filter(s=>s.cands.length).length;
+ body.innerHTML=(L.note?`<p class="err" style="margin:0 0 8px">${esc(L.note)}</p>`:'')+
+  `<p class="small" style="margin:0 0 6px">${one?'':`Found ${found} of ${plural(L.songs.length,'song')}. `}Take these fields:</p>
+  <div class="row" style="flex-wrap:wrap;gap:4px 14px;margin-bottom:4px">${LKF.map(([f,l])=>`<label style="cursor:pointer"><input type="checkbox" data-lkf="${f}"${L.take.has(f)?' checked':''}> ${l}</label>`).join('')}</div>
+  <p class="small" style="margin:0 0 10px">Genre is puppi3's and your DJ apps': it's only taken when you tick it. Comments, BPM, key and cue points are never touched.${(SET&&SET.lookup&&SET.lookup.ac)?'':' With an AcoustID key (Settings → Look up), songs are recognised by their sound.'}</p>`+
+  L.songs.map((s,i)=>{const c=s.cands[L.pick[i]];
+   const rows=c?c.changes.map(x=>`<tr${L.take.has(x.f)?'':' style="opacity:.45"'}><th>${esc(lab(x.f))}</th><td><span style="text-decoration:line-through">${esc(x.old)||'<i>(empty)</i>'}</span> → <b>${esc(x.new)}</b></td></tr>`).join(''):'';
+   return `<div style="border-top:1px solid var(--line);padding:10px 0">
+    <label style="cursor:pointer;display:flex;gap:8px;align-items:center"><input type="checkbox" data-lkon="${i}"${L.on[i]?' checked':''}${c?'':' disabled'}> <b>${esc(s.name)}</b></label>
+    ${c?`<div class="row" style="margin:6px 0;gap:8px"><select data-lkc="${i}" style="flex:1;min-width:0">${s.cands.map((x,k)=>`<option value="${k}"${k===L.pick[i]?' selected':''}>${esc(x.what)} · ${esc(how(x))}</option>`).join('')}</select><a href="${esc(c.url)}" target="_blank" rel="noopener" class="small">open</a></div>
+     ${rows?`<table class="plain"><tbody>${rows}</tbody></table>`:'<p class="small" style="margin:0">It already says all that.</p>'}`
+    :`<p class="small" style="margin:4px 0 0">Nothing found${s.why?`: ${esc(s.why)}`:''}.</p>`}</div>`}).join('')+
+  '<p class="small" style="margin:8px 0 0">Each song is checked before the changed one takes its place. Undo is in Recent changes.</p><p class="small" id="temsg" style="margin:8px 0 0"></p>';
+ const count=()=>L.songs.filter((s,i)=>L.on[i]&&Object.keys(lkSet(L,i)).length).length;
+ foot.innerHTML='<button type="button" id="lkback">Back</button><span class="sp"></span><button type="button" id="tecancel">Cancel</button><button type="button" class="primary" id="lkwrite"></button>';
+ const btn=()=>{const k=count();$('#lkwrite').textContent=one?'Save':`Save ${plural(k,'song')}`;$('#lkwrite').disabled=!k};btn();
+ $('#tecancel').onclick=teClose;$('#lkback').onclick=()=>teOpen(paths,TE.what);
+ body.onkeydown=null;
+ body.oninput=null;
+ body.onchange=e=>{const t=e.target;
+  if(t.dataset.lkf){t.checked?L.take.add(t.dataset.lkf):L.take.delete(t.dataset.lkf);const y=body.scrollTop;lkDraw(paths);$('#tebody').scrollTop=y;return}
+  if(t.dataset.lkc!=null){const i=+t.dataset.lkc;L.pick[i]=+t.value;L.on[i]=true;const y=body.scrollTop;lkDraw(paths);$('#tebody').scrollTop=y;return}
+  if(t.dataset.lkon!=null){L.on[+t.dataset.lkon]=t.checked;btn()}};
+ $('#lkwrite').onclick=async()=>{if(TE.busy)return;const songs=L.songs.map((s,i)=>({path:s.path,set:lkSet(L,i)})).filter((x,i)=>L.on[i]&&Object.keys(x.set).length);if(!songs.length)return;
+  TE.busy=true;$('#lkwrite').disabled=true;$('#temsg').textContent=songs.length>20?`Writing ${plural(songs.length,'song')}… each one is checked before it takes the song's place.`:'Writing…';const my=TE.n;
+  let x;try{x=await api('/api/tags/apply',{songs});if(x.job)x=await tagWait(m=>{if(TE.open)$('#temsg').textContent=m})}catch(e){x={error:'dubplate didn\'t answer.'}}
+  TE.busy=false;if(!TE.open||my!==TE.n){if(x.paths)tagsChanged(x.paths);return}
+  if(x.error){$('#temsg').innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`;btn();return}
+  TE.look=null;teDone(x)}}
 // the tag job (writing, or putting back) until it's done: what it did
-async function tagWait(progress){for(;;){await new Promise(r=>setTimeout(r,400));const j=await api('/api/tags/job');if(j.result)return j.result;
- if(!j.total)return {error:'dubplate lost track of the change (did it restart?). Recent changes shows what was done.'};
- if(j.total>1)progress(`Writing ${Math.min(j.done+1,j.total).toLocaleString()} of ${j.total.toLocaleString()}: ${j.current||''}`)}}
+async function tagWait(progress,url='/api/tags/job',verb='Writing'){for(;;){await new Promise(r=>setTimeout(r,400));const j=await api(url);if(j.result)return j.result;
+ if(!j.total)return {error:verb==='Writing'?'dubplate lost track of the change (did it restart?). Recent changes shows what was done.':'dubplate lost track of the lookup (did it restart?).'};
+ if(j.total>1)progress(`${verb} ${Math.min(j.done+1,j.total).toLocaleString()} of ${j.total.toLocaleString()}: ${j.current||''}`)}}
 // songs' tags changed (or put back): the list and the song panel show them
 async function tagsChanged(paths){if(!paths.length)return;
  if(paths.length===1){let r;try{r=await api('/api/analysis/library',{path:paths[0],limit:1})}catch(e){return}const x=r.rows&&r.rows[0];if(!x)return;
@@ -2577,6 +2637,7 @@ function setSums(){if(!SET)return;const S=(k,v)=>{const e=$(`[data-sum="${k}"]`)
  const buy=$$('#buyboxes input:checked').map(lbl);S('buy',buy.length?buy.join(', '):'None');
  S('analysis',$('#set_auto').checked?'New songs are analysed by themselves':'Songs are analysed when you say');
  const src=[($('#set_gmb').checked)&&'MusicBrainz',G.dc&&'Discogs',G.lf&&'Last.fm'].filter(Boolean);
+ S('lookup',((SET.lookup||{}).ac?'By sound (AcoustID), or by artist and title':'By artist and title (no AcoustID key)')+(G.dc?' · Discogs too':''));
  S('genres',(src.length?`Looked up on ${src.join(', ')}`:'Not looked up online')+($('#set_out').checked?' · songs you don\'t have: on':''));
  S('display',`${{light:'Light',dark:'Dark'}[store.get('theme')||'']||'Automatic'} theme · keys like ${keyText('8A')}`);
  S('updates',`${$('#ver').textContent}${$('#updauto').checked?' · checks by itself':''}`)}

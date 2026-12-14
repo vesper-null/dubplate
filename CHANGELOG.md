@@ -4,6 +4,19 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **Look up online, in Edit tags.** dubplate finds the songs on MusicBrainz and shows, for
+  each, the release it's on beside what the song says (old → new); you tick the fields to take
+  and pick another release from the list when the first isn't the one. With a free AcoustID key
+  (Settings → **Look up**, which says how to get one) songs are recognised by their sound;
+  without one, by their artist and title (or their file name). When MusicBrainz knows nothing,
+  Discogs is asked, with the token saved under Genres. Up to 200 songs at a time, about two
+  seconds each. **Genre is only taken when you tick it** (puppi3's analyzer and your DJ apps
+  write it), comments are never touched, and a title that only adds its mix name ("(Extended
+  Mix)") is kept. Writing goes through the same checked writer as Edit tags, with Undo in
+  Recent changes. Only artist, title and length are sent (with AcoustID, a fingerprint of the
+  first two minutes).
+- Requests to MusicBrainz, Discogs and the other music sites now say only "dubplate" and its
+  version.
 - **puppi3's Track Analyzer, recommended in Settings → DJ apps.** It hears each song's genre,
   mood, colour and hype and writes them where dubplate picks them up. Settings shows whether
   it's on this computer (with a link to its page while it runs), or installs it in one click:

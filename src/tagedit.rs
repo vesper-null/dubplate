@@ -1094,10 +1094,10 @@ pub struct Outcome {
     pub failed: Vec<(String, String)>,
 }
 
-/// set the same fields on every song (`each` is told which one is next)
-pub fn write_all(paths: &[String], want: &Values, mut each: impl FnMut(usize, &str)) -> Outcome {
+/// set each song's fields (`each` is told which one is next)
+pub fn write_all(songs: &[(String, Values)], mut each: impl FnMut(usize, &str)) -> Outcome {
     let mut o = Outcome::default();
-    for (i, p) in paths.iter().enumerate() {
+    for (i, (p, want)) in songs.iter().enumerate() {
         each(i, p);
         match write(p, want) {
             Ok(Some(e)) => o.edits.push(e),
