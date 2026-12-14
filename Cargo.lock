@@ -447,6 +447,7 @@ dependencies = [
  "ebur128",
  "encoding_rs",
  "flate2",
+ "image",
  "libc",
  "lofty",
  "rbl-analysis",

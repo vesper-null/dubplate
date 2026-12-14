@@ -1241,26 +1241,39 @@ pub fn file_info(path: &str, root: &str) -> Track {
     t
 }
 
+/// the cover in a song's tags: its front cover, else a picture of no type (what many taggers
+/// use as the cover; a back cover or an artist photo isn't one). (its type, its bytes)
+pub fn embedded_cover(path: &str) -> Option<(&'static str, Vec<u8>)> {
+    tag_picture(path, false)
+}
+
+/// the cover in a song's tags, else (`any`) another picture there
+fn tag_picture(path: &str, any: bool) -> Option<(&'static str, Vec<u8>)> {
+    use lofty::picture::PictureType as P;
+    use lofty::prelude::*;
+    let opts = lofty::config::ParseOptions::new().read_properties(false);
+    let f = lofty::probe::Probe::open(path).and_then(|p| p.options(opts).read()).ok()?;
+    let pics: Vec<&lofty::picture::Picture> = f.tags().iter().flat_map(|t| t.pictures()).collect();
+    // (an M4A's pictures have no type: each one is a cover)
+    let pic = pics.iter().find(|p| p.pic_type() == P::CoverFront).or_else(|| pics.iter().find(|p| p.pic_type() == P::Other)).or(if any { pics.first() } else { None })?;
+    Some((sniff_picture(pic.data())?, pic.data().to_vec()))
+}
+
+fn sniff_picture(d: &[u8]) -> Option<&'static str> {
+    match d {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xff, 0xd8, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
 /// a song's cover art: the picture in its tags (the front cover first), else a cover / folder /
 /// front image beside it; (its type, its bytes). Nothing is cached: the song panel asks once.
 pub fn cover(path: &str) -> Option<(&'static str, Vec<u8>)> {
-    use lofty::prelude::*;
-    let sniff = |d: &[u8]| -> Option<&'static str> {
-        match d {
-            [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
-            [0xff, 0xd8, ..] => Some("image/jpeg"),
-            [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
-            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
-            _ => None,
-        }
-    };
-    let opts = lofty::config::ParseOptions::new().read_properties(false);
-    if let Ok(f) = lofty::probe::Probe::open(path).and_then(|p| p.options(opts).read()) {
-        let pics: Vec<&lofty::picture::Picture> = f.tags().iter().flat_map(|t| t.pictures()).collect();
-        let front = pics.iter().find(|p| p.pic_type() == lofty::picture::PictureType::CoverFront).or(pics.first());
-        if let Some(p) = front.filter(|p| sniff(p.data()).is_some()) {
-            return Some((sniff(p.data())?, p.data().to_vec()));
-        }
+    if let Some(c) = tag_picture(path, true) {
+        return Some(c);
     }
     let dir = crate::paths::dirname(path);
     let mut names: Vec<(usize, std::path::PathBuf)> = std::fs::read_dir(dir)
@@ -1278,6 +1291,6 @@ pub fn cover(path: &str) -> Option<(&'static str, Vec<u8>)> {
     names.into_iter().find_map(|(_, p)| {
         let small = std::fs::metadata(&p).is_ok_and(|m| m.len() < 20 << 20);
         let d = std::fs::read(p).ok().filter(|_| small)?;
-        Some((sniff(&d)?, d))
+        Some((sniff_picture(&d)?, d))
     })
 }

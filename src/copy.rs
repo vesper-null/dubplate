@@ -161,10 +161,16 @@ static PART: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::ne
 
 /// the existing file at dst, or at one of its "dst (2)", "dst (3)"… names, that is this same song
 fn already_there(src: &str, dst: &str) -> Option<String> {
+    already_there_as(dst, &|d| same_file(src, d))
+}
+
+/// the existing file at dst, or at one of its "dst (2)", "dst (3)"… names, that `same` says is
+/// this song
+fn already_there_as(dst: &str, same: &dyn Fn(&str) -> bool) -> Option<String> {
     if !paths::exists(dst) {
         return None;
     }
-    if same_file(src, dst) {
+    if same(dst) {
         return Some(dst.to_string());
     }
     let (base, ext) = splitext(dst);
@@ -173,11 +179,16 @@ fn already_there(src: &str, dst: &str) -> Option<String> {
         if !paths::exists(&d) {
             return None;
         }
-        if same_file(src, &d) {
+        if same(&d) {
             return Some(d);
         }
     }
     None
+}
+
+/// the file holds exactly these bytes
+fn same_bytes(b: &[u8], file: &str) -> bool {
+    paths::getsize(file).is_ok_and(|n| n == b.len() as u64) && std::fs::read(paths::longp(file)).is_ok_and(|d| d == b)
 }
 
 /// An earlier conversion at dst, or at one of its "dst (2)", "dst (3)"… names: deck-ready and as
@@ -202,9 +213,17 @@ fn converted_there(dst: &str, secs: f64) -> Option<String> {
 
 /// what `transfer` would do with (src, dst), without doing it: "there" (already there, left
 /// alone), "convert" (for older decks, on a stick) or "copy". Looks inside the song only for a stick.
-pub fn preview_one(src: &str, dst: &str, usb_format: Option<&str>) -> &'static str {
+pub fn preview_one(src: &str, dst: &str, usb_format: Option<&str>, small_art: bool) -> &'static str {
     if already_there(src, dst).is_some() {
         return "there";
+    }
+    // there with its smaller cover (only made when a file of its name is there to compare)
+    if small_art && paths::exists(dst) {
+        if let Ok(Some(b)) = crate::tagedit::for_decks(src, src) {
+            if already_there_as(dst, &|d| same_bytes(&b, d)).is_some() {
+                return "there";
+            }
+        }
     }
     let Some(fmt) = usb_format else { return "copy" };
     let ext = splitext(src).1.to_lowercase();
@@ -302,11 +321,20 @@ pub fn finish_part(part: &str, dst: &str) -> std::io::Result<String> {
 /// disk, so an interrupted copy (full stick, pulled out, closed window) never leaves a
 /// broken file under the song's name.
 pub fn copy_one(src: &str, dst: &str) -> (&'static str, String, String) {
+    copy_one_as(src, dst, false)
+}
+
+/// copy_one, with the song's cover art made small for older decks when `small_art` (the song in
+/// the library stays as it is)
+pub fn copy_one_as(src: &str, dst: &str, small_art: bool) -> (&'static str, String, String) {
     let mut part = String::new();
+    // the song as it goes on the stick, when its cover is made smaller (None: as it is)
+    let small = if small_art { crate::tagedit::for_decks(src, src).ok().flatten() } else { None };
     let mut go = || -> std::io::Result<(&'static str, String, String)> {
         std::fs::create_dir_all(dirname(dst))?;
-        // already there, maybe as "x (2)" from an earlier run? then nothing to do
-        if let Some(same) = already_there(src, dst) {
+        // already there, maybe as "x (2)" from an earlier run? then nothing to do (as it is, or
+        // with its smaller cover)
+        if let Some(same) = already_there_as(dst, &|d| same_file(src, d) || small.as_ref().is_some_and(|b| same_bytes(b, d))) {
             return Ok(("skipped", same, "already there".into()));
         }
         let dst = dst.to_string();
@@ -316,7 +344,12 @@ pub fn copy_one(src: &str, dst: &str) -> (&'static str, String, String) {
             .write(true)
             .create_new(true)
             .open(&part)?;
-        std::io::copy(&mut fi, &mut fo)?;
+        match &small {
+            Some(b) => fo.write_all(b)?,
+            None => {
+                std::io::copy(&mut fi, &mut fo)?;
+            }
+        }
         fo.flush()?;
         fo.sync_all()?; // really on the stick before it counts as copied
         drop(fo);
@@ -503,11 +536,11 @@ pub fn tests_reason(e: &str) -> String {
 /// message for a file copied to a USB without being checked (no ffprobe)
 pub const UNCHECKED: &str = "unchecked";
 
-pub fn convert_one(src: &str, dst: &str, fmt: &str) -> (&'static str, String, String) {
+pub fn convert_one(src: &str, dst: &str, fmt: &str, small_art: bool) -> (&'static str, String, String) {
     let info = probe(src);
     if let Some(i) = &info {
         if deck_playable(src, i) {
-            return copy_one(src, dst);
+            return copy_one_as(src, dst, small_art);
         }
     }
     let ffmpeg = ffmpeg_path().0;
@@ -515,7 +548,7 @@ pub fn convert_one(src: &str, dst: &str, fmt: &str) -> (&'static str, String, St
     if info.is_none() && matches!(ext.as_str(), ".mp3" | ".wav" | ".aif" | ".aiff") {
         // couldn't look inside (no ffprobe): these formats play on every deck as long as they're
         // ordinary 44.1/48 kHz files - copy them, and say they weren't checked
-        let (st, fin, msg) = copy_one(src, dst);
+        let (st, fin, msg) = copy_one_as(src, dst, small_art);
         return (
             st,
             fin,
@@ -611,6 +644,15 @@ pub fn convert_one(src: &str, dst: &str, fmt: &str) -> (&'static str, String, St
     if !ok {
         let _ = std::fs::remove_file(&part);
         return ("error", dst, format!("couldn't convert it - the file may be damaged or not really audio (ffmpeg: {last_err})"));
+    }
+    // its cover made small for older decks (ffmpeg carried the song's own over)
+    if small_art {
+        if let Ok(Some(b)) = crate::tagedit::for_decks(&part, &dst) {
+            if let Err(e) = std::fs::write(&part, b) {
+                let _ = std::fs::remove_file(&part);
+                return ("error", dst, crate::rekordbox::plain_or_cleaned(&format!("couldn't write the file ({e})")));
+            }
+        }
     }
     // really on the stick before it counts as copied (syncing needs a writable handle on Windows)
     if let Err(e) = std::fs::OpenOptions::new()
@@ -820,6 +862,7 @@ pub fn transfer(
     plan: &[(String, String)],
     dest_key: &str,
     usb_format: Option<&str>,
+    small_art: bool,
     mut on_progress: impl FnMut(usize, &str),
 ) -> Transfer {
     let mut r = Transfer::default();
@@ -831,8 +874,8 @@ pub fn transfer(
     for (k, (s, d)) in plan.iter().enumerate() {
         on_progress(k + 1, s);
         let (st, fin, msg) = match usb_format {
-            Some(f) => convert_one(s, d, f),
-            None => copy_one(s, d),
+            Some(f) => convert_one(s, d, f, small_art),
+            None => copy_one_as(s, d, small_art),
         };
         match st {
             "error" => {

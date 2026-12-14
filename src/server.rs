@@ -298,9 +298,26 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
             let p = query(&url).remove("path").unwrap_or_default();
             return play(ctx, req, &p);
         }
+        if path == "/api/tags/art" {
+            // a release's small cover from the Cover Art Archive, fetched by dubplate (the page
+            // asks only dubplate)
+            let id = query(&url).remove("release").unwrap_or_default();
+            let r = match crate::coverart::thumb(&id) {
+                Ok(Some(d)) => Response::from_data(d.as_ref().clone())
+                    .with_header(Header::from_bytes("Content-Type", crate::coverart::sniff(&d).unwrap_or("image/jpeg")).unwrap())
+                    .with_header(Header::from_bytes("Cache-Control", "private, max-age=3600").unwrap()),
+                Ok(None) => Response::from_data(Vec::new()).with_status_code(StatusCode(404)),
+                Err(_) => Response::from_data(Vec::new()).with_status_code(StatusCode(502)),
+            };
+            let _ = req.respond(r);
+            return;
+        }
         if path == "/api/cover" {
-            let p = query(&url).remove("path").unwrap_or_default();
-            let r = match library_file(ctx, &p).and_then(|p| crate::library::cover(&p)) {
+            let mut q = query(&url);
+            let p = q.remove("path").unwrap_or_default();
+            // own=1: only the picture in the song's tags (the tag editor), not one beside it
+            let find = if q.remove("own").is_some() { crate::library::embedded_cover } else { crate::library::cover };
+            let r = match library_file(ctx, &p).and_then(|p| find(&p)) {
                 Some((mime, data)) => Response::from_data(data)
                     .with_header(Header::from_bytes("Content-Type", mime).unwrap())
                     .with_header(Header::from_bytes("Cache-Control", "private, max-age=600").unwrap()),
@@ -2394,9 +2411,11 @@ fn tags_read(ctx: &Ctx, b: &Value) -> Value {
     let mut fields: BTreeMap<&str, (BTreeMap<String, usize>, bool)> = crate::tagedit::FIELDS.iter().map(|f| (*f, Default::default())).collect();
     let mut readable = Vec::new();
     let mut why = String::new();
+    let mut covers = 0;
     for p in &songs {
         match crate::tagedit::read(p) {
             Ok(v) => {
+                covers += usize::from(crate::library::embedded_cover(p).is_some());
                 for (f, (seen, multi)) in fields.iter_mut() {
                     let vals = v.get(*f).cloned().unwrap_or_default();
                     *multi |= vals.len() > 1;
@@ -2424,18 +2443,53 @@ fn tags_read(ctx: &Ctx, b: &Value) -> Value {
         "skipped": skipped.into_iter().take(12).collect::<Vec<_>>(),
         "n_skipped": n,
         "why": why,
+        "covers": covers,
     })
+}
+
+/// the cover art the editor asks for: {"data": base64 picture} or "remove". Err: a picture
+/// that can't be used.
+fn art_ask(v: Option<&Value>) -> Result<Option<crate::tagedit::Art>, String> {
+    let Some(v) = v.filter(|v| !v.is_null()) else { return Ok(None) };
+    if v.as_str() == Some("remove") {
+        return Ok(Some(crate::tagedit::Art::Remove));
+    }
+    let data = v.get("data").and_then(Value::as_str).and_then(crate::coverart::base64).ok_or("The picture didn't arrive.")?;
+    let pic = crate::coverart::for_library(data)?;
+    Ok(Some(crate::tagedit::Art::Set(std::sync::Arc::new(pic))))
+}
+
+/// the covers of the releases asked for, fetched once each (1200 px): release → the cover, or why not
+fn release_covers<'a>(ids: impl Iterator<Item = &'a str>) -> HashMap<String, Result<crate::tagedit::Art, String>> {
+    let mut out = HashMap::new();
+    for id in ids {
+        if out.contains_key(id) {
+            continue;
+        }
+        let art = match crate::coverart::front(id, crate::coverart::LIBRARY_PX) {
+            Ok(Some(d)) => crate::coverart::for_library(d).map(|p| crate::tagedit::Art::Set(std::sync::Arc::new(p))),
+            Ok(None) => Err("The Cover Art Archive has no front cover for that release.".into()),
+            Err(e) => Err(e),
+        };
+        out.insert(id.to_string(), art);
+    }
+    out
 }
 
 /// set the same fields on one or more songs: {paths, set: {field: value}}. A value is written as
 /// it's given (the page trims what's typed); an empty one takes the field out.
 fn tags_write(ctx: &Ctx, b: &Value) -> Value {
     let (songs, skipped) = tag_songs(ctx, b);
-    let Some(set) = b.get("set").and_then(Value::as_object).filter(|m| !m.is_empty()) else {
-        return json!({"error": "Nothing to change."});
+    let art = match art_ask(b.get("art")) {
+        Ok(a) => a,
+        Err(e) => return json!({"error": e}),
     };
+    let set = b.get("set").and_then(Value::as_object).cloned().unwrap_or_default();
+    if set.is_empty() && art.is_none() {
+        return json!({"error": "Nothing to change."});
+    }
     let mut want = crate::tagedit::Values::new();
-    for (f, v) in set {
+    for (f, v) in &set {
         let v = v.as_str().unwrap_or_default();
         if let Err(e) = crate::tagedit::check_value(f, v) {
             return json!({"error": e});
@@ -2446,8 +2500,8 @@ fn tags_write(ctx: &Ctx, b: &Value) -> Value {
         return json!({"error": "None of those songs' tags can be changed here (MP3, FLAC, M4A, WAV and AIFF in your library only)."});
     }
     let lib = ctx.lib.clone();
-    let songs: Vec<_> = songs.into_iter().map(|p| (p, want.clone())).collect();
-    tag_job(songs.len(), move |step| tags_write_all(&lib, &songs, skipped, step))
+    let songs: Vec<_> = songs.into_iter().map(|p| (p, want.clone(), art.clone())).collect();
+    tag_job(songs.len(), move |step| tags_write_all(&lib, &songs, skipped, vec![], step))
 }
 
 /// look songs up online, in the background: {paths}. The page asks /api/tags/lookup/job for
@@ -2472,35 +2526,61 @@ fn tags_apply(ctx: &Ctx, b: &Value) -> Value {
     let mut items = Vec::new();
     let mut skipped = Vec::new();
     for x in b.get("songs").and_then(Value::as_array).into_iter().flatten().take(TAG_SONGS) {
-        let Some(set) = x.get("set").and_then(Value::as_object).filter(|m| !m.is_empty()) else { continue };
+        let set = x.get("set").and_then(Value::as_object).cloned().unwrap_or_default();
+        let release = x.get("art").and_then(Value::as_str).filter(|id| crate::coverart::release_ok(id)).map(str::to_string);
+        if set.is_empty() && release.is_none() {
+            continue;
+        }
         let p = s(x, "path");
         let Some(f) = library_file(ctx, p).filter(|f| crate::tagedit::can_edit(f)) else {
             skipped.push(paths::basename(p).to_string());
             continue;
         };
         let mut want = crate::tagedit::Values::new();
-        for (k, v) in set {
+        for (k, v) in &set {
             let v = v.as_str().unwrap_or_default().trim();
             if let Err(e) = crate::tagedit::check_value(k, v) {
                 return json!({"error": e});
             }
             want.insert(k.clone(), if v.is_empty() { vec![] } else { vec![v.to_string()] });
         }
-        if !items.iter().any(|(q, _)| *q == f) {
-            items.push((f, want));
+        if !items.iter().any(|(q, _, _): &(String, _, _)| *q == f) {
+            items.push((f, want, release));
         }
     }
     if items.is_empty() {
         return json!({"error": "Nothing to change."});
     }
     let lib = ctx.lib.clone();
-    tag_job(items.len(), move |step| tags_write_all(&lib, &items, skipped, step))
+    tag_job(items.len(), move |step| {
+        // each release's cover fetched once, before any song is written
+        let covers = release_covers(items.iter().filter_map(|(_, _, r)| r.as_deref()));
+        // a cover that couldn't be fetched: the song's other fields are still written
+        let mut no_art = Vec::new();
+        let mut todo = Vec::new();
+        for (p, want, release) in items {
+            match release.map(|r| covers[&r].clone()) {
+                Some(Err(why)) => {
+                    no_art.push((p.clone(), why));
+                    if !want.is_empty() {
+                        todo.push((p, want, None));
+                    }
+                }
+                art => todo.push((p, want, art.and_then(Result::ok))),
+            }
+        }
+        tags_write_all(&lib, &todo, skipped, no_art, step)
+    })
 }
 
-fn tags_write_all(lib: &Library, songs: &[(String, crate::tagedit::Values)], skipped: Vec<String>, step: &mut dyn FnMut(usize, &str)) -> Value {
+/// `no_art`: songs whose cover couldn't be fetched (path, why), said in the result
+fn tags_write_all(lib: &Library, songs: &[(String, crate::tagedit::Values, Option<crate::tagedit::Art>)], skipped: Vec<String>, no_art: Vec<(String, String)>, step: &mut dyn FnMut(usize, &str)) -> Value {
     let o = crate::tagedit::write_all(songs, step);
     retagged(lib, &o.edits.iter().map(|e| (e.path.clone(), e.was)).collect::<Vec<_>>());
-    let fields: Vec<&str> = crate::tagedit::FIELDS.iter().copied().filter(|f| o.edits.iter().any(|e| e.after.contains_key(*f) || e.before.contains_key(*f))).map(crate::tagedit::label).collect();
+    let mut fields: Vec<&str> = crate::tagedit::FIELDS.iter().copied().filter(|f| o.edits.iter().any(|e| e.after.contains_key(*f) || e.before.contains_key(*f))).map(crate::tagedit::label).collect();
+    if o.edits.iter().any(|e| e.art.is_some()) {
+        fields.push("cover art");
+    }
     let mut change = Value::Null;
     if !o.edits.is_empty() {
         let what = match o.edits.as_slice() {
@@ -2513,6 +2593,9 @@ fn tags_write_all(lib: &Library, songs: &[(String, crate::tagedit::Values)], ski
         let dirs: std::collections::BTreeSet<&str> = o.edits.iter().map(|e| paths::dirname(&e.path)).collect();
         let dest = if dirs.len() == 1 { dirs.into_iter().next().unwrap_or_default().to_string() } else { format!("{} folders", dirs.len()) };
         change = json!(crate::changes::add(crate::changes::Change { kind: "tags".into(), what: what.clone(), dest, tags: o.edits.clone(), ..Default::default() }));
+        // the old covers only changes still in Recent changes may need
+        let needed: Vec<String> = crate::changes::list().iter().flat_map(|c| c.tags.iter()).filter_map(|e| e.art.as_ref()).flat_map(|(a, b)| [a.clone(), b.clone()]).collect();
+        crate::coverart::tidy(&needed);
     }
     json!({
         "ok": true,
@@ -2520,6 +2603,7 @@ fn tags_write_all(lib: &Library, songs: &[(String, crate::tagedit::Values)], ski
         "same": o.same,
         "failed": o.failed.iter().map(|(p, why)| json!({"name": paths::basename(p), "why": why})).collect::<Vec<_>>(),
         "skipped": skipped,
+        "no_art": no_art.iter().map(|(p, why)| json!({"name": paths::basename(p), "why": why})).collect::<Vec<_>>(),
         "change": change,
         "paths": o.edits.iter().map(|e| &e.path).collect::<Vec<_>>(),
     })
@@ -2607,6 +2691,8 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
         })
         .collect();
     let usb_format = (s(b, "mode") == "usb").then(|| s(b, "usb_format").to_string());
+    // a plain stick: songs' cover art made small for older decks (the library's songs stay as they are)
+    let small_art = usb_format.is_some() && b.get("small_art").and_then(Value::as_bool).unwrap_or(false);
     if let Some(f) = &usb_format {
         if f != "aiff" && f != "mp3" {
             return json!({"error": "Unknown USB format."});
@@ -2659,7 +2745,7 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
     if b.get("dry").and_then(Value::as_bool).unwrap_or(false) {
         let rows: Vec<Value> = plan
             .iter()
-            .map(|(src, dst)| json!({"src": src, "dst": dst, "act": copy::preview_one(src, dst, usb_format.as_deref())}))
+            .map(|(src, dst)| json!({"src": src, "dst": dst, "act": copy::preview_one(src, dst, usb_format.as_deref(), small_art)}))
             .chain(kept.iter().map(|(src, dst)| json!({"src": src, "dst": dst, "act": "list"})))
             .collect();
         return json!({"dry": true, "target": target, "rows": rows, "size": human(total), "free": human(free), "room": total <= free,
@@ -2698,7 +2784,7 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
         } else {
             dest.clone()
         };
-        let r: Transfer = copy::transfer(&plan, &key, usb_format.as_deref(), |k, src| {
+        let r: Transfer = copy::transfer(&plan, &key, usb_format.as_deref(), small_art, |k, src| {
             if let Some(j) = JOBS.lock().unwrap().get_mut(&jid) {
                 j.n = k - 1;
                 j.current = paths::basename(src).to_string();

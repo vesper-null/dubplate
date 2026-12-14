@@ -18,6 +18,9 @@
 //!
 //! Otherwise nothing changes. An ID3 tag keeps its version (2.3 stays 2.3: older decks and Serato
 //! read that); a song without one gets 2.3.
+//!
+//! Cover art is written the same way: the front cover (and a picture of no type, which many
+//! taggers use as the cover) is replaced, any other picture (a back cover, an artist photo) stays.
 
 use crate::paths;
 use lofty::config::{ParseOptions, WriteOptions};
@@ -29,7 +32,9 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::io::Cursor;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+use crate::coverart::Pic;
 
 /// the fields that can be changed, in the editor's order
 pub const FIELDS: [&str; 9] = ["title", "artist", "album", "albumartist", "genre", "year", "track", "comment", "label"];
@@ -51,7 +56,25 @@ pub struct Edit {
     /// the file before the change (size, seconds), for dubplate's own records of it
     #[serde(skip)]
     pub was: (u64, u64),
+    /// the cover pictures as they were and as they are now (kept by coverart::keep; "" none),
+    /// when the change touched them
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art: Option<(String, String)>,
 }
+
+/// what a write does to a song's cover art
+#[derive(Clone, Debug)]
+pub enum Art {
+    /// this picture as the front cover
+    Set(Arc<Pic>),
+    /// no cover
+    Remove,
+    /// the pictures kept under this name, as they were (an undo)
+    Kept(String),
+}
+
+/// the cover art, beside the fields, when it's part of a change
+const COVER: &str = "cover";
 
 /// one write at a time
 static WRITING: Mutex<()> = Mutex::new(());
@@ -318,9 +341,9 @@ fn stamp(m: &std::fs::Metadata) -> (u64, u64) {
     (m.len(), t)
 }
 
-/// change some fields of a song (the others stay as they are; a field set to nothing goes).
-/// Ok(None): it already says that.
-pub fn write(path: &str, want: &Values) -> Result<Option<Edit>, String> {
+/// change some fields of a song (the others stay as they are; a field set to nothing goes), and
+/// its cover art. Ok(None): it already says that.
+pub fn write(path: &str, want: &Values, art: Option<&Art>) -> Result<Option<Edit>, String> {
     let k = kind(path)?;
     let _one = WRITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let long = paths::longp(path);
@@ -354,7 +377,20 @@ pub fn write(path: &str, want: &Values) -> Result<Option<Edit>, String> {
             changes.insert(f.clone(), v);
         }
     }
-    if changes.is_empty() {
+    // the cover pictures as the file keeps them now, and as they'll be
+    let old_pics = if art.is_some() { cover_pics(k, &before)? } else { vec![] };
+    let pics: Option<Vec<Vec<u8>>> = match art {
+        None => None,
+        Some(a) => {
+            let new = match a {
+                Art::Set(p) => vec![native(k, id3_version(k, &before)?, p)],
+                Art::Remove => vec![],
+                Art::Kept(name) => crate::coverart::kept(name)?,
+            };
+            (new != old_pics).then_some(new)
+        }
+    };
+    if changes.is_empty() && pics.is_none() {
         return Ok(None);
     }
     if meta.permissions().readonly() {
@@ -364,27 +400,8 @@ pub fn write(path: &str, want: &Values) -> Result<Option<Edit>, String> {
     let tmp_long = paths::longp(&tmp);
     let mut left = Leftover(Some(tmp.clone()));
     let cant = |e: std::io::Error| format!("dubplate can't write beside it ({e}).");
-    let after = match k {
-        Kind::Mp3 => {
-            let (tag, rest) = split_id3(&before);
-            [id3_splice(tag, &changes)?, rest.to_vec()].concat()
-        }
-        Kind::Wav | Kind::Aiff => riff_splice(&before, k, &changes)?,
-        Kind::Flac => flac_splice(&before, &changes)?,
-        Kind::Mp4 => {
-            let Tags::Ilst(mut t) = tags.clone() else { unreachable!() };
-            for (f, v) in &changes {
-                mp4_set(&mut t, f, v)?;
-            }
-            std::fs::write(&tmp_long, &before).map_err(cant)?;
-            let mut file = std::fs::OpenOptions::new().read(true).write(true).open(&tmp_long).map_err(cant)?;
-            t.save_to(&mut file, WriteOptions::new()).map_err(|e| format!("dubplate couldn't write its tags ({e}); the song is as it was."))?;
-            file.sync_all().map_err(cant)?;
-            drop(file);
-            std::fs::read(&tmp_long).map_err(cant)?
-        }
-    };
-    if k != Kind::Mp4 {
+    let after = splice(k, &before, &tags, &changes, pics.as_deref())?;
+    {
         // on the disk before it takes the song's place: a crash or a pulled drive never leaves a
         // half-written song
         use std::io::Write;
@@ -394,7 +411,10 @@ pub fn write(path: &str, want: &Values) -> Result<Option<Edit>, String> {
     let _ = std::fs::set_permissions(&tmp_long, meta.permissions());
     // the read-back check, on what's on the disk now
     let written = std::fs::read(&tmp_long).map_err(cant)?;
-    let changed: Vec<&str> = changes.keys().map(String::as_str).collect();
+    let mut changed: Vec<&str> = changes.keys().map(String::as_str).collect();
+    if pics.is_some() {
+        changed.push(COVER);
+    }
     let why = |w: String| format!("{w}, so dubplate left the song as it was.");
     same_outside(k, &before, &written, &changed).map_err(why)?;
     let back = values(&read_tags(k, &written).map_err(why)?);
@@ -404,9 +424,25 @@ pub fn write(path: &str, want: &Values) -> Result<Option<Edit>, String> {
             return Err(why(format!("Its {} didn't read back as written", label(f))));
         }
     }
+    if let Some(pics) = &pics {
+        // read back twice: as dubplate reads the file, and as lofty (another reader) does
+        let other = lofty_covers(k, &written).map_err(why)?;
+        let picture_ok = match art {
+            Some(Art::Set(p)) => other == [p.data.clone()],
+            _ => other.len() == pics.len(),
+        };
+        if cover_pics(k, &written).map_err(why)? != *pics || !picture_ok {
+            return Err(why("Its cover art didn't read back as written".into()));
+        }
+    }
     if k == Kind::Mp4 {
         same_sound(&long, &tmp_long).map_err(why)?;
     }
+    // the pictures it had (and gets), kept for an undo before the song changes
+    let art = match &pics {
+        Some(p) => Some((crate::coverart::keep(&old_pics)?, crate::coverart::keep(p)?)),
+        None => None,
+    };
     // nothing else changed the song meanwhile
     if std::fs::metadata(&long).map(|m| stamp(&m)).ok() != Some(was) {
         return Err("It changed while dubplate was writing; try again.".into());
@@ -421,7 +457,32 @@ pub fn write(path: &str, want: &Values) -> Result<Option<Edit>, String> {
     left.0 = None;
     let m = crate::changes::made(path).unwrap_or_default();
     let before_vals = changes.keys().map(|f| (f.clone(), now.get(f).cloned().unwrap_or_default())).collect();
-    Ok(Some(Edit { path: path.to_string(), before: before_vals, after: changes, size: m.size, mtime: m.mtime, was }))
+    Ok(Some(Edit { path: path.to_string(), before: before_vals, after: changes, size: m.size, mtime: m.mtime, was, art }))
+}
+
+/// the song with the changes and the cover pictures (when given) in its tags
+fn splice(k: Kind, before: &[u8], tags: &Tags, changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<Vec<u8>, String> {
+    Ok(match k {
+        Kind::Mp3 => {
+            let (tag, rest) = split_id3(before);
+            [id3_splice(tag, changes, pics)?, rest.to_vec()].concat()
+        }
+        Kind::Wav | Kind::Aiff => riff_splice(before, k, changes, pics)?,
+        Kind::Flac => flac_splice(before, changes, pics)?,
+        Kind::Mp4 => {
+            let Tags::Ilst(t) = tags else { return Err("Its tags can't be read safely".into()) };
+            let mut t = t.clone();
+            for (f, v) in changes {
+                mp4_set(&mut t, f, v)?;
+            }
+            if let Some(pics) = pics {
+                mp4_pictures(&mut t, pics);
+            }
+            let mut c = Cursor::new(before.to_vec());
+            t.save_to(&mut c, WriteOptions::new()).map_err(|e| format!("dubplate couldn't write its tags ({e}); the song is as it was."))?;
+            c.into_inner()
+        }
+    })
 }
 
 /// put a change back, while the song is still as the change left it. Err(why) when it isn't.
@@ -430,7 +491,8 @@ pub fn undo(e: &Edit) -> Result<Option<Edit>, String> {
     if m.size != e.size || m.mtime != e.mtime {
         return Err("It changed since (another program wrote to it), so it was left as it is.".into());
     }
-    write(&e.path, &e.before)
+    let art = e.art.as_ref().map(|(was, _)| Art::Kept(was.clone()));
+    write(&e.path, &e.before, art.as_ref())
 }
 
 /// set a field in an M4A's tag (no values: take it out)
@@ -543,9 +605,9 @@ impl Takes {
 }
 
 /// an ID3 tag with the changed fields' frames replaced (in the place of the first old one, else
-/// at the end); every other frame is copied as it was. The tag keeps its size where the new
-/// frames fit in its padding.
-fn id3_splice(tag: &[u8], changes: &Values) -> Result<Vec<u8>, String> {
+/// at the end), and its cover pictures with `pics` when given; every other frame is copied as it
+/// was. The tag keeps its size where the new frames fit in its padding.
+fn id3_splice(tag: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<Vec<u8>, String> {
     let (ver, frames, space) = if tag.is_empty() { (3, vec![], 0) } else { id3_frames(tag)? };
     let changed: Vec<&str> = changes.keys().map(String::as_str).collect();
     let t = takes(ver, &frames);
@@ -556,6 +618,13 @@ fn id3_splice(tag: &[u8], changes: &Values) -> Result<Vec<u8>, String> {
     let mut body = Vec::new();
     let mut placed: Vec<&str> = Vec::new();
     for f in &frames {
+        if let Some(pics) = pics.filter(|_| is_cover_frame(f)) {
+            if !placed.contains(&COVER) {
+                body.extend(pics.concat());
+                placed.push(COVER);
+            }
+            continue;
+        }
         match t.field_of(f, &changed) {
             Some(field) => {
                 if !placed.contains(&field) {
@@ -571,6 +640,9 @@ fn id3_splice(tag: &[u8], changes: &Values) -> Result<Vec<u8>, String> {
             body.extend(id3_new_frames(ver, field, &changes[*field], b"eng", &t));
         }
     }
+    if let Some(pics) = pics.filter(|_| !placed.contains(&COVER)) {
+        body.extend(pics.concat());
+    }
     let pad = if body.len() <= space { space - body.len() } else { 2048 };
     let n = (body.len() + pad) as u32;
     if n >= 1 << 28 {
@@ -582,13 +654,13 @@ fn id3_splice(tag: &[u8], changes: &Values) -> Result<Vec<u8>, String> {
 
 /// a WAV or AIFF with its ID3 chunk's tag changed (a new chunk at the end, where it had none);
 /// every other chunk copied as it was
-fn riff_splice(b: &[u8], k: Kind, changes: &Values) -> Result<Vec<u8>, String> {
+fn riff_splice(b: &[u8], k: Kind, changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<Vec<u8>, String> {
     let r = riff(b, k)?;
     let tags: Vec<&Chunk> = r.chunks.iter().filter(|c| is_tag_chunk(c.id)).collect();
     if tags.len() > 1 {
         return Err("It has two ID3 tags, so dubplate left the song as it was.".into());
     }
-    let tag = id3_splice(tags.first().map_or(&[][..], |c| c.body), changes)?;
+    let tag = id3_splice(tags.first().map_or(&[][..], |c| c.body), changes, pics)?;
     let wav = k == Kind::Wav;
     let size = |n: usize| if wav { (n as u32).to_le_bytes() } else { (n as u32).to_be_bytes() };
     let chunk = |id: &[u8]| {
@@ -621,23 +693,36 @@ fn is_tag_chunk(id: &[u8]) -> bool {
     id.eq_ignore_ascii_case(b"id3 ")
 }
 
-/// a FLAC with the changed fields' comments replaced; every other comment, block (cover art,
-/// seek table, cue sheet, application data) and the sound copied as they were. The padding
-/// grows or shrinks to keep the sound where it was, when it can.
-fn flac_splice(b: &[u8], changes: &Values) -> Result<Vec<u8>, String> {
+/// a FLAC with the changed fields' comments replaced, and its cover pictures with `pics` when
+/// given; every other comment, block (other pictures, seek table, cue sheet, application data)
+/// and the sound copied as they were. The padding grows or shrinks to keep the sound where it
+/// was, when it can.
+fn flac_splice(b: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<Vec<u8>, String> {
     let f = flac(b)?;
-    let at: Vec<usize> = f.blocks.iter().enumerate().filter(|(_, (t, _))| *t == 4).map(|(i, _)| i).collect();
-    if at.len() > 1 {
-        return Err("It has two comment blocks, so dubplate left the song as it was.".into());
-    }
-    let old = at.first().map(|&i| f.blocks[i].1);
-    let new = vorbis_splice(old, changes)?;
-    let grows = new.len() as i64 - old.map_or(-4, |o| o.len() as i64);
+    let room = |blocks: &[(u8, Cow<[u8]>)]| -> i64 { blocks.iter().filter(|(t, _)| *t != 1).map(|(_, x)| x.len() as i64 + 4).sum() };
     let mut blocks: Vec<(u8, Cow<[u8]>)> = f.blocks.iter().map(|(t, x)| (*t, Cow::Borrowed(*x))).collect();
-    match at.first() {
-        Some(&i) => blocks[i].1 = Cow::Owned(new),
-        None => blocks.insert(1.min(blocks.len()), (4, Cow::Owned(new))),
+    let was = room(&blocks);
+    if !changes.is_empty() {
+        let at: Vec<usize> = f.blocks.iter().enumerate().filter(|(_, (t, _))| *t == 4).map(|(i, _)| i).collect();
+        if at.len() > 1 {
+            return Err("It has two comment blocks, so dubplate left the song as it was.".into());
+        }
+        let new = vorbis_splice(at.first().map(|&i| f.blocks[i].1), changes)?;
+        match at.first() {
+            Some(&i) => blocks[i].1 = Cow::Owned(new),
+            None => blocks.insert(1.min(blocks.len()), (4, Cow::Owned(new))),
+        }
     }
+    if let Some(pics) = pics {
+        // in the place of the first old cover, else after the comments
+        let first = blocks.iter().position(|(t, x)| is_cover_block(*t, x));
+        blocks.retain(|(t, x)| !is_cover_block(*t, x));
+        let at = first.unwrap_or_else(|| blocks.iter().position(|(t, _)| *t == 4).map_or(1.min(blocks.len()), |i| i + 1));
+        for (j, p) in pics.iter().enumerate() {
+            blocks.insert(at + j, (6, Cow::Owned(p.clone())));
+        }
+    }
+    let grows = room(&blocks) - was;
     if let Some(p) = blocks.iter_mut().find(|(t, _)| *t == 1) {
         let n = p.1.len() as i64 - grows;
         if n >= 0 {
@@ -651,7 +736,7 @@ fn flac_splice(b: &[u8], changes: &Values) -> Result<Vec<u8>, String> {
     for (i, (t, body)) in blocks.iter().enumerate() {
         let n = body.len();
         if n >= 1 << 24 {
-            return Err("Its comments would be too big".into());
+            return Err(if *t == 6 { "Its cover art would be too big" } else { "Its comments would be too big" }.into());
         }
         out.push(t | if i == last { 0x80 } else { 0 });
         out.extend([(n >> 16) as u8, (n >> 8) as u8, n as u8]);
@@ -736,8 +821,12 @@ fn vorbis_raw(b: &[u8]) -> Option<(&[u8], Vec<&[u8]>)> {
 
 // ------------------------------------------------------------------------- the read-back check
 
-/// everything outside the changed fields is the same in `a` (the song) and `b` (the changed one)
+/// everything outside the changed fields (and the cover, when it's among them) is the same in `a`
+/// (the song) and `b` (the changed one)
 fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), String> {
+    let cover = changed.contains(&COVER);
+    let fields: Vec<&str> = changed.iter().copied().filter(|f| *f != COVER).collect();
+    let changed = fields.as_slice();
     match k {
         Kind::Mp3 => {
             let (ta, ra) = split_id3(a);
@@ -745,7 +834,7 @@ fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), Str
             if ra != rb {
                 return Err("Its sound would have changed".into());
             }
-            same_id3(ta, tb, changed)
+            same_id3(ta, tb, changed, cover)
         }
         Kind::Wav | Kind::Aiff => {
             let (ra, rb) = (riff(a, k)?, riff(b, k)?);
@@ -758,19 +847,19 @@ fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), Str
             fn tag<'a>(r: &Riff<'a>) -> &'a [u8] {
                 r.chunks.iter().find(|c| is_tag_chunk(c.id)).map_or(&[][..], |c| c.body)
             }
-            same_id3(tag(&ra), tag(&rb), changed)
+            same_id3(tag(&ra), tag(&rb), changed, cover)
         }
         Kind::Flac => {
             let (fa, fb) = (flac(a)?, flac(b)?);
             if fa.before != fb.before || fa.audio != fb.audio {
                 return Err("Its sound would have changed".into());
             }
-            fn others<'a>(f: &Flac<'a>) -> Vec<(u8, &'a [u8])> {
-                let mut v: Vec<(u8, &[u8])> = f.blocks.iter().filter(|(t, _)| *t != 1 && *t != 4).copied().collect();
+            fn others<'a>(f: &Flac<'a>, cover: bool) -> Vec<(u8, &'a [u8])> {
+                let mut v: Vec<(u8, &[u8])> = f.blocks.iter().filter(|(t, x)| *t != 1 && *t != 4 && !(cover && is_cover_block(*t, x))).copied().collect();
                 v.sort();
                 v
             }
-            if others(&fa) != others(&fb) {
+            if others(&fa, cover) != others(&fb, cover) {
                 return Err("Its cover art or another part of the file would have changed".into());
             }
             let entries_of = |f: &Flac<'_>| -> Vec<String> {
@@ -805,7 +894,10 @@ fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), Str
             if mdat(a)? != mdat(b)? {
                 return Err("Its sound would have changed".into());
             }
-            let idents: Vec<AtomIdent> = changed.iter().flat_map(|f| names(&MP4, f)).map(|n| mp4_ident(n)).collect();
+            let mut idents: Vec<AtomIdent> = changed.iter().flat_map(|f| names(&MP4, f)).map(|n| mp4_ident(n)).collect();
+            if cover {
+                idents.push(mp4_ident("covr"));
+            }
             let keep = |bytes: &[u8]| -> Result<Vec<String>, String> {
                 let Tags::Ilst(t) = read_tags(Kind::Mp4, bytes)? else { return Ok(vec![]) };
                 let mut v: Vec<String> = t.into_iter().filter(|a| !idents.contains(a.ident())).map(|a| format!("{a:?}")).collect();
@@ -957,8 +1049,9 @@ fn id3_words(id: &str, d: &[u8]) -> Vec<String> {
     lang.into_iter().chain(parts).collect()
 }
 
-/// the frames of two ID3 tags are the same, apart from the changed fields'
-fn same_id3(a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), String> {
+/// the frames of two ID3 tags are the same, apart from the changed fields' (and the cover
+/// pictures, when `cover`)
+fn same_id3(a: &[u8], b: &[u8], changed: &[&str], cover: bool) -> Result<(), String> {
     let (va, fa, _) = id3_frames(a)?;
     let (vb, fb, _) = id3_frames(b)?;
     if va != 0 && va != vb {
@@ -967,7 +1060,7 @@ fn same_id3(a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), String> {
     // the frames the change may replace: the same ones as the splice
     let t = takes(if va == 0 { 3 } else { va }, &fa);
     let keep = |f: &[Id3Frame]| -> Vec<(String, Part)> {
-        let mut v: Vec<(String, Part)> = f.iter().filter(|x| t.field_of(x, changed).is_none()).map(|x| (x.id.clone(), x.part.clone())).collect();
+        let mut v: Vec<(String, Part)> = f.iter().filter(|x| t.field_of(x, changed).is_none() && !(cover && is_cover_frame(x))).map(|x| (x.id.clone(), x.part.clone())).collect();
         v.sort();
         v
     };
@@ -1082,6 +1175,141 @@ fn same_sound(a: &str, b: &str) -> Result<(), String> {
     }
 }
 
+// --------------------------------------------------------------------------------- cover art
+
+/// an ID3 frame that is the song's cover: a picture, front cover or of no type (compressed,
+/// encrypted or grouped frames are left as they are)
+fn is_cover_frame(f: &Id3Frame) -> bool {
+    let plain = f.whole.get(9).is_some_and(|fl| fl & 0xEC == 0);
+    plain && f.id == "APIC" && matches!(&f.part, Part::Bytes(d) if apic_type(d).is_some_and(|t| t == 0 || t == 3))
+}
+
+/// an APIC frame's picture type
+fn apic_type(d: &[u8]) -> Option<u8> {
+    let z = d.get(1..)?.iter().position(|&c| c == 0)?;
+    d.get(2 + z).copied()
+}
+
+/// a FLAC picture block that is the song's cover (front cover, or of no type)
+fn is_cover_block(t: u8, body: &[u8]) -> bool {
+    t == 6 && body.len() >= 4 && matches!(be32(&body[..4]), 0 | 3)
+}
+
+/// the ID3 tag of an MP3, WAV or AIFF (empty: none)
+fn id3_tag_of(k: Kind, b: &[u8]) -> Result<&[u8], String> {
+    Ok(match k {
+        Kind::Mp3 => split_id3(b).0,
+        Kind::Wav | Kind::Aiff => riff(b, k)?.chunks.iter().find(|c| is_tag_chunk(c.id)).map_or(&[][..], |c| c.body),
+        _ => &[],
+    })
+}
+
+/// the ID3 version the song's tag is written in (a song without one gets 2.3)
+fn id3_version(k: Kind, b: &[u8]) -> Result<u8, String> {
+    let tag = id3_tag_of(k, b)?;
+    Ok(if tag.len() >= 4 && &tag[..3] == b"ID3" { tag[3] } else { 3 })
+}
+
+/// the song's cover pictures as its file keeps them: whole APIC frames, FLAC picture blocks, or
+/// an M4A's pictures
+fn cover_pics(k: Kind, b: &[u8]) -> Result<Vec<Vec<u8>>, String> {
+    Ok(match k {
+        Kind::Mp3 | Kind::Wav | Kind::Aiff => id3_frames(id3_tag_of(k, b)?)?.1.into_iter().filter(is_cover_frame).map(|f| f.whole).collect(),
+        Kind::Flac => flac(b)?.blocks.iter().filter(|(t, x)| is_cover_block(*t, x)).map(|(_, x)| x.to_vec()).collect(),
+        Kind::Mp4 => match read_tags(k, b)? {
+            Tags::Ilst(t) => t.pictures().into_iter().flatten().map(|p| p.data().to_vec()).collect(),
+            _ => vec![],
+        },
+    })
+}
+
+/// a picture as the song's kind of file keeps it, as its front cover
+fn native(k: Kind, ver: u8, p: &Pic) -> Vec<u8> {
+    match k {
+        Kind::Mp3 | Kind::Wav | Kind::Aiff => id3_frame(ver, "APIC", &[&[0u8][..], p.mime.as_bytes(), &[0, 3, 0], &p.data].concat()),
+        Kind::Flac => {
+            let mut b = Vec::with_capacity(p.data.len() + 64);
+            b.extend(3u32.to_be_bytes());
+            b.extend((p.mime.len() as u32).to_be_bytes());
+            b.extend(p.mime.as_bytes());
+            // no description; width, height, 24 bits a pixel, no palette
+            for n in [0, p.w, p.h, 24, 0, p.data.len() as u32] {
+                b.extend(n.to_be_bytes());
+            }
+            b.extend(&p.data);
+            b
+        }
+        Kind::Mp4 => p.data.clone(),
+    }
+}
+
+/// an M4A's pictures replaced
+fn mp4_pictures(t: &mut Ilst, pics: &[Vec<u8>]) {
+    use lofty::picture::{MimeType, Picture, PictureType};
+    t.remove_pictures();
+    for d in pics {
+        let mime = match d.as_slice() {
+            [0x89, b'P', ..] => MimeType::Png,
+            [b'G', b'I', b'F', ..] => MimeType::Gif,
+            [b'B', b'M', ..] => MimeType::Bmp,
+            _ => MimeType::Jpeg,
+        };
+        t.insert_picture(Picture::unchecked(d.clone()).pic_type(PictureType::CoverFront).mime_type(mime).build());
+    }
+}
+
+/// the cover pictures' bytes, as lofty reads them (a second reader, for the read-back check)
+fn lofty_covers(k: Kind, b: &[u8]) -> Result<Vec<Vec<u8>>, String> {
+    use lofty::ogg::OggPictureStorage;
+    use lofty::picture::PictureType as P;
+    let pics: Vec<lofty::picture::Picture> = match k {
+        Kind::Flac => {
+            let opts = ParseOptions::new().read_properties(false);
+            let f = lofty::flac::FlacFile::read_from(&mut Cursor::new(b), opts).map_err(|e| format!("Its cover art can't be read back ({e})"))?;
+            f.pictures().iter().map(|(p, _)| p.clone()).collect()
+        }
+        _ => match read_tags(k, b)? {
+            Tags::Id3(t, _) => lofty::tag::Tag::from(t).pictures().to_vec(),
+            Tags::Ilst(t) => return Ok(t.pictures().into_iter().flatten().map(|p| p.data().to_vec()).collect()),
+            Tags::Vorbis(_) => vec![],
+        },
+    };
+    Ok(pics.into_iter().filter(|p| matches!(p.pic_type(), P::Other | P::CoverFront)).map(|p| p.data().to_vec()).collect())
+}
+
+/// the song at `path` (a file of the kind `named` is) as it goes on a stick for older decks: its
+/// cover one small baseline JPEG, the rest as it is (checked as a tag change is). None: nothing
+/// to change (no cover, one that's already fine or can't be read, or a kind of file dubplate
+/// doesn't write).
+pub fn for_decks(path: &str, named: &str) -> Result<Option<Vec<u8>>, String> {
+    let Ok(k) = kind(named) else { return Ok(None) };
+    let before = std::fs::read(paths::longp(path)).map_err(|e| format!("dubplate can't read it ({e})."))?;
+    // (a tag dubplate can't read safely: copied as it is)
+    if cover_pics(k, &before).is_err() {
+        return Ok(None);
+    }
+    let Some(first) = lofty_covers(k, &before).ok().and_then(|c| c.into_iter().next()) else { return Ok(None) };
+    let pic = match crate::coverart::for_decks(&first) {
+        Ok(Some(p)) => p,
+        _ => return Ok(None),
+    };
+    let tags = read_tags(k, &before)?;
+    if let Tags::Id3(_, Some(Id3v2Version::V2)) = tags {
+        return Ok(None);
+    }
+    let pics = vec![native(k, id3_version(k, &before)?, &pic)];
+    let after = splice(k, &before, &tags, &Values::new(), Some(&pics))?;
+    let why = |w: String| format!("{w}, so it was copied as it is");
+    same_outside(k, &before, &after, &[COVER]).map_err(why)?;
+    if cover_pics(k, &after).map_err(why)? != pics || lofty_covers(k, &after).map_err(why)? != [pic.data] {
+        return Err(why("Its smaller cover art didn't read back as written".into()));
+    }
+    if values(&read_tags(k, &after).map_err(why)?) != values(&tags) {
+        return Err(why("Its tags didn't read back the same".into()));
+    }
+    Ok(Some(after))
+}
+
 // --------------------------------------------------------------------------- many songs at once
 
 /// what writing to several songs did
@@ -1094,12 +1322,12 @@ pub struct Outcome {
     pub failed: Vec<(String, String)>,
 }
 
-/// set each song's fields (`each` is told which one is next)
-pub fn write_all(songs: &[(String, Values)], mut each: impl FnMut(usize, &str)) -> Outcome {
+/// set each song's fields and cover (`each` is told which one is next)
+pub fn write_all(songs: &[(String, Values, Option<Art>)], mut each: impl FnMut(usize, &str)) -> Outcome {
     let mut o = Outcome::default();
-    for (i, (p, want)) in songs.iter().enumerate() {
+    for (i, (p, want, art)) in songs.iter().enumerate() {
         each(i, p);
-        match write(p, want) {
+        match write(p, want, art.as_ref()) {
             Ok(Some(e)) => o.edits.push(e),
             Ok(None) => o.same += 1,
             Err(e) => o.failed.push((p.clone(), e)),
@@ -1177,7 +1405,7 @@ mod tests {
         let (_, frames_before, _) = id3_frames(split_id3(&raw_before).0).unwrap();
         assert_eq!(raw_before[3], 3, "made as ID3v2.3");
 
-        let e = write(&path, &vals(&[("title", "New Title"), ("label", "Dark Label"), ("year", "2019"), ("comment", "hype 9")])).unwrap().unwrap();
+        let e = write(&path, &vals(&[("title", "New Title"), ("label", "Dark Label"), ("year", "2019"), ("comment", "hype 9")]), None).unwrap().unwrap();
         assert_eq!(e.before["title"], ["Old Title"]);
         assert!(e.before["label"].is_empty());
         let now = read(&path).unwrap();
@@ -1197,7 +1425,7 @@ mod tests {
         assert!(!std::path::Path::new(&temp_path(&path)).exists(), "no copy left beside it");
 
         // the same again: nothing to do
-        assert!(write(&path, &vals(&[("title", "New Title")])).unwrap().is_none());
+        assert!(write(&path, &vals(&[("title", "New Title")]), None).unwrap().is_none());
         // undo puts it back, label and all
         undo(&e).unwrap();
         let back = read(&path).unwrap();
@@ -1213,7 +1441,7 @@ mod tests {
         let p = dir.path().join("song.mp3");
         mp3(&p);
         let path = p.to_string_lossy().into_owned();
-        let e = write(&path, &vals(&[("genre", "Techno")])).unwrap().unwrap();
+        let e = write(&path, &vals(&[("genre", "Techno")]), None).unwrap().unwrap();
         // another tagger writes to it afterwards
         let mut e2 = e.clone();
         e2.size += 1;
@@ -1228,7 +1456,7 @@ mod tests {
         wav(&p);
         let path = p.to_string_lossy().into_owned();
         let before = std::fs::read(&p).unwrap();
-        write(&path, &vals(&[("artist", "Kölsch"), ("track", "3/12")])).unwrap().unwrap();
+        write(&path, &vals(&[("artist", "Kölsch"), ("track", "3/12")]), None).unwrap().unwrap();
         let after = std::fs::read(&p).unwrap();
         let (a, b) = (riff(&before, Kind::Wav).unwrap(), riff(&after, Kind::Wav).unwrap());
         let ids = |r: &Riff<'_>| r.chunks.iter().map(|c| (c.id.to_vec(), c.body.len())).collect::<Vec<_>>();
@@ -1269,7 +1497,7 @@ mod tests {
         flac_file(&p, &["TITLE=Old", "COMMENT=hype 9", "DESCRIPTION=liner notes", "SERATO_MARKERS_V2=AQIDBA==", "organization=Lab"]);
         let path = p.to_string_lossy().into_owned();
         let before = std::fs::read(&p).unwrap();
-        let e = write(&path, &vals(&[("comment", "hype 10"), ("label", "New Label"), ("title", "New")])).unwrap().unwrap();
+        let e = write(&path, &vals(&[("comment", "hype 10"), ("label", "New Label"), ("title", "New")]), None).unwrap().unwrap();
         let after = std::fs::read(&p).unwrap();
         let (fa, fb) = (flac(&before).unwrap(), flac(&after).unwrap());
         assert_eq!(fa.audio, fb.audio, "the sound is the same bytes");
@@ -1297,7 +1525,7 @@ mod tests {
         let path = p.to_string_lossy().into_owned();
         let before = std::fs::read(&p).unwrap();
         assert_eq!(read(&path).unwrap()["year"], ["2019-05-03"], "read as one date");
-        let e = write(&path, &vals(&[("year", "2020-12-24"), ("track", "1")])).unwrap().unwrap();
+        let e = write(&path, &vals(&[("year", "2020-12-24"), ("track", "1")]), None).unwrap().unwrap();
         let (_, f, _) = id3_frames(split_id3(&std::fs::read(&p).unwrap()).0).unwrap();
         let words = |id: &str| f.iter().find(|x| x.id == id).map(|x| x.part.clone());
         assert_eq!(words("TYER"), Some(Part::Words(vec!["2020".into()])));
@@ -1333,8 +1561,76 @@ mod tests {
         assert_eq!(id3_words("COMM", &[0, b'e', b'n', b'g', 0, b'h', b'i']), ["eng", "", "hi"]);
     }
 
+    fn picture(w: u32, h: u32, shade: u8) -> Arc<Pic> {
+        let img = image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(w, h, |x, y| image::Rgb([x as u8, y as u8, shade])));
+        let mut out = Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Jpeg).unwrap();
+        Arc::new(crate::coverart::for_library(out.into_inner()).unwrap())
+    }
+
+    #[test]
+    fn cover_art_goes_in_and_comes_back_out() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::coverart::TEST_DIR.with(|d| *d.borrow_mut() = Some(dir.path().join("kept").to_string_lossy().into_owned()));
+        let big = picture(900, 900, 60);
+        for name in ["song.mp3", "song.wav", "song.flac"] {
+            let p = dir.path().join(name);
+            match name {
+                "song.mp3" => mp3(&p),
+                "song.wav" => wav(&p),
+                _ => flac_file(&p, &["TITLE=x", "ARTIST=y"]),
+            }
+            let path = p.to_string_lossy().into_owned();
+            let k = kind(&path).unwrap();
+            let raw = std::fs::read(&p).unwrap();
+            // a cover goes in; the fields, DJ data and sound stay (checked by write itself too)
+            let e = write(&path, &Values::new(), Some(&Art::Set(big.clone()))).unwrap().unwrap();
+            let now = std::fs::read(&p).unwrap();
+            assert_eq!(lofty_covers(k, &now).unwrap(), std::slice::from_ref(&big.data), "{name}");
+            assert_eq!(values(&read_tags(k, &now).unwrap()), values(&read_tags(k, &raw).unwrap()), "{name}");
+            assert!(write(&path, &Values::new(), Some(&Art::Set(big.clone()))).unwrap().is_none(), "{name}: it already has it");
+            // a smaller copy for the decks: one baseline JPEG of 500 px, the rest as it was
+            let deck = for_decks(&path, &path).unwrap().unwrap();
+            let c = lofty_covers(k, &deck).unwrap();
+            assert_eq!(c.len(), 1, "{name}");
+            assert!(crate::coverart::for_decks(&c[0]).unwrap().is_none(), "{name}: deck-ready");
+            same_outside(k, &now, &deck, &[COVER]).unwrap();
+            // undo: no cover again
+            undo(&e).unwrap();
+            assert!(cover_pics(k, &std::fs::read(&p).unwrap()).unwrap().is_empty(), "{name}");
+            assert!(for_decks(&path, &path).unwrap().is_none(), "{name}: no cover, nothing to make smaller");
+        }
+    }
+
+    #[test]
+    fn only_the_front_cover_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::coverart::TEST_DIR.with(|d| *d.borrow_mut() = Some(dir.path().join("kept").to_string_lossy().into_owned()));
+        let p = dir.path().join("song.mp3");
+        mp3(&p);
+        let path = p.to_string_lossy().into_owned();
+        // a front cover and a back cover
+        let pic = |t: u8, x: &Pic| id3_frame(3, "APIC", &[&[0u8][..], b"image/jpeg\0", &[t, 0], &x.data].concat());
+        let (front, back) = (pic(3, &picture(300, 300, 10)), pic(4, &picture(200, 200, 200)));
+        let raw = std::fs::read(&p).unwrap();
+        let (tag, rest) = split_id3(&raw);
+        std::fs::write(&p, [id3_splice(tag, &Values::new(), Some(&[front.clone(), back.clone()])).unwrap(), rest.to_vec()].concat()).unwrap();
+        let has_back = || id3_frames(split_id3(&std::fs::read(&p).unwrap()).0).unwrap().1.iter().any(|f| f.whole == back);
+        let e = write(&path, &vals(&[("title", "New")]), Some(&Art::Set(picture(400, 400, 99)))).unwrap().unwrap();
+        assert!(has_back());
+        assert_eq!(e.after.keys().collect::<Vec<_>>(), ["title"]);
+        undo(&e).unwrap();
+        assert_eq!(cover_pics(Kind::Mp3, &std::fs::read(&p).unwrap()).unwrap(), std::slice::from_ref(&front), "the old front cover, byte for byte");
+        assert!(has_back());
+        assert_eq!(read(&path).unwrap()["title"], ["Old Title"]);
+        write(&path, &Values::new(), Some(&Art::Remove)).unwrap().unwrap();
+        assert!(cover_pics(Kind::Mp3, &std::fs::read(&p).unwrap()).unwrap().is_empty());
+        assert!(has_back());
+    }
+
     /// run on copies of real songs: DUBPLATE_TAGTEST=<folder of copies> cargo test real_copies -- --ignored --nocapture
-    /// (every song there is changed, then put back)
+    /// (every song there is changed, then put back; then given a cover, put back, and made ready
+    /// for older decks in memory)
     #[test]
     #[ignore]
     fn real_copies() {
@@ -1344,7 +1640,7 @@ mod tests {
         let (mut ok, mut refused) = (0, 0);
         for p in &files {
             let before = std::fs::read(p).unwrap();
-            let r = write(p, &vals(&[("comment", "dubplate test ✓"), ("label", "Test Label"), ("genre", "Test Genre"), ("track", "7"), ("year", "2021-02-03")]));
+            let r = write(p, &vals(&[("comment", "dubplate test ✓"), ("label", "Test Label"), ("genre", "Test Genre"), ("track", "7"), ("year", "2021-02-03")]), None);
             match r {
                 Ok(Some(e)) => {
                     undo(&e).unwrap_or_else(|x| panic!("{p}: undo: {x}"));
@@ -1362,5 +1658,38 @@ mod tests {
             }
         }
         println!("{ok} written and put back, {refused} refused, of {}", files.len());
+        let app = tempfile::tempdir().unwrap();
+        crate::coverart::TEST_DIR.with(|d| *d.borrow_mut() = Some(app.path().to_string_lossy().into_owned()));
+        let pic = picture(700, 700, 30);
+        let (mut art, mut decks) = (0, 0);
+        for p in &files {
+            let before = std::fs::read(p).unwrap();
+            let k = kind(p).unwrap();
+            match write(p, &Values::new(), Some(&Art::Set(pic.clone()))) {
+                Ok(Some(e)) => {
+                    assert_eq!(lofty_covers(k, &std::fs::read(p).unwrap()).unwrap(), std::slice::from_ref(&pic.data), "{p}");
+                    undo(&e).unwrap_or_else(|x| panic!("{p}: cover undo: {x}"));
+                    let after = std::fs::read(p).unwrap();
+                    assert_eq!(cover_pics(k, &after).unwrap(), cover_pics(k, &before).unwrap(), "{p}: its own cover back");
+                    same_outside(k, &before, &after, &[COVER]).unwrap_or_else(|x| panic!("{p}: {x}"));
+                    art += 1;
+                }
+                Ok(None) => println!("{p}: already has that cover"),
+                Err(e) => {
+                    println!("{p}: cover refused: {e}");
+                    assert_eq!(std::fs::read(p).unwrap(), before, "{p}: a refused song is untouched");
+                }
+            }
+            match for_decks(p, p) {
+                Ok(Some(b)) => {
+                    let c = lofty_covers(k, &b).unwrap();
+                    println!("{p}: for decks {} KB -> {} KB, cover {} KB", before.len() >> 10, b.len() >> 10, c[0].len() >> 10);
+                    decks += 1;
+                }
+                Ok(None) => println!("{p}: for decks: as it is"),
+                Err(e) => println!("{p}: for decks: {e}"),
+            }
+        }
+        println!("cover set and put back on {art}, made smaller for decks {decks}, of {}", files.len());
     }
 }

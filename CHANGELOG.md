@@ -4,6 +4,17 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **Cover art.** Look up online shows each MusicBrainz release's cover from the Cover Art
+  Archive, with **Use this cover** (ticked for songs that have none, so a song's own cover is
+  only replaced when you tick it). In Edit tags, **Use a picture file…** puts a JPEG or PNG on
+  one song or on every song in the editor, and **Remove** takes the cover out. Covers are saved
+  at up to 1200 px; only the front cover is replaced (a back cover or artist photo stays),
+  through the same checked writer, with Undo in Recent changes putting the old cover back.
+  dubplate fetches the covers itself, naming only dubplate and its version.
+- **Shrink cover art for older decks**, when making a plain set folder on a stick (on unless
+  you untick it): each song's cover goes on the stick as one plain JPEG of at most 500 × 500
+  px, which older decks show without stalling. Only the copy on the stick changes; your songs
+  keep their art.
 - **Look up online, in Edit tags.** dubplate finds the songs on MusicBrainz and shows, for
   each, the release it's on beside what the song says (old → new); you tick the fields to take
   and pick another release from the list when the first isn't the one. With a free AcoustID key

@@ -1576,7 +1576,7 @@ function engineChoice(s){const V=(window.INFO||{}).engine_versions||[];if(!V.len
  const D=(window.INFO||{}).decks||{all:[],chosen:[]},eng=D.all.some(d=>d.engine&&D.chosen.includes(d.id));
  const cur=store.get('rb_engine')??(eng?V[0][0]:'');
  return`<label class="stackl"><span>Also for Denon, Numark and RANE decks<button type="button" class="tip" data-tip="${esc(STTIP.engine)}">?</button></span><select id="st_engine"><option value="">${s.engine_schema?'Yes, as it has now ('+esc(s.engine)+')':'No, Pioneer decks only'}</option>${V.map(([v,l])=>`<option value="${v}" ${!s.engine_schema&&cur===v?'selected':''}>Yes: ${esc(l)}</option>`).join('')}</select></label>`}
-const STTIP={name_rb:'The playlist the decks show under PLAYLIST in the stick\'s library browser. Adding a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.',
+const STTIP={small_art:'Each song\'s cover art goes on the stick as one small picture: a plain JPEG of at most 500 × 500 px, which older decks show without stalling or skipping it. Only the copy on the stick changes: the songs in your library keep their art as it is. Songs whose art is already that small are copied as they are.',name_rb:'The playlist the decks show under PLAYLIST in the stick\'s library browser. Adding a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.',
  name_usb:'The songs go into this folder on the stick, numbered in your list\'s order (001, 002…), so the deck\'s folder view plays them in order. Use a different name for each set.',
  engine:'Puts an Engine DJ library on the stick beside the rekordbox one, pointing at the same song files, so the stick also plays on Denon (Prime, SC), Numark and RANE decks with the same playlists, beat grids, keys, hot cues, loops and waveforms. Choose the Engine DJ version the decks run (it shows on the deck when it starts). Once a stick has one, every playlist put on it after goes into both. An Engine DJ library dubplate didn\'t make is never changed.',
  conv_rb:'Older decks (CDJ-900/2000, CDJ-2000NXS, XDJ-1000, XDJ-RX…) can\'t play FLAC, ALAC, Ogg or hi-res files. On a rekordbox stick only MP3, and WAV/AIFF at 44.1/48 kHz, are copied as they are; everything else (AAC too) is converted for the stick - your library\'s files are never changed. Opus, WMA, APE and WavPack also need ffmpeg. CDJ-2000NXS2, CDJ-3000 and newer play FLAC: pick “Leave them as they are” for those (Ogg Vorbis files, files above 96 kHz or 24-bit, lossless files below 44.1 kHz and anything below 16 kHz still won\'t play; dubplate warns you about those).',
@@ -1692,6 +1692,7 @@ function drawStickAdd(){const box=$('#wt_stickadd');if(!box)return;if(!STICK&&ST
    <label class="stackl"><span>Songs older decks can't play become<button type="button" class="tip" data-tip="${esc(STTIP['conv_'+kind])}">?</button></span><select id="st_conv">${CONVS[kind].map(([v,l])=>`<option value="${v}" ${convNow(kind)===v?'selected':''}>${l}</option>`).join('')}</select></label>
    ${kind==='rb'?'<p class="small" id="st_flac" style="margin:4px 0 0;color:var(--warn)"></p>':''}
    ${kind==='rb'?engineChoice(s):''}
+   ${kind==='usb'?`<label class="row" style="gap:8px;margin:10px 0 0;cursor:pointer"><input type="checkbox" id="st_art"${store.get('usb_small_art')==='0'?'':' checked'}> Shrink cover art for older decks<button type="button" class="tip" data-tip="${esc(STTIP.small_art)}">?</button></label>`:''}
    ${kind==='usb'?'<p class="small" id="st_ffmpeg" style="margin:8px 0 0"></p>':''}
    <div id="st_quality" class="small" style="margin:12px 0 0"></div>
    <div class="row gorow"><button class="primary" type="button" id="st_go"></button><span class="small" id="st_hint"></span></div>
@@ -1715,16 +1716,17 @@ function drawStickAdd(){const box=$('#wt_stickadd');if(!box)return;if(!STICK&&ST
  nm.oninput=()=>{ADD.names[addKey()]=nm.value;label();clearTimeout(ADD.t);ADD.t=setTimeout(check,500)};
  const flacNote=()=>{const el=$('#st_flac');if(!el)return;const no=cv.value==='none'?noFlac():[];el.textContent=no.length?`Your ${no.join(', ')} won't play FLAC or ALAC files left as they are.`:''};
  cv.onchange=()=>{CONV[kind]=cv.value;store.set(kind==='rb'?'rb_convert':'usb_format',cv.value);flacNote()};flacNote();
+ const smallArt=()=>{const a=$('#st_art');return !!(a&&a.checked)};if($('#st_art'))$('#st_art').onchange=e=>store.set('usb_small_art',e.target.checked?'1':'0');
  const ev=$('#st_engine');if(ev)ev.onchange=()=>{if(!s.engine_schema)store.set('rb_engine',ev.value)};
  if(src==='folder'){const fi=$('#st_folder'),setF=f=>{ADD.folder=f;fi.value=f;nm.value=addName();stickQuality()};
   $('#st_browse').onclick=()=>{const b=$('#br_st');if(b.style.display==='block'){b.style.display='none';return}pick(b,ADD.folder||I.root||'~','Use this folder',setF)};
   fi.oninput=()=>{ADD.folder=fi.value.trim()};fi.onchange=()=>setF(fi.value.trim())}
  go.onclick=async()=>{const nmv=name(),conv=cv.value,eng=ev&&kind==='rb'?ev.value:'';let body;
   if(src==='folder'){const folder=ADD.folder;if(!folder){hint.textContent='Choose a folder first.';$('#st_folder').focus();return}
-   body=kind==='rb'?{stick:s.path,name:nmv,convert:conv,engine:eng,folder}:{dest:s.path,folder,mode:'usb',usb_format:conv,usb_name:nmv}}
+   body=kind==='rb'?{stick:s.path,name:nmv,convert:conv,engine:eng,folder}:{dest:s.path,folder,mode:'usb',usb_format:conv,usb_name:nmv,small_art:smallArt()}}
   else{const th=thereNow(),songs=setSongs().filter(([r])=>!(th&&th.has(r.file.path)));if(!songs.length)return;
    body=kind==='rb'?{stick:s.path,name:nmv,convert:conv,engine:eng,items:songs.map(([r])=>({src:r.file.path,rel:r.file.rel}))}
-    :{dest:s.path,mode:'usb',usb_format:conv,usb_name:nmv,items:songs.map(([r,n])=>({src:r.file.path,rel:r.file.rel,n,artist:r.file.artist,title:r.file.title,album:r.file.album}))}}
+    :{dest:s.path,mode:'usb',usb_format:conv,usb_name:nmv,small_art:smallArt(),items:songs.map(([r,n])=>({src:r.file.path,rel:r.file.rel,n,artist:r.file.artist,title:r.file.title,album:r.file.album}))}}
   go.disabled=true;const rv=await stickReview(kind,body,s,hint);if(!rv){label();return}body=rv;
   hint.textContent='';STICKMSG[s.path]='';$('#st_done').innerHTML='';go.disabled=true;STICKBUSY=true;wtSticksDraw();
   const P={wrap:$('#st_progress'),bar:$('#st_bar'),text:$('#st_text')};
@@ -2194,7 +2196,7 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  <div class="dhead"><button type="button" data-dmove="-1" ${k>0?'':'disabled'} title="The song before, in the list" aria-label="The song before">‹</button><button type="button" data-dmove="1" ${k>=0&&(k<LIBROWS.length-1||more)?'':'disabled'} title="The next song, in the list" aria-label="The next song">›</button>
   <h2 id="drtitle">${cdot(x.tk_color)}${esc(x.title||x.rel)}</h2><button type="button" id="drdock" class="hidden"></button><button type="button" id="drclose" aria-label="Close" title="Close (Esc)">✕</button></div>
  <div class="dfull hidden" id="drfull">${esc(x.title||x.rel)}</div>
- <div class="drwho">${UI.covers?`<img class="cover" src="/api/cover?path=${encodeURIComponent(x.path)}" alt="" onerror="this.remove()">`:''}<div class="small">${[x.artist,x.album].filter(Boolean).map(esc).join(' · ')}</div></div>
+ <div class="drwho">${UI.covers?`<img class="cover" src="/api/cover?path=${encodeURIComponent(x.path)}${COVERV?'&v='+COVERV:''}" alt="" onerror="this.remove()">`:''}<div class="small">${[x.artist,x.album].filter(Boolean).map(esc).join(' · ')}</div></div>
  ${needs.length?`<div class="needs"><b>Needs a look</b><ul>${needs.map(n=>`<li>${n}</li>`).join('')}</ul></div>`:''}
  <dl class="kv" style="margin-top:12px">
   <dt>BPM</dt><dd>${fmtBpm(x.bpm)||'–'}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}</dd>
@@ -2478,11 +2480,11 @@ async function stickReview(kind,body,s,hint){
 
 // ---- Edit tags: one song (its panel), or the songs a Library filter shows. Only the fields changed are
 // written, the same to every song; BPM, key, cues and the DJ apps' and puppi3's data stay as they are.
-const TE={open:false,busy:false,paths:null,n:0,what:'',looking:false,look:null};
+const TE={open:false,busy:false,paths:null,n:0,what:'',looking:false,look:null,art:null};
 const TEF=[['title','Title'],['artist','Artist'],['album','Album'],['albumartist','Album artist'],['genre','Genre'],['year','Year'],['track','Track'],['comment','Comment'],['label','Label']];
 const TAGEXT=/\.(mp3|flac|m4a|mp4|wav|aiff?|aifc)$/i;
 function teClose(){TE.open=false;TE.paths=null;TE.look=null;if(TE.looking){TE.looking=false;api('/api/tags/lookup/stop',{}).catch(()=>{})}$('#tagdlg').classList.add('hidden')}
-async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;TE.what=what||'';TE.look=null;if(TE.looking){TE.looking=false;api('/api/tags/lookup/stop',{}).catch(()=>{})}const my=++TE.n,body=$('#tebody'),foot=$('#tefoot');body.onchange=null;
+async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;TE.what=what||'';TE.look=null;TE.art=null;if(TE.looking){TE.looking=false;api('/api/tags/lookup/stop',{}).catch(()=>{})}const my=++TE.n,body=$('#tebody'),foot=$('#tefoot');body.onchange=null;
  $('#tetitle').textContent=paths.length===1?'Edit tags':`Edit the tags of ${plural(paths.length,'song')}`;$('#tesub').textContent=what||'';
  $('#tagdlg').classList.remove('hidden');body.innerHTML='<p class="small" style="margin:0">Reading the tags…</p>';
  foot.innerHTML='<span class="sp"></span><button type="button" id="tecancel">Cancel</button>';$('#tecancel').onclick=teClose;
@@ -2491,24 +2493,38 @@ async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;TE.wh
  if(r.error||!r.paths||!r.paths.length){body.innerHTML=`<p class="err" style="margin:0">${esc(r.error||r.why||'dubplate can\'t change the tags of these songs (MP3, FLAC, M4A, WAV and AIFF only).')}</p>`;return}
  TE.paths=r.paths;const one=r.paths.length===1;
  body.innerHTML=`<table class="plain"><tbody>${TEF.map(([f,l])=>{const x=r.fields[f]||{};return `<tr><th><label for="te_${f}">${l}</label></th><td><input type="text" id="te_${f}" data-f="${f}" value="${esc(x.value)}" data-was="${esc(x.value)}"${x.mixed?' placeholder="(differs: each song keeps its own)"':''} autocomplete="off" spellcheck="false" style="width:100%">${x.multi?'<div class="small">It holds more than one value: changed, it\'s written as one.</div>':''}</td></tr>`}).join('')}</tbody></table>
+  <div class="row" style="gap:12px;align-items:center;margin-top:10px"><span id="te_artbox" style="width:84px;height:84px;flex:none;border:1px solid var(--line);border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden">${one&&r.covers?`<img id="te_artimg" src="/api/cover?own=1&path=${encodeURIComponent(r.paths[0])}${COVERV?'&v='+COVERV:''}" alt="" style="width:100%;height:100%;object-fit:cover">`:'<span class="small">no cover</span>'}</span>
+   <div style="min-width:0"><div><b>Cover art</b> <span class="small" id="te_artnote">${one?(r.covers?'':'None yet.'):`${r.covers} of ${plural(r.paths.length,'song')} have one.`}</span></div>
+    <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="te_artfile">Use a picture file…</button><button type="button" id="te_artrm"${r.covers?'':' disabled'}>Remove</button><button type="button" id="te_artkeep" class="hidden">Keep as it is</button><input type="file" id="te_artin" accept="image/jpeg,image/png" hidden></div></div></div>
   ${r.n_skipped?`<p class="small">${plural(r.n_skipped,'song')} can't be changed here, so ${r.n_skipped>1?'they are':'it is'} left out${r.skipped.length?': '+r.skipped.map(esc).join(', ')+(r.n_skipped>r.skipped.length?', …':''):''}.</p>`:''}
-  <p class="small" style="margin:8px 0 0">${one?'':'Only the fields you change are written, the same on every song. '}BPM, key, cue points, beat grids, ratings, cover art, and Serato's, Traktor's and puppi3's data stay as they are. Each song is checked before the changed one takes its place. Undo is in Recent changes. DJ apps show the new tags once they read the file again.</p>
+  <p class="small" style="margin:8px 0 0">${one?'':'Only the fields you change are written, the same on every song. '}BPM, key, cue points, beat grids, ratings, and Serato's, Traktor's and puppi3's data stay as they are. A new cover replaces only the front cover (a picture over 1200 px is made 1200 px). Each song is checked before the changed one takes its place. Undo is in Recent changes. DJ apps show the new tags once they read the file again.</p>
   <p class="small" id="temsg" style="margin:8px 0 0"></p>`;
+ const artBox=$('#te_artbox'),artWas=artBox.innerHTML,artNote=$('#te_artnote').textContent;
+ const artSet=(a,note,html)=>{TE.art=a;$('#te_artkeep').classList.toggle('hidden',!a);artBox.innerHTML=a?html:artWas;$('#te_artnote').textContent=a?note:artNote;body.oninput()};
+ $('#te_artfile').onclick=()=>$('#te_artin').click();
+ $('#te_artin').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(!/^image\/(jpeg|png)$/.test(f.type)){$('#temsg').innerHTML='<span style="color:var(--bad)">Use a JPEG or PNG picture.</span>';return}
+  const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>artSet({data:rd.result},`New: ${f.name}, ${im.naturalWidth} × ${im.naturalHeight}${Math.max(im.naturalWidth,im.naturalHeight)>1200?' (saved at 1200 px)':''}${one?'':`, on all ${plural(TE.paths.length,'song')}`}.`,`<img src="${rd.result}" alt="" style="width:100%;height:100%;object-fit:cover">`);
+   im.onerror=()=>{$('#temsg').innerHTML='<span style="color:var(--bad)">That picture can\'t be read.</span>'};im.src=rd.result};rd.readAsDataURL(f)};
+ $('#te_artrm').onclick=()=>artSet('remove',one?'Taken out.':'Taken out of every song that has one.','<span class="small">no cover</span>');
+ $('#te_artkeep').onclick=()=>artSet(null);
  foot.innerHTML=`<button type="button" id="telook" title="Find ${one?'this song':'these songs'} on MusicBrainz (and Discogs) and pick what to take">Look up online…</button><span class="sp"></span><button type="button" id="tecancel">Cancel</button><button type="button" class="primary" id="tesave" disabled>Save</button>`;
  $('#tecancel').onclick=teClose;$('#telook').onclick=()=>teLook(r.paths);
  const changed=()=>{const set={};for(const i of body.querySelectorAll('input[data-f]')){const v=i.value.trim();if(v!==i.dataset.was.trim())set[i.dataset.f]=v}return set};
- body.oninput=()=>{$('#tesave').disabled=!Object.keys(changed()).length};
+ body.oninput=()=>{$('#tesave').disabled=!Object.keys(changed()).length&&!TE.art};
  body.onkeydown=e=>{if(e.key==='Enter'&&!$('#tesave').disabled){e.preventDefault();$('#tesave').click()}};
  (one?$('#te_title'):$('#te_genre')).focus();
- $('#tesave').onclick=async()=>{const set=changed();if(TE.busy||!Object.keys(set).length)return;TE.busy=true;$('#tesave').disabled=true;
+ $('#tesave').onclick=async()=>{const set=changed();if(TE.busy||(!Object.keys(set).length&&!TE.art))return;TE.busy=true;$('#tesave').disabled=true;
   $('#temsg').textContent=TE.paths.length>20?`Writing ${plural(TE.paths.length,'song')}… each one is checked before it takes the song's place.`:'Writing…';
-  let x;try{x=await api('/api/tags/write',{paths:TE.paths,set});if(x.job)x=await tagWait(m=>{if(TE.open)$('#temsg').textContent=m})}catch(e){x={error:'dubplate didn\'t answer.'}}
+  const art=TE.art==='remove'?'remove':TE.art?{data:TE.art.data}:null;
+  let x;try{x=await api('/api/tags/write',{paths:TE.paths,set,art});if(x.job)x=await tagWait(m=>{if(TE.open)$('#temsg').textContent=m})}catch(e){x={error:'dubplate didn\'t answer.'}}
   TE.busy=false;if(!TE.open||my!==TE.n){if(x.paths)tagsChanged(x.paths);return}
   if(x.error){$('#temsg').innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`;$('#tesave').disabled=false;return}
   teDone(x)}}
 // what a write did, in the dialog
-function teDone(x){const fail=x.failed||[];
- $('#tebody').innerHTML=`<p style="margin:0">${x.written?`<b>Saved</b> on ${plural(x.written,'song')}.${x.same?` ${plural(x.same,'song')} already said that.`:''}`:`Nothing to change: ${x.same===1?'it already says':'they already say'} that.`}</p>`+
+function teDone(x){const fail=x.failed||[],na=x.no_art||[];
+ $('#tebody').innerHTML=`<p style="margin:0">${x.written?`<b>Saved</b> on ${plural(x.written,'song')}.${x.same?` ${plural(x.same,'song')} already said that.`:''}`:`Nothing to change${x.same?`: ${x.same===1?'it already says':'they already say'} that`:''}.`}</p>`+
+  (na.length?`<p class="small" style="margin:10px 0 4px">The cover couldn't be fetched for ${plural(na.length,'song')} (${esc(na[0].why)}), so ${na.length>1?'they kept theirs':'it kept its own'}: try Look up again later.</p>`:'')+
   (fail.length?`<p class="err" style="margin:10px 0 4px">${plural(fail.length,'song')} left as ${fail.length>1?'they were':'it was'}:</p><ul class="small" style="margin:0">${fail.slice(0,12).map(f=>`<li>${esc(f.name)}: ${esc(f.why)}</li>`).join('')}${fail.length>12?`<li>and ${fail.length-12} more</li>`:''}</ul>`:'')+
   (x.skipped&&x.skipped.length?`<p class="small">Left out (dubplate can't change their tags here): ${x.skipped.slice(0,12).map(esc).join(', ')}</p>`:'')+
   (x.change?undoOffer(x.change,'tags'):'');
@@ -2525,26 +2541,35 @@ async function teLook(paths){const my=TE.n,body=$('#tebody'),foot=$('#tefoot'),n
  TE.looking=false;if(!TE.open||my!==TE.n)return;
  if(!r.songs||!r.songs.length){body.innerHTML=`<p class="err" style="margin:0">${esc(r.error||'Nothing was looked up.')}</p>`;
   foot.innerHTML='<span class="sp"></span><button type="button" id="lkback">Back</button><button type="button" class="primary" id="tecancel">Close</button>';$('#tecancel').onclick=teClose;$('#lkback').onclick=()=>teOpen(paths,TE.what);return}
- TE.look={songs:r.songs,pick:r.songs.map(()=>0),on:r.songs.map(s=>!!(s.cands[0]&&s.cands[0].changes.length)),take:new Set(LKF.map(f=>f[0]).filter(f=>f!=='genre')),
+ TE.look={songs:r.songs,pick:r.songs.map(()=>0),on:r.songs.map(s=>!!(s.cands[0]&&(s.cands[0].changes.length||(s.cands[0].art&&!s.cover)))),take:new Set([...LKF.map(f=>f[0]).filter(f=>f!=='genre'),'cover']),
+  art:r.songs.map(s=>!s.cover),noart:new Set(),
   note:r.error||(r.stopped?`Stopped: ${plural(r.songs.length,'song')} of ${n} looked up.`:''),n:paths.length};
  lkDraw(paths)}
 function lkSet(L,i){const s=L.songs[i],c=s.cands[L.pick[i]];const set={};if(c)for(const x of c.changes)if(L.take.has(x.f))set[x.f]=x.new;return set}
+// the release whose cover goes on song i ('' none): ticked, and the Cover Art Archive has one
+function lkArt(L,i){const c=L.songs[i].cands[L.pick[i]];return c&&c.art&&L.take.has('cover')&&L.art[i]&&!L.noart.has(c.art)?c.art:''}
 function lkDraw(paths){const L=TE.look,body=$('#tebody'),foot=$('#tefoot');if(!L)return;const one=L.songs.length===1;
  const lab=f=>(LKF.find(x=>x[0]===f)||[f,f])[1],how=c=>c.by==='sound'?`recognised by sound, ${c.score}%`:c.src==='Discogs'?'Discogs, by artist and title':`by artist and title, ${c.score}%`;
  const found=L.songs.filter(s=>s.cands.length).length;
  body.innerHTML=(L.note?`<p class="err" style="margin:0 0 8px">${esc(L.note)}</p>`:'')+
   `<p class="small" style="margin:0 0 6px">${one?'':`Found ${found} of ${plural(L.songs.length,'song')}. `}Take these fields:</p>
-  <div class="row" style="flex-wrap:wrap;gap:4px 14px;margin-bottom:4px">${LKF.map(([f,l])=>`<label style="cursor:pointer"><input type="checkbox" data-lkf="${f}"${L.take.has(f)?' checked':''}> ${l}</label>`).join('')}</div>
-  <p class="small" style="margin:0 0 10px">Genre is puppi3's and your DJ apps': it's only taken when you tick it. Comments, BPM, key and cue points are never touched.${(SET&&SET.lookup&&SET.lookup.ac)?'':' With an AcoustID key (Settings → Look up), songs are recognised by their sound.'}</p>`+
+  <div class="row" style="flex-wrap:wrap;gap:4px 14px;margin-bottom:4px">${[...LKF,['cover','Cover art']].map(([f,l])=>`<label style="cursor:pointer"><input type="checkbox" data-lkf="${f}"${L.take.has(f)?' checked':''}> ${l}</label>`).join('')}</div>
+  <p class="small" style="margin:0 0 10px">Genre is puppi3's and your DJ apps': it's only taken when you tick it. Comments, BPM, key and cue points are never touched. Covers come from the Cover Art Archive, ticked where a song has none.${(SET&&SET.lookup&&SET.lookup.ac)?'':' With an AcoustID key (Settings → Look up), songs are recognised by their sound.'}</p>`+
   L.songs.map((s,i)=>{const c=s.cands[L.pick[i]];
    const rows=c?c.changes.map(x=>`<tr${L.take.has(x.f)?'':' style="opacity:.45"'}><th>${esc(lab(x.f))}</th><td><span style="text-decoration:line-through">${esc(x.old)||'<i>(empty)</i>'}</span> → <b>${esc(x.new)}</b></td></tr>`).join(''):'';
    return `<div style="border-top:1px solid var(--line);padding:10px 0">
     <label style="cursor:pointer;display:flex;gap:8px;align-items:center"><input type="checkbox" data-lkon="${i}"${L.on[i]?' checked':''}${c?'':' disabled'}> <b>${esc(s.name)}</b></label>
     ${c?`<div class="row" style="margin:6px 0;gap:8px"><select data-lkc="${i}" style="flex:1;min-width:0">${s.cands.map((x,k)=>`<option value="${k}"${k===L.pick[i]?' selected':''}>${esc(x.what)} · ${esc(how(x))}</option>`).join('')}</select><a href="${esc(c.url)}" target="_blank" rel="noopener" class="small">open</a></div>
+     ${c.art&&!L.noart.has(c.art)&&L.take.has('cover')?`<div class="row" style="gap:10px;align-items:center;margin:0 0 6px" data-lkcov="${i}"><img src="/api/tags/art?release=${encodeURIComponent(c.art)}" alt="" loading="lazy" data-lkimg="${esc(c.art)}" style="width:64px;height:64px;object-fit:cover;border-radius:4px;border:1px solid var(--line)">
+      <label style="cursor:pointer"><input type="checkbox" data-lkart="${i}"${L.art[i]?' checked':''}> Use this cover <span class="small">(${s.cover?'replaces the one it has':'it has none'})</span></label></div>`:''}
      ${rows?`<table class="plain"><tbody>${rows}</tbody></table>`:'<p class="small" style="margin:0">It already says all that.</p>'}`
     :`<p class="small" style="margin:4px 0 0">Nothing found${s.why?`: ${esc(s.why)}`:''}.</p>`}</div>`}).join('')+
   '<p class="small" style="margin:8px 0 0">Each song is checked before the changed one takes its place. Undo is in Recent changes.</p><p class="small" id="temsg" style="margin:8px 0 0"></p>';
- const count=()=>L.songs.filter((s,i)=>L.on[i]&&Object.keys(lkSet(L,i)).length).length;
+ const count=()=>L.songs.filter((s,i)=>L.on[i]&&(Object.keys(lkSet(L,i)).length||lkArt(L,i))).length;
+ // a release the Cover Art Archive has no front cover for: its picture and tick go
+ body.querySelectorAll('img[data-lkimg]').forEach(im=>im.onerror=async()=>{const id=im.dataset.lkimg;let st=0;try{st=(await fetch(im.src)).status}catch(e){}
+  if(st===404){L.noart.add(id);body.querySelectorAll(`img[data-lkimg="${CSS.escape(id)}"]`).forEach(x=>{const row=x.closest('[data-lkcov]');if(row)row.remove()});btn()}
+  else im.replaceWith(Object.assign(document.createElement('span'),{className:'small',textContent:'(the cover didn\'t load just now)'}))});
  foot.innerHTML='<button type="button" id="lkback">Back</button><span class="sp"></span><button type="button" id="tecancel">Cancel</button><button type="button" class="primary" id="lkwrite"></button>';
  const btn=()=>{const k=count();$('#lkwrite').textContent=one?'Save':`Save ${plural(k,'song')}`;$('#lkwrite').disabled=!k};btn();
  $('#tecancel').onclick=teClose;$('#lkback').onclick=()=>teOpen(paths,TE.what);
@@ -2553,8 +2578,9 @@ function lkDraw(paths){const L=TE.look,body=$('#tebody'),foot=$('#tefoot');if(!L
  body.onchange=e=>{const t=e.target;
   if(t.dataset.lkf){t.checked?L.take.add(t.dataset.lkf):L.take.delete(t.dataset.lkf);const y=body.scrollTop;lkDraw(paths);$('#tebody').scrollTop=y;return}
   if(t.dataset.lkc!=null){const i=+t.dataset.lkc;L.pick[i]=+t.value;L.on[i]=true;const y=body.scrollTop;lkDraw(paths);$('#tebody').scrollTop=y;return}
+  if(t.dataset.lkart!=null){const i=+t.dataset.lkart;L.art[i]=t.checked;if(t.checked)L.on[i]=true;const on=body.querySelector(`[data-lkon="${i}"]`);if(on)on.checked=L.on[i];btn();return}
   if(t.dataset.lkon!=null){L.on[+t.dataset.lkon]=t.checked;btn()}};
- $('#lkwrite').onclick=async()=>{if(TE.busy)return;const songs=L.songs.map((s,i)=>({path:s.path,set:lkSet(L,i)})).filter((x,i)=>L.on[i]&&Object.keys(x.set).length);if(!songs.length)return;
+ $('#lkwrite').onclick=async()=>{if(TE.busy)return;const songs=L.songs.map((s,i)=>({path:s.path,set:lkSet(L,i),art:lkArt(L,i)||undefined})).filter((x,i)=>L.on[i]&&(Object.keys(x.set).length||x.art));if(!songs.length)return;
   TE.busy=true;$('#lkwrite').disabled=true;$('#temsg').textContent=songs.length>20?`Writing ${plural(songs.length,'song')}… each one is checked before it takes the song's place.`:'Writing…';const my=TE.n;
   let x;try{x=await api('/api/tags/apply',{songs});if(x.job)x=await tagWait(m=>{if(TE.open)$('#temsg').textContent=m})}catch(e){x={error:'dubplate didn\'t answer.'}}
   TE.busy=false;if(!TE.open||my!==TE.n){if(x.paths)tagsChanged(x.paths);return}
@@ -2565,7 +2591,8 @@ async function tagWait(progress,url='/api/tags/job',verb='Writing'){for(;;){awai
  if(!j.total)return {error:verb==='Writing'?'dubplate lost track of the change (did it restart?). Recent changes shows what was done.':'dubplate lost track of the lookup (did it restart?).'};
  if(j.total>1)progress(`${verb} ${Math.min(j.done+1,j.total).toLocaleString()} of ${j.total.toLocaleString()}: ${j.current||''}`)}}
 // songs' tags changed (or put back): the list and the song panel show them
-async function tagsChanged(paths){if(!paths.length)return;
+let COVERV=0; // a new cover after a tag change: the song panel asks again, not the browser's copy
+async function tagsChanged(paths){if(!paths.length)return;COVERV=Date.now();
  if(paths.length===1){let r;try{r=await api('/api/analysis/library',{path:paths[0],limit:1})}catch(e){return}const x=r.rows&&r.rows[0];if(!x)return;
   const k=LIBROWS.findIndex(y=>y.path===x.path);if(k>=0)LIBROWS[k]=x;if(LIBSEL&&LIBSEL.path===x.path)drawDrawer(x);if(LIB&&VIEW==='library')drawLibTable();return}
  if(LIBSEL&&paths.includes(LIBSEL.path))openSongByPath(LIBSEL.path);

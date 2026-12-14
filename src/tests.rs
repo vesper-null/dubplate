@@ -302,7 +302,7 @@ fn remembers_what_was_copied_per_destination() {
         false,
         true,
     );
-    let r = copy::transfer(&plan, &dest, None, |_, _| {});
+    let r = copy::transfer(&plan, &dest, None, false, |_, _| {});
     assert_eq!(r.copied, 1);
     let srcs = [src.clone()];
     assert!(Ledger::copied(&dest, &srcs).contains_key(&src));
@@ -345,14 +345,14 @@ fn usb_converts_what_decks_cant_play() {
     tone(&flac);
     tone(&mp3);
     let usb = join(&join(&dir, "usb"), "set");
-    let (st, fin, _) = copy::convert_one(&flac, &join(&usb, "001 - a.flac"), "aiff");
+    let (st, fin, _) = copy::convert_one(&flac, &join(&usb, "001 - a.flac"), "aiff", false);
     assert_eq!((st, paths::splitext(&fin).1), ("converted", ".aiff"));
     let info = copy::probe(&fin).unwrap();
     assert!(copy::deck_playable(&fin, &info), "{info:?}");
-    let (st, fin, _) = copy::convert_one(&mp3, &join(&usb, "002 - b.mp3"), "aiff");
+    let (st, fin, _) = copy::convert_one(&mp3, &join(&usb, "002 - b.mp3"), "aiff", false);
     assert_eq!((st, paths::splitext(&fin).1), ("copied", ".mp3"));
     // again (another computer: dubplate doesn't remember it): the converted copy is there already
-    let (st, fin, _) = copy::convert_one(&flac, &join(&usb, "001 - a.flac"), "aiff");
+    let (st, fin, _) = copy::convert_one(&flac, &join(&usb, "001 - a.flac"), "aiff", false);
     assert!(st == "skipped" && fin.ends_with("001 - a.aiff"), "{st} {fin}");
     // another song under that name (another length): converted beside it, never over it
     let longer = join(&dir, "c.flac");
@@ -361,7 +361,7 @@ fn usb_converts_what_decks_cant_play() {
         .status()
         .unwrap()
         .success());
-    let (st, fin, _) = copy::convert_one(&longer, &join(&usb, "001 - a.flac"), "aiff");
+    let (st, fin, _) = copy::convert_one(&longer, &join(&usb, "001 - a.flac"), "aiff", false);
     assert!(st == "converted" && fin.ends_with("001 - a (2).aiff"), "{st} {fin}");
 }
 
@@ -486,8 +486,8 @@ fn usb_without_ffmpeg_still_copies_what_decks_play() {
     std::fs::write(&flac, b"flac").unwrap();
     let path = std::env::var_os("PATH");
     std::env::set_var("PATH", "");
-    let r1 = copy::convert_one(&mp3, &join(&dir, "usb/001 - a.mp3"), "aiff");
-    let r2 = copy::convert_one(&flac, &join(&dir, "usb/002 - b.flac"), "aiff");
+    let r1 = copy::convert_one(&mp3, &join(&dir, "usb/001 - a.mp3"), "aiff", false);
+    let r2 = copy::convert_one(&flac, &join(&dir, "usb/002 - b.flac"), "aiff", false);
     if let Some(p) = path {
         std::env::set_var("PATH", p);
     }
@@ -723,7 +723,7 @@ fn usb_memory_is_per_playlist_folder_and_keeps_2_1_0_records() {
         false,
         true,
     );
-    copy::transfer(&plan, &friday, None, |_, _| {});
+    copy::transfer(&plan, &friday, None, false, |_, _| {});
     let srcs = [src.clone()];
     assert!(Ledger::copied_usb(&stick, &friday, &srcs).contains_key(&src));
     assert!(!Ledger::copied_usb(&stick, &saturday, &srcs).contains_key(&src)); // Saturday still gets it
@@ -738,7 +738,7 @@ fn usb_memory_is_per_playlist_folder_and_keeps_2_1_0_records() {
         false,
         true,
     );
-    copy::transfer(&plan, &stick, None, |_, _| {});
+    copy::transfer(&plan, &stick, None, false, |_, _| {});
     assert!(Ledger::copied_usb(&stick, &saturday, &srcs).contains_key(&src));
 }
 

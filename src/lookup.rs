@@ -57,6 +57,8 @@ pub struct Cand {
     /// its page online
     pub url: String,
     pub changes: Vec<Change>,
+    /// the MusicBrainz release whose front cover the Cover Art Archive may have ("": none)
+    pub art: String,
     #[serde(skip)]
     values: BTreeMap<&'static str, String>,
     /// the release's id there, to ask for its label
@@ -76,6 +78,8 @@ pub struct Song {
     pub cands: Vec<Cand>,
     /// why nothing was found, when something went wrong
     pub why: String,
+    /// it has cover art in its tags already
+    pub cover: bool,
 }
 
 /// the user's keys (Settings → Look up, and the Discogs token from Settings → Genres)
@@ -188,6 +192,9 @@ fn look(http: &mut Http, keys: &Keys, path: &str, labels: usize) -> Result<Song,
     // of the releases as sure as each other, the one the song already agrees with most first
     let differ = |c: &Cand| changes(&now, &c.values).len();
     cands.sort_by_cached_key(|c| (std::cmp::Reverse(c.rank), differ(c)));
+    for c in cands.iter_mut().filter(|c| c.src == "MusicBrainz" && crate::coverart::release_ok(&c.id)) {
+        c.art = c.id.clone();
+    }
     // labels (and the album's artist) come from the release itself
     for c in cands.iter_mut().filter(|c| c.src == "MusicBrainz" && !c.id.is_empty()).take(labels) {
         let (url, id) = (base("mb"), c.id.clone());
@@ -204,6 +211,7 @@ fn look(http: &mut Http, keys: &Keys, path: &str, labels: usize) -> Result<Song,
         song.why = why.into_iter().next().unwrap_or_default();
     }
     song.cands = cands;
+    song.cover = crate::library::embedded_cover(path).is_some();
     Ok(song)
 }
 
@@ -377,7 +385,7 @@ impl Found<'_> {
                 values.insert(f, v);
             }
         }
-        Cand { src: self.src, by: self.by, score: self.score, what: what.join(" · "), url: self.url, changes: Vec::new(), values, id: self.id, rank, year: self.year }
+        Cand { src: self.src, by: self.by, score: self.score, what: what.join(" · "), url: self.url, changes: Vec::new(), values, id: self.id, rank, year: self.year, art: String::new() }
     }
 }
 
@@ -516,6 +524,10 @@ fn release_details(c: &mut Cand, r: &Value) {
     let by = credit(r.get("artist-credit"));
     if !by.is_empty() {
         c.values.insert("albumartist", by);
+    }
+    // the release says whether the Cover Art Archive has its front cover
+    if r.pointer("/cover-art-archive/front").and_then(Value::as_bool) == Some(false) {
+        c.art.clear();
     }
 }
 

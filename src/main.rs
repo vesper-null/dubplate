@@ -14,6 +14,7 @@
 mod analysis;
 mod changes;
 mod copy;
+mod coverart;
 mod decks;
 mod discover;
 mod enginedj;
@@ -1046,7 +1047,7 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
         return incomplete;
     }
     let total_n = plan.len();
-    let r = copy::transfer(&plan, &target, usb_format.as_deref(), |k, s| {
+    let r = copy::transfer(&plan, &target, usb_format.as_deref(), false, |k, s| {
         if c.on {
             let name: String = paths::basename(s).chars().take(60).collect();
             print!("\r  {k}/{total_n}  {name:<60}");
