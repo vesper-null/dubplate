@@ -37,6 +37,7 @@ mod rekordbox;
 mod server;
 mod slskd;
 mod sticks;
+mod tagedit;
 #[cfg(test)]
 mod tests;
 mod text;

@@ -290,6 +290,35 @@ impl Library {
         }
     }
 
+    /// songs whose tags dubplate just changed: their size and date, and artist, album and title
+    /// read again as a scan reads them (a tag taken out goes back to what the path says). Under
+    /// the lock, so a scan finishing meanwhile isn't undone.
+    pub fn retagged(&self, paths: &[String]) {
+        let roots = self.roots();
+        let mut d = self.data.write().unwrap();
+        let mut any = false;
+        for t in d.files.iter_mut().filter(|t| paths.contains(&t.path)) {
+            let Ok(m) = std::fs::metadata(crate::paths::longp(&t.path)) else { continue };
+            let size = m.len();
+            let mtime = m.modified().ok().and_then(|x| x.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            // the path inside its own folder, as the scan reads it
+            let inside = roots.iter().find_map(|r| t.path.strip_prefix(&format!("{}{SEP}", r.trim_end_matches(SEP)))).unwrap_or(&t.rel).to_string();
+            let mut n = parse_track(t.path.clone(), inside, size);
+            if t.tags_read {
+                apply_tags(&mut n);
+            }
+            (t.artist, t.album, t.title, t.size, t.mtime) = (n.artist, n.album, n.title, size, mtime);
+            any = true;
+        }
+        if any {
+            let files = std::mem::take(&mut d.files);
+            let when = d.scanned_at;
+            *d = indexed(files, when);
+            drop(d);
+            self.save_cache(&self.roots_key());
+        }
+    }
+
     /// every song's path, size and date
     pub fn file_stamps(&self) -> Vec<(String, u64, u64)> {
         self.data.read().unwrap().files.iter().map(|t| (t.path.clone(), t.size, t.mtime)).collect()
@@ -486,38 +515,9 @@ impl Library {
         self.len()
     }
 
-    fn install(&self, mut files: Vec<Track>, when: Option<chrono::NaiveDateTime>) {
-        let mut by_name: HashMap<String, Vec<u32>> = HashMap::new();
-        let mut index: HashMap<String, Vec<u32>> = HashMap::new();
-        for (i, f) in files.iter_mut().enumerate() {
-            f.fill_norms();
-            let i = i as u32;
-            let (stem, _) = splitext(&f.name);
-            by_name.entry(f.name.to_lowercase()).or_default().push(i);
-            by_name.entry(stem.to_lowercase()).or_default().push(i);
-            let without_ext = match f.rel.rfind('.') {
-                Some(p) => &f.rel[..p],
-                None => &f.rel[..],
-            };
-            let mut toks: HashSet<String> =
-                tokens(&without_ext.replace(SEP, " ")).into_iter().collect();
-            if f.tags_read {
-                // artist/title from the tags may not be in the path at all
-                toks.extend(tokens(&format!("{} {} {}", f.artist, f.album, f.title)));
-            }
-            for t in toks {
-                index.entry(t).or_default().push(i);
-            }
-        }
-        {
-            let mut d = self.data.write().unwrap();
-            *d = Data {
-                files,
-                by_name,
-                index,
-                scanned_at: Some(when.unwrap_or_else(|| chrono::Local::now().naive_local())),
-            };
-        }
+    fn install(&self, files: Vec<Track>, when: Option<chrono::NaiveDateTime>) {
+        let d = indexed(files, when);
+        *self.data.write().unwrap() = d;
         *self.ready.0.lock().unwrap() = true;
         self.ready.1.notify_all();
     }
@@ -570,6 +570,38 @@ impl Library {
             .and_then(|w| chrono::NaiveDateTime::parse_from_str(&w, "%Y-%m-%dT%H:%M:%S%.f").ok());
         self.install(c.files, when);
         true
+    }
+}
+
+/// the song list with its look-up tables
+fn indexed(mut files: Vec<Track>, when: Option<chrono::NaiveDateTime>) -> Data {
+    let mut by_name: HashMap<String, Vec<u32>> = HashMap::new();
+    let mut index: HashMap<String, Vec<u32>> = HashMap::new();
+    for (i, f) in files.iter_mut().enumerate() {
+        f.fill_norms();
+        let i = i as u32;
+        let (stem, _) = splitext(&f.name);
+        by_name.entry(f.name.to_lowercase()).or_default().push(i);
+        by_name.entry(stem.to_lowercase()).or_default().push(i);
+        let without_ext = match f.rel.rfind('.') {
+            Some(p) => &f.rel[..p],
+            None => &f.rel[..],
+        };
+        let mut toks: HashSet<String> =
+            tokens(&without_ext.replace(SEP, " ")).into_iter().collect();
+        if f.tags_read {
+            // artist/title from the tags may not be in the path at all
+            toks.extend(tokens(&format!("{} {} {}", f.artist, f.album, f.title)));
+        }
+        for t in toks {
+            index.entry(t).or_default().push(i);
+        }
+    }
+    Data {
+        files,
+        by_name,
+        index,
+        scanned_at: Some(when.unwrap_or_else(|| chrono::Local::now().naive_local())),
     }
 }
 

@@ -1,4 +1,5 @@
-//! Recent changes: what dubplate wrote into a folder or onto a stick, newest first, and one undo.
+//! Recent changes: what dubplate wrote into a folder, onto a stick or into songs' tags, newest
+//! first, and one undo.
 //! Undo takes back the newest write only, and only once: a copy's files go (each one only while
 //! it's still the file that was written), a stick's library goes back to the backup made just
 //! before. Kept in dubplate's own folder (changes.json); nothing extra is written anywhere else.
@@ -26,7 +27,7 @@ pub struct Change {
     /// seconds since 1970
     pub at: i64,
     /// "copy": songs copied into a folder (or a plain set folder on a stick); "stick": a
-    /// rekordbox playlist written to a stick
+    /// rekordbox playlist written to a stick; "tags": songs' tags changed
     pub kind: String,
     /// in words: "27 songs to dark-disco"
     pub what: String,
@@ -44,6 +45,9 @@ pub struct Change {
     /// a stick: the backup of its library made just before (none: it had no library)
     #[serde(default)]
     pub backup: Option<String>,
+    /// "tags": each song's changed fields, as they were and as they were left
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<crate::tagedit::Edit>,
     /// the review table's ticks when it was written, given back by an undo
     #[serde(default)]
     pub ticks: Value,
@@ -97,7 +101,7 @@ pub fn add(mut c: Change) -> String {
 /// what Undo takes back: the newest write, if it wasn't undone already and can be (a stick
 /// written while it had no library has no backup to go back to)
 pub fn undoable(v: &[Change]) -> Option<&Change> {
-    v.first().filter(|c| c.undone.is_none() && (c.kind == "copy" || c.backup.is_some()))
+    v.first().filter(|c| c.undone.is_none() && (c.kind == "copy" || c.kind == "tags" || c.backup.is_some()))
 }
 
 /// mark a change undone, with what the undo did
@@ -116,7 +120,7 @@ pub fn view(v: &[Change]) -> Value {
     let undo = undoable(v).map(|c| c.id.clone());
     json!({
         "changes": v.iter().map(|c| json!({
-            "id": c.id, "at": c.at, "kind": c.kind, "what": c.what, "dest": c.dest, "files": c.files.len(),
+            "id": c.id, "at": c.at, "kind": c.kind, "what": c.what, "dest": c.dest, "files": c.files.len().max(c.tags.len()),
             "playlist": c.playlist.as_ref().map(|p| &p.path), "backup": c.backup, "undone": c.undone, "note": c.note,
         })).collect::<Vec<_>>(),
         "undo": undo,

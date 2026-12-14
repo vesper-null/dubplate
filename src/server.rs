@@ -10,7 +10,7 @@ use crate::slskd;
 use crate::update;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -352,6 +352,9 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
         (json!({"error": "A stick can only be restored or cleaned up on the computer dubplate is running on."}), false)
     } else if path == "/api/stick/format" && !here {
         (json!({"error": "A stick can only be formatted on the computer dubplate is running on."}), false)
+    } else if path == "/api/tags/write" && !here {
+        // it changes the song files themselves
+        (json!({"error": "Tags can only be changed on the computer dubplate is running on."}), false)
     } else if path == "/api/changes/undo" && !here {
         // it deletes files, or puts a stick's library back
         (json!({"error": "Undo works only on the computer dubplate is running on."}), false)
@@ -568,6 +571,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             }
         }
         "/api/changes" => crate::changes::view(&crate::changes::list()),
+        "/api/tags/job" => TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().map_or(json!({}), |j| serde_json::to_value(j).unwrap_or_default()),
         p if p.starts_with("/api/job/") => {
             let id = &p["/api/job/".len()..];
             match JOBS.lock().unwrap().get(id) {
@@ -1333,6 +1337,8 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         "/api/stick/format" => format_stick(ctx, b),
         "/api/stick/restore" => restore_stick(ctx, s(b, "stick"), s(b, "backup"), b.get("force").and_then(Value::as_bool).unwrap_or(false)),
         "/api/changes/undo" => undo_change(ctx, b),
+        "/api/tags" => tags_read(ctx, b),
+        "/api/tags/write" => tags_write(ctx, b),
         "/api/stick/backups/tidy" => {
             let stick = rekordbox::stick_path(s(b, "stick"));
             let keep = b.get("keep").and_then(Value::as_u64).unwrap_or(0) as usize;
@@ -2249,6 +2255,20 @@ fn undo_change(ctx: &Ctx, b: &Value) -> Value {
     let Some(c) = crate::changes::undoable(&v).filter(|c| c.id == s(b, "id")).cloned() else {
         return json!({"error": "That can't be undone any more: Undo takes back only the newest change, once."});
     };
+    if c.kind == "tags" {
+        let lib = ctx.lib.clone();
+        return tag_job(c.tags.len(), move |step| {
+            let (back, left) = crate::tagedit::undo_all(&c.tags, step);
+            retagged(&lib, &back.iter().map(|e| (e.path.clone(), e.was)).collect::<Vec<_>>());
+            let mut note = format!("{} put back", plural(back.len(), "song"));
+            if !left.is_empty() {
+                note.push_str(&format!("; {} changed since, left as {}", plural(left.len(), "song"), if left.len() == 1 { "it is" } else { "they are" }));
+            }
+            crate::changes::mark_undone(&c.id, &note);
+            let left: Vec<Value> = left.iter().map(|(p, why)| json!({"name": paths::basename(p), "why": why})).collect();
+            json!({"ok": true, "kind": "tags", "what": c.what, "note": note, "left": left, "paths": back.iter().map(|e| &e.path).collect::<Vec<_>>()})
+        });
+    }
     if c.kind == "copy" {
         if JOBS.lock().unwrap().values().any(|j| !j.finished && j.dest == c.dest) {
             return json!({"error": "A copy into that folder is running; undo once it's done."});
@@ -2275,6 +2295,168 @@ fn undo_change(ctx: &Ctx, b: &Value) -> Value {
         x["ticks"] = c.ticks;
     }
     x
+}
+
+/// the most songs one tag change reads or writes
+const TAG_SONGS: usize = 1000;
+
+/// songs' tags being written (or put back), one job at a time; the page asks how far it got
+#[derive(Serialize, Clone, Default)]
+struct TagJob {
+    done: usize,
+    total: usize,
+    current: String,
+    /// what it did, once it's done
+    result: Option<Value>,
+}
+static TAGJOB: LazyLock<Mutex<Option<TagJob>>> = LazyLock::new(Default::default);
+
+/// run `work` in the background as the tag job (`step` is told each song as it starts);
+/// answers {job: true}, or an error when one is running
+fn tag_job(total: usize, work: impl FnOnce(&mut dyn FnMut(usize, &str)) -> Value + Send + 'static) -> Value {
+    {
+        let mut j = TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if j.as_ref().is_some_and(|j| j.result.is_none()) {
+            return json!({"error": "dubplate is already changing tags: wait for that to finish."});
+        }
+        *j = Some(TagJob { total, ..Default::default() });
+    }
+    std::thread::spawn(move || {
+        let mut step = |i: usize, p: &str| {
+            if let Some(j) = TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
+                j.done = i;
+                j.current = paths::basename(p).to_string();
+            }
+        };
+        // a song that trips up a reader mustn't leave the job running for ever
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&mut step)))
+            .unwrap_or_else(|_| json!({"error": "dubplate ran into a problem while changing tags; songs not reached yet were left as they were. Recent changes shows what was done."}));
+        if let Some(j) = TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
+            j.done = j.total;
+            j.result = Some(r);
+        }
+    });
+    json!({"ok": true, "job": true, "total": total})
+}
+
+/// the songs asked for that are in the library: (those dubplate can change the tags of, the
+/// others' names)
+fn tag_songs(ctx: &Ctx, b: &Value) -> (Vec<String>, Vec<String>) {
+    let mut ok = Vec::new();
+    let mut not = Vec::new();
+    let asked = b.get("paths").and_then(Value::as_array).cloned().unwrap_or_default();
+    for p in asked.iter().filter_map(Value::as_str).take(TAG_SONGS) {
+        match library_file(ctx, p) {
+            Some(f) if crate::tagedit::can_edit(&f) => {
+                if !ok.contains(&f) {
+                    ok.push(f);
+                }
+            }
+            _ => not.push(paths::basename(p).to_string()),
+        }
+    }
+    (ok, not)
+}
+
+/// the tags of one or more songs, for the editor: each field's value where the songs agree,
+/// or that they differ
+fn tags_read(ctx: &Ctx, b: &Value) -> Value {
+    let (songs, mut skipped) = tag_songs(ctx, b);
+    let mut fields: BTreeMap<&str, (BTreeMap<String, usize>, bool)> = crate::tagedit::FIELDS.iter().map(|f| (*f, Default::default())).collect();
+    let mut readable = Vec::new();
+    let mut why = String::new();
+    for p in &songs {
+        match crate::tagedit::read(p) {
+            Ok(v) => {
+                for (f, (seen, multi)) in fields.iter_mut() {
+                    let vals = v.get(*f).cloned().unwrap_or_default();
+                    *multi |= vals.len() > 1;
+                    *seen.entry(vals.join("; ")).or_default() += 1;
+                }
+                readable.push(p.clone());
+            }
+            Err(e) => {
+                why = e;
+                skipped.push(paths::basename(p).to_string());
+            }
+        }
+    }
+    let n = skipped.len();
+    if readable.len() == 1 && n == 0 {
+        why.clear();
+    }
+    json!({
+        "paths": readable,
+        "fields": fields.iter().map(|(f, (seen, multi))| (f.to_string(), json!({
+            "value": if seen.len() == 1 { seen.keys().next().cloned().unwrap_or_default() } else { String::new() },
+            "mixed": seen.len() > 1,
+            "multi": multi,
+        }))).collect::<serde_json::Map<String, Value>>(),
+        "skipped": skipped.into_iter().take(12).collect::<Vec<_>>(),
+        "n_skipped": n,
+        "why": why,
+    })
+}
+
+/// set the same fields on one or more songs: {paths, set: {field: value}}. A value is written as
+/// it's given (the page trims what's typed); an empty one takes the field out.
+fn tags_write(ctx: &Ctx, b: &Value) -> Value {
+    let (songs, skipped) = tag_songs(ctx, b);
+    let Some(set) = b.get("set").and_then(Value::as_object).filter(|m| !m.is_empty()) else {
+        return json!({"error": "Nothing to change."});
+    };
+    let mut want = crate::tagedit::Values::new();
+    for (f, v) in set {
+        let v = v.as_str().unwrap_or_default();
+        if let Err(e) = crate::tagedit::check_value(f, v) {
+            return json!({"error": e});
+        }
+        want.insert(f.clone(), if v.is_empty() { vec![] } else { vec![v.to_string()] });
+    }
+    if songs.is_empty() {
+        return json!({"error": "None of those songs' tags can be changed here (MP3, FLAC, M4A, WAV and AIFF in your library only)."});
+    }
+    let lib = ctx.lib.clone();
+    tag_job(songs.len(), move |step| tags_write_all(&lib, &songs, &want, skipped, step))
+}
+
+fn tags_write_all(lib: &Library, songs: &[String], want: &crate::tagedit::Values, skipped: Vec<String>, step: &mut dyn FnMut(usize, &str)) -> Value {
+    let o = crate::tagedit::write_all(songs, want, step);
+    retagged(lib, &o.edits.iter().map(|e| (e.path.clone(), e.was)).collect::<Vec<_>>());
+    let fields: Vec<&str> = crate::tagedit::FIELDS.iter().copied().filter(|f| want.contains_key(*f)).map(crate::tagedit::label).collect();
+    let mut change = Value::Null;
+    if !o.edits.is_empty() {
+        let what = match o.edits.as_slice() {
+            [e] => {
+                let t = crate::tagedit::read(&e.path).ok().and_then(|v| v.get("title").and_then(|t| t.first().cloned())).unwrap_or_else(|| paths::basename(&e.path).to_string());
+                format!("Tags of “{t}”: {}", fields.join(", "))
+            }
+            es => format!("Tags of {}: {}", plural(es.len(), "song"), fields.join(", ")),
+        };
+        let dirs: std::collections::BTreeSet<&str> = o.edits.iter().map(|e| paths::dirname(&e.path)).collect();
+        let dest = if dirs.len() == 1 { dirs.into_iter().next().unwrap_or_default().to_string() } else { format!("{} folders", dirs.len()) };
+        change = json!(crate::changes::add(crate::changes::Change { kind: "tags".into(), what: what.clone(), dest, tags: o.edits.clone(), ..Default::default() }));
+    }
+    json!({
+        "ok": true,
+        "written": o.edits.len(),
+        "same": o.same,
+        "failed": o.failed.iter().map(|(p, why)| json!({"name": paths::basename(p), "why": why})).collect::<Vec<_>>(),
+        "skipped": skipped,
+        "change": change,
+        "paths": o.edits.iter().map(|e| &e.path).collect::<Vec<_>>(),
+    })
+}
+
+/// after songs' tags changed (or were put back): dubplate's own lists of them catch up, and its
+/// analysis of them is kept (their sound is the same). A rekordbox stick's own cache of a song
+/// still starts again, as after any other tagger.
+fn retagged(lib: &Library, songs: &[(String, (u64, u64))]) {
+    if songs.is_empty() {
+        return;
+    }
+    crate::analysis::retagged(songs);
+    lib.retagged(&songs.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>());
 }
 
 fn plural(n: usize, word: &str) -> String {

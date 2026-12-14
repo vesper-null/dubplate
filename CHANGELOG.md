@@ -4,6 +4,16 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **Edit tags.** A song's panel has **Edit tags…**: title, artist, album, album artist, genre,
+  year, track, comment and label, written into the file. With a filter on, the Library has
+  **Edit tags of these N songs…** (up to 1,000): fields the songs share are filled in, and only
+  the ones you change are written, the same on every song. MP3, FLAC, M4A, WAV and AIFF.
+  Everything else in the file stays as it was: BPM, key, cue points, beat grids, ratings, cover
+  art, MusicBrainz ids, and Serato's, Traktor's and puppi3's data. dubplate writes the change
+  beside the song and only puts it in the song's place once reading it back shows the sound and
+  every other part of the tags unchanged; an MP3's tag keeps its version (2.3 stays 2.3). Undo
+  is in Recent changes. The song's analysis is kept (its sound didn't change). DJ apps show the
+  new tags once they read the file again.
 - **Format a stick as FAT32 (MBR) from dubplate.** When a stick is in a format one of your decks
   won't read, the warning in Sticks has **Format this stick as FAT32 (MBR)…**: the format every
   deck reads, old Pioneer ones too, and every computer. It shows the stick's name, size and

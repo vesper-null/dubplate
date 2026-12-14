@@ -1,0 +1,1366 @@
+//! Changing a song's tags in the file itself: title, artist, album, album artist, genre, year,
+//! track, comment and label, in MP3, FLAC, M4A, WAV and AIFF files.
+//!
+//! dubplate writes ID3 tags (MP3, WAV, AIFF) and FLAC comments itself: only the changed fields'
+//! frames or comments are replaced, and every other byte of the tag is copied as it was. (A
+//! general tag library rewrites every frame it reads: tried on copies of real songs, it changed
+//! Serato's grouping, ratings, links and sort names, and parts of every FLAC.) M4A files go
+//! through lofty, which keeps them intact.
+//!
+//! A song is never written in place. The changed song is written beside it, and only takes its
+//! place once reading it back shows that
+//! - the fields asked for say what was asked, and the other fields what they said before;
+//! - every other part of the tags is still there as it was: Serato's and Traktor's data (cue
+//!   points, beat grids, overviews), cover art, MusicBrainz ids, ReplayGain, BPM, key, ratings,
+//!   and what puppi3's analyzer and the DJ apps wrote. Binary parts byte for byte, text by its
+//!   words;
+//! - the sound itself is untouched, byte for byte (an M4A's is also decoded and compared).
+//!
+//! Otherwise nothing changes. An ID3 tag keeps its version (2.3 stays 2.3: older decks and Serato
+//! read that); a song without one gets 2.3.
+
+use crate::paths;
+use lofty::config::{ParseOptions, WriteOptions};
+use lofty::id3::v2::{FrameId, Id3v2Tag, Id3v2Version};
+use lofty::mp4::{Atom, AtomData, AtomIdent, Ilst};
+use lofty::ogg::tag::VorbisComments;
+use lofty::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::io::Cursor;
+use std::sync::Mutex;
+
+/// the fields that can be changed, in the editor's order
+pub const FIELDS: [&str; 9] = ["title", "artist", "album", "albumartist", "genre", "year", "track", "comment", "label"];
+
+/// fields and their values. Most hold one; a tag can hold several (an ID3v2.4 or FLAC artist
+/// given twice). A field that's missing or empty isn't in the file.
+pub type Values = BTreeMap<String, Vec<String>>;
+
+/// one song's change, kept so it can be undone
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Edit {
+    pub path: String,
+    /// the changed fields, as they were and as they are now
+    pub before: Values,
+    pub after: Values,
+    /// the file as the change left it: an undo puts it back only while it's still that file
+    pub size: u64,
+    pub mtime: i64,
+    /// the file before the change (size, seconds), for dubplate's own records of it
+    #[serde(skip)]
+    pub was: (u64, u64),
+}
+
+/// one write at a time
+static WRITING: Mutex<()> = Mutex::new(());
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kind {
+    Mp3,
+    Wav,
+    Aiff,
+    Flac,
+    Mp4,
+}
+
+fn kind(path: &str) -> Result<Kind, String> {
+    let ext = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    Ok(match ext.as_str() {
+        "mp3" => Kind::Mp3,
+        "wav" => Kind::Wav,
+        "aif" | "aiff" | "aifc" => Kind::Aiff,
+        "flac" => Kind::Flac,
+        "m4a" | "mp4" => Kind::Mp4,
+        _ => return Err(format!("dubplate can't change the tags of .{ext} files yet (MP3, FLAC, M4A, WAV and AIFF only).")),
+    })
+}
+
+/// can dubplate change this file's tags? (by its type)
+pub fn can_edit(path: &str) -> bool {
+    kind(path).is_ok()
+}
+
+/// where each field is kept, per kind of tag (the first name is the one written when the file
+/// has none of them)
+const ID3: [(&str, &[&str]); 9] = [
+    ("title", &["TIT2"]),
+    ("artist", &["TPE1"]),
+    ("album", &["TALB"]),
+    ("albumartist", &["TPE2"]),
+    ("genre", &["TCON"]),
+    ("year", &["TDRC", "TYER", "TDAT", "TIME", "TRDA"]),
+    ("track", &["TRCK"]),
+    ("comment", &["COMM"]),
+    ("label", &["TPUB"]),
+];
+const VORBIS: [(&str, &[&str]); 9] = [
+    ("title", &["TITLE"]),
+    ("artist", &["ARTIST"]),
+    ("album", &["ALBUM"]),
+    ("albumartist", &["ALBUMARTIST", "ALBUM ARTIST"]),
+    ("genre", &["GENRE"]),
+    ("year", &["DATE", "YEAR"]),
+    ("track", &["TRACKNUMBER"]),
+    ("comment", &["COMMENT", "DESCRIPTION"]),
+    ("label", &["LABEL", "ORGANIZATION", "PUBLISHER"]),
+];
+const MP4: [(&str, &[&str]); 9] = [
+    ("title", &["©nam"]),
+    ("artist", &["©ART"]),
+    ("album", &["©alb"]),
+    ("albumartist", &["aART"]),
+    ("genre", &["©gen", "gnre"]),
+    ("year", &["©day"]),
+    ("track", &["trkn"]),
+    ("comment", &["©cmt"]),
+    ("label", &["----:com.apple.iTunes:LABEL"]),
+];
+
+fn names(table: &[(&str, &'static [&'static str]); 9], field: &str) -> &'static [&'static str] {
+    table.iter().find(|(f, _)| *f == field).map_or(&[], |(_, n)| n)
+}
+
+/// "©nam" / "----:mean:name" as an MP4 atom name
+fn mp4_ident(name: &str) -> AtomIdent<'static> {
+    if let Some(rest) = name.strip_prefix("----:") {
+        let (mean, n) = rest.split_once(':').unwrap_or((rest, ""));
+        return AtomIdent::Freeform { mean: Cow::Owned(mean.into()), name: Cow::Owned(n.into()) };
+    }
+    let mut b = [0u8; 4];
+    for (i, c) in name.chars().take(4).enumerate() {
+        b[i] = if c == '©' { 0xA9 } else { c as u8 };
+    }
+    AtomIdent::Fourcc(b)
+}
+
+// ------------------------------------------------------------------------------------ reading
+
+/// a song's tag, as the kind of file keeps it (read with lofty)
+#[derive(Clone)]
+enum Tags {
+    /// with the version the file had (none: it had no ID3 tag)
+    Id3(Id3v2Tag, Option<Id3v2Version>),
+    Vorbis(VorbisComments),
+    Ilst(Ilst),
+}
+
+/// read a file's tag from its bytes
+fn read_tags(k: Kind, bytes: &[u8]) -> Result<Tags, String> {
+    read_tags_from(k, &mut Cursor::new(bytes))
+}
+
+/// read a file's tag (only the tag is read, not the sound)
+fn read_tags_from<R: std::io::Read + std::io::Seek>(k: Kind, c: &mut R) -> Result<Tags, String> {
+    let opts = ParseOptions::new().read_properties(false);
+    fn bad(e: impl std::fmt::Display) -> String {
+        format!("dubplate can't read its tags ({e}).")
+    }
+    let id3 = |t: Option<&Id3v2Tag>| match t {
+        Some(t) => Tags::Id3(t.clone(), Some(t.original_version())),
+        None => Tags::Id3(Id3v2Tag::default(), None),
+    };
+    Ok(match k {
+        Kind::Mp3 => id3(lofty::mpeg::MpegFile::read_from(c, opts).map_err(bad)?.id3v2()),
+        Kind::Wav => id3(lofty::iff::wav::WavFile::read_from(c, opts).map_err(bad)?.id3v2()),
+        Kind::Aiff => id3(lofty::iff::aiff::AiffFile::read_from(c, opts).map_err(bad)?.id3v2()),
+        Kind::Flac => Tags::Vorbis(lofty::flac::FlacFile::read_from(c, opts).map_err(bad)?.vorbis_comments().cloned().unwrap_or_default()),
+        Kind::Mp4 => Tags::Ilst(lofty::mp4::Mp4File::read_from(c, opts).map_err(bad)?.ilst().cloned().unwrap_or_default()),
+    })
+}
+
+/// the fields' values in a tag
+fn values(t: &Tags) -> Values {
+    let mut out = Values::new();
+    for f in FIELDS {
+        let v: Vec<String> = match t {
+            Tags::Id3(t, _) => match f {
+                "comment" => t.comment().map(|c| vec![c.into_owned()]).unwrap_or_default(),
+                // (a 2.3 tag's TYER is read as a TDRC holding text)
+                "year" => t.date().map(|d| vec![d.to_string()]).unwrap_or_else(|| [id3_texts(t, "TDRC"), id3_texts(t, "TYER")].into_iter().find(|v| !v.is_empty()).unwrap_or_default()),
+                _ => id3_texts(t, names(&ID3, f)[0]),
+            },
+            Tags::Vorbis(t) => names(&VORBIS, f).iter().map(|k| t.get_all(k).map(str::to_string).collect::<Vec<_>>()).find(|v| !v.is_empty()).unwrap_or_default(),
+            Tags::Ilst(t) => match f {
+                "track" => match (t.track(), t.track_total()) {
+                    (Some(n), Some(of)) if of > 0 => vec![format!("{n}/{of}")],
+                    (Some(n), _) => vec![n.to_string()],
+                    _ => vec![],
+                },
+                // a genre kept as a number (the old ID3 list): the name it stands for
+                "genre" => mp4_texts(t, "©gen").into_iter().next().map(|g| vec![g]).or_else(|| t.genre().map(|g| vec![g.into_owned()])).unwrap_or_default(),
+                _ => mp4_texts(t, names(&MP4, f)[0]),
+            },
+        };
+        let v: Vec<String> = v.into_iter().filter(|s| !s.is_empty()).collect();
+        if !v.is_empty() {
+            out.insert(f.to_string(), v);
+        }
+    }
+    out
+}
+
+fn id3_texts(t: &Id3v2Tag, id: &str) -> Vec<String> {
+    t.get_texts(&FrameId::Valid(Cow::Owned(id.into()))).map(|v| v.map(str::to_string).collect()).unwrap_or_default()
+}
+
+fn mp4_texts(t: &Ilst, name: &str) -> Vec<String> {
+    let Some(a) = t.get(&mp4_ident(name)) else { return vec![] };
+    a.data()
+        .filter_map(|d| match d {
+            AtomData::UTF8(s) | AtomData::UTF16(s) => Some(s.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// a song's fields as they are in the file
+pub fn read(path: &str) -> Result<Values, String> {
+    let k = kind(path)?;
+    let f = std::fs::File::open(paths::longp(path)).map_err(|e| format!("dubplate can't read it ({e})."))?;
+    Ok(values(&read_tags_from(k, &mut std::io::BufReader::new(f))?))
+}
+
+// --------------------------------------------------------------------------------- the values
+
+/// "7" or "7/12"
+fn track_numbers(s: &str) -> Result<(u32, Option<u32>), String> {
+    let bad = || format!("“{s}” isn't a track number: write it as 7, or 7/12.");
+    let (n, of) = match s.split_once('/') {
+        Some((n, of)) => (n.trim(), Some(of.trim())),
+        None => (s.trim(), None),
+    };
+    let n: u32 = n.parse().map_err(|_| bad())?;
+    let of = of.map(|o| o.parse::<u32>().map_err(|_| bad())).transpose()?;
+    Ok((n, of))
+}
+
+/// a date as ID3v2.3 keeps it: (year, "DDMM", "HHMM") from "2019", "2019-05-03" or
+/// "2019-05-03T21:30" (anything else isn't a date it can split)
+fn date_parts(s: &str) -> Option<(&str, Option<String>, Option<String>)> {
+    let b = s.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b.get(r).is_some_and(|x| x.iter().all(u8::is_ascii_digit));
+    if !digits(0..4) {
+        return None;
+    }
+    match b.len() {
+        4 => Some((&s[..4], None, None)),
+        10 if b[4] == b'-' && b[7] == b'-' && digits(5..7) && digits(8..10) => Some((&s[..4], Some(format!("{}{}", &s[8..10], &s[5..7])), None)),
+        16 if b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[13] == b':' && digits(5..7) && digits(8..10) && digits(11..13) && digits(14..16) => {
+            Some((&s[..4], Some(format!("{}{}", &s[8..10], &s[5..7])), Some(format!("{}{}", &s[11..13], &s[14..16]))))
+        }
+        _ => None,
+    }
+}
+
+/// check what's typed before anything is written: Err(why) for a value the field can't hold
+pub fn check_value(field: &str, value: &str) -> Result<(), String> {
+    if !FIELDS.contains(&field) {
+        return Err(format!("dubplate doesn't change the “{field}” tag."));
+    }
+    let v = value.trim();
+    if v.is_empty() {
+        return Ok(());
+    }
+    match field {
+        "year" if !(v.len() >= 4 && v.as_bytes()[..4].iter().all(u8::is_ascii_digit)) => Err(format!("“{v}” isn't a year: write it as 2019, or 2019-05-03.")),
+        // 7, 7/12, or a record's side and track: A1
+        "track" => {
+            let (n, of) = v.split_once('/').unwrap_or((v, "0"));
+            let n = n.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+            let ok = |x: &str| !x.is_empty() && x.len() <= 6 && x.bytes().all(|c| c.is_ascii_digit());
+            if ok(n) && ok(of.trim()) {
+                Ok(())
+            } else {
+                Err(format!("“{v}” isn't a track number: write it as 7, 7/12 or A1."))
+            }
+        }
+        _ => Ok(()),
+    }
+}
+
+/// a field's name in words
+pub fn label(f: &str) -> &'static str {
+    match f {
+        "title" => "title",
+        "artist" => "artist",
+        "album" => "album",
+        "albumartist" => "album artist",
+        "genre" => "genre",
+        "year" => "year",
+        "track" => "track number",
+        "comment" => "comment",
+        "label" => "label",
+        _ => "tag",
+    }
+}
+
+// ------------------------------------------------------------------------------------ writing
+
+/// the changed song, written beside it until it takes its place
+fn temp_path(path: &str) -> String {
+    paths::join(paths::dirname(path), &format!(".{}.dubplate-tags", paths::basename(path)))
+}
+
+/// removes the written copy unless it took the song's place
+struct Leftover(Option<String>);
+impl Drop for Leftover {
+    fn drop(&mut self) {
+        if let Some(p) = self.0.take() {
+            let _ = std::fs::remove_file(paths::longp(&p));
+        }
+    }
+}
+
+fn stamp(m: &std::fs::Metadata) -> (u64, u64) {
+    let t = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+    (m.len(), t)
+}
+
+/// change some fields of a song (the others stay as they are; a field set to nothing goes).
+/// Ok(None): it already says that.
+pub fn write(path: &str, want: &Values) -> Result<Option<Edit>, String> {
+    let k = kind(path)?;
+    let _one = WRITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let long = paths::longp(path);
+    let meta = std::fs::metadata(&long).map_err(|e| format!("dubplate can't find it ({e})."))?;
+    let was = stamp(&meta);
+    let before = std::fs::read(&long).map_err(|e| format!("dubplate can't read it ({e})."))?;
+    let tags = read_tags(k, &before)?;
+    // an ID3v2.3 tag holds a year (not a date) and one value per field
+    let v23 = match &tags {
+        Tags::Id3(_, Some(Id3v2Version::V2)) => return Err("Its ID3 tag is in an old format (2.2) that dubplate doesn't write.".into()),
+        Tags::Id3(_, v) => *v != Some(Id3v2Version::V4),
+        _ => false,
+    };
+    let now = values(&tags);
+    let mut changes = Values::new();
+    for (f, v) in want {
+        // as given (what's typed is checked and trimmed before it gets here; an undo puts back
+        // exactly what was there, even a value that wouldn't pass that check)
+        if !FIELDS.contains(&f.as_str()) {
+            return Err(format!("dubplate doesn't change the “{f}” tag."));
+        }
+        let mut v: Vec<String> = v.iter().filter(|s| !s.is_empty()).cloned().collect();
+        // an ID3v2.3 date has a day or none: "2019-05" is kept as its year
+        if v23 && f == "year" {
+            v = v.into_iter().map(|s| if s.len() == 7 && date_parts(&s[..4]).is_some() { s[..4].to_string() } else { s }).collect();
+        }
+        if v23 && v.len() > 1 {
+            v = vec![v.join("; ")];
+        }
+        if now.get(f).map_or(&[][..], Vec::as_slice) != v.as_slice() {
+            changes.insert(f.clone(), v);
+        }
+    }
+    if changes.is_empty() {
+        return Ok(None);
+    }
+    if meta.permissions().readonly() {
+        return Err("The file is read-only.".into());
+    }
+    let tmp = temp_path(path);
+    let tmp_long = paths::longp(&tmp);
+    let mut left = Leftover(Some(tmp.clone()));
+    let cant = |e: std::io::Error| format!("dubplate can't write beside it ({e}).");
+    let after = match k {
+        Kind::Mp3 => {
+            let (tag, rest) = split_id3(&before);
+            [id3_splice(tag, &changes)?, rest.to_vec()].concat()
+        }
+        Kind::Wav | Kind::Aiff => riff_splice(&before, k, &changes)?,
+        Kind::Flac => flac_splice(&before, &changes)?,
+        Kind::Mp4 => {
+            let Tags::Ilst(mut t) = tags.clone() else { unreachable!() };
+            for (f, v) in &changes {
+                mp4_set(&mut t, f, v)?;
+            }
+            std::fs::write(&tmp_long, &before).map_err(cant)?;
+            let mut file = std::fs::OpenOptions::new().read(true).write(true).open(&tmp_long).map_err(cant)?;
+            t.save_to(&mut file, WriteOptions::new()).map_err(|e| format!("dubplate couldn't write its tags ({e}); the song is as it was."))?;
+            file.sync_all().map_err(cant)?;
+            drop(file);
+            std::fs::read(&tmp_long).map_err(cant)?
+        }
+    };
+    if k != Kind::Mp4 {
+        // on the disk before it takes the song's place: a crash or a pulled drive never leaves a
+        // half-written song
+        use std::io::Write;
+        let mut file = std::fs::File::create(&tmp_long).map_err(cant)?;
+        file.write_all(&after).and_then(|()| file.sync_all()).map_err(cant)?;
+    }
+    let _ = std::fs::set_permissions(&tmp_long, meta.permissions());
+    // the read-back check, on what's on the disk now
+    let written = std::fs::read(&tmp_long).map_err(cant)?;
+    let changed: Vec<&str> = changes.keys().map(String::as_str).collect();
+    let why = |w: String| format!("{w}, so dubplate left the song as it was.");
+    same_outside(k, &before, &written, &changed).map_err(why)?;
+    let back = values(&read_tags(k, &written).map_err(why)?);
+    for f in FIELDS {
+        let expect = changes.get(f).or_else(|| now.get(f)).filter(|v| !v.is_empty());
+        if back.get(f) != expect {
+            return Err(why(format!("Its {} didn't read back as written", label(f))));
+        }
+    }
+    if k == Kind::Mp4 {
+        same_sound(&long, &tmp_long).map_err(why)?;
+    }
+    // nothing else changed the song meanwhile
+    if std::fs::metadata(&long).map(|m| stamp(&m)).ok() != Some(was) {
+        return Err("It changed while dubplate was writing; try again.".into());
+    }
+    std::fs::rename(&tmp_long, &long).map_err(|e| {
+        if cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32)) {
+            "It's open in another program (a DJ app playing it?): close that and try again.".to_string()
+        } else {
+            format!("dubplate couldn't put the changed song in place ({e}); the song is as it was.")
+        }
+    })?;
+    left.0 = None;
+    let m = crate::changes::made(path).unwrap_or_default();
+    let before_vals = changes.keys().map(|f| (f.clone(), now.get(f).cloned().unwrap_or_default())).collect();
+    Ok(Some(Edit { path: path.to_string(), before: before_vals, after: changes, size: m.size, mtime: m.mtime, was }))
+}
+
+/// put a change back, while the song is still as the change left it. Err(why) when it isn't.
+pub fn undo(e: &Edit) -> Result<Option<Edit>, String> {
+    let m = crate::changes::made(&e.path).ok_or("It isn't there any more.")?;
+    if m.size != e.size || m.mtime != e.mtime {
+        return Err("It changed since (another program wrote to it), so it was left as it is.".into());
+    }
+    write(&e.path, &e.before)
+}
+
+/// set a field in an M4A's tag (no values: take it out)
+fn mp4_set(t: &mut Ilst, field: &str, vals: &[String]) -> Result<(), String> {
+    for n in names(&MP4, field) {
+        t.remove(&mp4_ident(n)).for_each(drop);
+    }
+    if vals.is_empty() {
+        return Ok(());
+    }
+    if field == "track" {
+        let (n, of) = track_numbers(&vals[0])?;
+        t.set_track(n);
+        if let Some(of) = of {
+            t.set_track_total(of);
+        }
+    } else {
+        t.insert(Atom::new(mp4_ident(names(&MP4, field)[0]), AtomData::UTF8(vals.join("; "))));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------- ID3 tags, written here
+
+/// a new ID3 frame
+fn id3_frame(ver: u8, id: &str, data: &[u8]) -> Vec<u8> {
+    let n = data.len() as u32;
+    let size = if ver == 4 { [(n >> 21) as u8 & 0x7F, (n >> 14) as u8 & 0x7F, (n >> 7) as u8 & 0x7F, n as u8 & 0x7F] } else { n.to_be_bytes() };
+    [id.as_bytes(), &size, &[0, 0], data].concat()
+}
+
+/// text the way the tag's version keeps it: (encoding, bytes). 2.4: UTF-8. 2.3: Latin-1 where
+/// that's enough, else UTF-16 with its byte-order mark.
+fn id3_encode(ver: u8, s: &str) -> (u8, Vec<u8>) {
+    if ver == 4 {
+        (3, s.as_bytes().to_vec())
+    } else if s.chars().all(|c| (c as u32) < 0x100) {
+        (0, s.chars().map(|c| c as u8).collect())
+    } else {
+        (1, [0xFF, 0xFE].into_iter().chain(s.encode_utf16().flat_map(u16::to_le_bytes)).collect())
+    }
+}
+
+/// the frames that hold a field's new values
+fn id3_new_frames(ver: u8, field: &str, vals: &[String], lang: &[u8], t: &Takes) -> Vec<u8> {
+    if vals.is_empty() {
+        return vec![];
+    }
+    let text = |id: &str, value: &str| {
+        let (enc, text) = id3_encode(ver, value);
+        id3_frame(ver, id, &[&[enc][..], &text].concat())
+    };
+    match field {
+        // 2.3: the year, its day and month, its time, each in its own frame
+        "year" if t.year.len() > 1 => match date_parts(&vals[0]) {
+            Some((y, dm, hm)) => [Some(text("TYER", y)), dm.map(|x| text("TDAT", &x)), hm.map(|x| text("TIME", &x))].into_iter().flatten().flatten().collect(),
+            None => text("TYER", &vals.join("; ")),
+        },
+        "year" => text(t.year[0], &vals.join("; ")),
+        "comment" => {
+            let (enc, text) = id3_encode(ver, &vals.join("; "));
+            // the description: none (empty, ended)
+            let desc: &[u8] = match enc {
+                1 => &[0xFF, 0xFE, 0, 0],
+                _ => &[0],
+            };
+            id3_frame(ver, "COMM", &[&[enc][..], lang, desc, &text].concat())
+        }
+        f => text(names(&ID3, f)[0], &if ver == 4 { vals.join("\0") } else { vals.join("; ") }),
+    }
+}
+
+/// which frames of a tag a changed field replaces: those its value is read from. A field also
+/// kept under another name (a 2.4 tag's stray TYER beside its TDRC, a comment in a second
+/// language) keeps that as it is.
+struct Takes {
+    /// 2.3: TYER, TDAT and TIME (read as one date); 2.4: TDRC, or TYER where that's all it has
+    year: &'static [&'static str],
+    /// the comment: the first one without a description, in its language
+    comment_lang: Option<String>,
+}
+
+fn takes(ver: u8, frames: &[Id3Frame]) -> Takes {
+    let has = |id: &str| frames.iter().any(|f| f.id == id);
+    let year: &[&str] = if ver != 4 {
+        &["TYER", "TDAT", "TIME"]
+    } else if has("TDRC") || !has("TYER") {
+        &["TDRC"]
+    } else {
+        &["TYER"]
+    };
+    let comment_lang = frames.iter().find_map(|f| match &f.part {
+        Part::Words(w) if f.id == "COMM" && w.get(1).is_none_or(String::is_empty) => Some(w.first().cloned().unwrap_or_default()),
+        _ => None,
+    });
+    // none yet: a new one is written in English
+    Takes { year, comment_lang: comment_lang.or_else(|| Some("eng".into())) }
+}
+
+impl Takes {
+    /// the field a frame belongs to, if it's one being changed. The comment field is the comment
+    /// without a description: iTunes' and the DJ apps' named comments aren't it.
+    fn field_of<'a>(&self, f: &Id3Frame, changed: &[&'a str]) -> Option<&'a str> {
+        changed.iter().copied().find(|field| match *field {
+            "year" => self.year.contains(&f.id.as_str()),
+            "comment" => f.id == "COMM" && matches!(&f.part, Part::Words(w) if w.get(1).is_none_or(String::is_empty) && w.first() == self.comment_lang.as_ref()),
+            other => names(&ID3, other)[0] == f.id,
+        })
+    }
+}
+
+/// an ID3 tag with the changed fields' frames replaced (in the place of the first old one, else
+/// at the end); every other frame is copied as it was. The tag keeps its size where the new
+/// frames fit in its padding.
+fn id3_splice(tag: &[u8], changes: &Values) -> Result<Vec<u8>, String> {
+    let (ver, frames, space) = if tag.is_empty() { (3, vec![], 0) } else { id3_frames(tag)? };
+    let changed: Vec<&str> = changes.keys().map(String::as_str).collect();
+    let t = takes(ver, &frames);
+    let lang_of = |f: &Id3Frame| match &f.part {
+        Part::Words(w) if w.first().is_some_and(|l| l.len() == 3 && l.is_ascii()) => w[0].as_bytes().to_vec(),
+        _ => b"eng".to_vec(),
+    };
+    let mut body = Vec::new();
+    let mut placed: Vec<&str> = Vec::new();
+    for f in &frames {
+        match t.field_of(f, &changed) {
+            Some(field) => {
+                if !placed.contains(&field) {
+                    body.extend(id3_new_frames(ver, field, &changes[field], &lang_of(f), &t));
+                    placed.push(field);
+                }
+            }
+            None => body.extend(&f.whole),
+        }
+    }
+    for field in &changed {
+        if !placed.contains(field) {
+            body.extend(id3_new_frames(ver, field, &changes[*field], b"eng", &t));
+        }
+    }
+    let pad = if body.len() <= space { space - body.len() } else { 2048 };
+    let n = (body.len() + pad) as u32;
+    if n >= 1 << 28 {
+        return Err("Its ID3 tag would be too big".into());
+    }
+    let size = [(n >> 21) as u8 & 0x7F, (n >> 14) as u8 & 0x7F, (n >> 7) as u8 & 0x7F, n as u8 & 0x7F];
+    Ok([&b"ID3"[..], &[ver, 0, 0], &size, &body, &vec![0; pad]].concat())
+}
+
+/// a WAV or AIFF with its ID3 chunk's tag changed (a new chunk at the end, where it had none);
+/// every other chunk copied as it was
+fn riff_splice(b: &[u8], k: Kind, changes: &Values) -> Result<Vec<u8>, String> {
+    let r = riff(b, k)?;
+    let tags: Vec<&Chunk> = r.chunks.iter().filter(|c| is_tag_chunk(c.id)).collect();
+    if tags.len() > 1 {
+        return Err("It has two ID3 tags, so dubplate left the song as it was.".into());
+    }
+    let tag = id3_splice(tags.first().map_or(&[][..], |c| c.body), changes)?;
+    let wav = k == Kind::Wav;
+    let size = |n: usize| if wav { (n as u32).to_le_bytes() } else { (n as u32).to_be_bytes() };
+    let chunk = |id: &[u8]| {
+        let mut c = [id, &size(tag.len())[..], &tag].concat();
+        if tag.len() % 2 == 1 {
+            c.push(0);
+        }
+        c
+    };
+    let mut out = Vec::with_capacity(b.len() + tag.len());
+    out.extend(r.magic);
+    out.extend([0; 4]);
+    out.extend(r.form);
+    for c in &r.chunks {
+        out.extend(if is_tag_chunk(c.id) { chunk(c.id) } else { c.whole.to_vec() });
+    }
+    if tags.is_empty() {
+        out.extend(chunk(if wav { b"id3 " } else { b"ID3 " }));
+    }
+    if out.len() - 8 > u32::MAX as usize {
+        return Err("It's too big for its file type".into());
+    }
+    let n = size(out.len() - 8);
+    out[4..8].copy_from_slice(&n);
+    out.extend(r.after);
+    Ok(out)
+}
+
+fn is_tag_chunk(id: &[u8]) -> bool {
+    id.eq_ignore_ascii_case(b"id3 ")
+}
+
+/// a FLAC with the changed fields' comments replaced; every other comment, block (cover art,
+/// seek table, cue sheet, application data) and the sound copied as they were. The padding
+/// grows or shrinks to keep the sound where it was, when it can.
+fn flac_splice(b: &[u8], changes: &Values) -> Result<Vec<u8>, String> {
+    let f = flac(b)?;
+    let at: Vec<usize> = f.blocks.iter().enumerate().filter(|(_, (t, _))| *t == 4).map(|(i, _)| i).collect();
+    if at.len() > 1 {
+        return Err("It has two comment blocks, so dubplate left the song as it was.".into());
+    }
+    let old = at.first().map(|&i| f.blocks[i].1);
+    let new = vorbis_splice(old, changes)?;
+    let grows = new.len() as i64 - old.map_or(-4, |o| o.len() as i64);
+    let mut blocks: Vec<(u8, Cow<[u8]>)> = f.blocks.iter().map(|(t, x)| (*t, Cow::Borrowed(*x))).collect();
+    match at.first() {
+        Some(&i) => blocks[i].1 = Cow::Owned(new),
+        None => blocks.insert(1.min(blocks.len()), (4, Cow::Owned(new))),
+    }
+    if let Some(p) = blocks.iter_mut().find(|(t, _)| *t == 1) {
+        let n = p.1.len() as i64 - grows;
+        if n >= 0 {
+            p.1 = Cow::Owned(vec![0; n as usize]);
+        }
+    }
+    let mut out = Vec::with_capacity(b.len() + 4096);
+    out.extend(f.before);
+    out.extend(b"fLaC");
+    let last = blocks.len() - 1;
+    for (i, (t, body)) in blocks.iter().enumerate() {
+        let n = body.len();
+        if n >= 1 << 24 {
+            return Err("Its comments would be too big".into());
+        }
+        out.push(t | if i == last { 0x80 } else { 0 });
+        out.extend([(n >> 16) as u8, (n >> 8) as u8, n as u8]);
+        out.extend(body.iter());
+    }
+    out.extend(f.audio);
+    Ok(out)
+}
+
+/// a Vorbis comment block with the changed fields' comments replaced (in the place of the first
+/// old one, under the name it had; else at the end); the others copied as they were
+fn vorbis_splice(old: Option<&[u8]>, changes: &Values) -> Result<Vec<u8>, String> {
+    let bad = || "Its FLAC comments can't be read safely".to_string();
+    let (vendor, entries): (&[u8], Vec<&[u8]>) = match old {
+        Some(b) => vorbis_raw(b).ok_or_else(bad)?,
+        None => (b"dubplate", vec![]),
+    };
+    let keys: Vec<String> = entries.iter().map(|e| vorbis_key(e)).collect();
+    let active: Vec<(&str, &str)> = changes.keys().map(|f| (f.as_str(), vorbis_active(&keys, f))).collect();
+    let field_of = |e: &[u8]| -> Option<&str> {
+        let key = vorbis_key(e);
+        active.iter().find(|(_, k)| *k == key).map(|(f, _)| *f)
+    };
+    let new_entries = |field: &str, key: &[u8]| -> Vec<Vec<u8>> { changes[field].iter().map(|v| [key, b"=", v.as_bytes()].concat()).collect() };
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    let mut placed: Vec<&str> = Vec::new();
+    for e in &entries {
+        match field_of(e) {
+            Some(field) => {
+                if !placed.contains(&field) {
+                    let key = e.split(|&c| c == b'=').next().unwrap_or_default();
+                    out.extend(new_entries(field, key));
+                    placed.push(field);
+                }
+            }
+            None => out.push(e.to_vec()),
+        }
+    }
+    for field in changes.keys() {
+        if !placed.contains(&field.as_str()) {
+            out.extend(new_entries(field, vorbis_active(&keys, field).as_bytes()));
+        }
+    }
+    let mut b = Vec::new();
+    b.extend((vendor.len() as u32).to_le_bytes());
+    b.extend(vendor);
+    b.extend((out.len() as u32).to_le_bytes());
+    for e in out {
+        b.extend((e.len() as u32).to_le_bytes());
+        b.extend(e);
+    }
+    Ok(b)
+}
+
+/// an entry's name, in capitals ("artist=X" → "ARTIST")
+fn vorbis_key(e: &[u8]) -> String {
+    String::from_utf8_lossy(e.split(|&c| c == b'=').next().unwrap_or_default()).to_ascii_uppercase()
+}
+
+/// the name a field's value is read from in these comments (the first of its names there);
+/// another name it's also kept under stays as it is
+fn vorbis_active(keys: &[String], field: &str) -> &'static str {
+    let n = names(&VORBIS, field);
+    n.iter().copied().find(|k| keys.iter().any(|x| x == k)).unwrap_or(n[0])
+}
+
+/// a Vorbis comment block's vendor and entries ("KEY=value"), as stored
+fn vorbis_raw(b: &[u8]) -> Option<(&[u8], Vec<&[u8]>)> {
+    let vlen = le32(b.get(..4)?) as usize;
+    let vendor = b.get(4..4 + vlen)?;
+    let mut pos = 4 + vlen;
+    let count = le32(b.get(pos..pos + 4)?) as usize;
+    pos += 4;
+    let mut entries = Vec::with_capacity(count.min(4096));
+    for _ in 0..count {
+        let n = le32(b.get(pos..pos + 4)?) as usize;
+        entries.push(b.get(pos + 4..pos + 4 + n)?);
+        pos += 4 + n;
+    }
+    Some((vendor, entries))
+}
+
+// ------------------------------------------------------------------------- the read-back check
+
+/// everything outside the changed fields is the same in `a` (the song) and `b` (the changed one)
+fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), String> {
+    match k {
+        Kind::Mp3 => {
+            let (ta, ra) = split_id3(a);
+            let (tb, rb) = split_id3(b);
+            if ra != rb {
+                return Err("Its sound would have changed".into());
+            }
+            same_id3(ta, tb, changed)
+        }
+        Kind::Wav | Kind::Aiff => {
+            let (ra, rb) = (riff(a, k)?, riff(b, k)?);
+            fn rest<'a>(r: &Riff<'a>) -> Vec<(&'a [u8], &'a [u8])> {
+                r.chunks.iter().filter(|c| !is_tag_chunk(c.id)).map(|c| (c.id, c.body)).collect()
+            }
+            if ra.form != rb.form || rest(&ra) != rest(&rb) || ra.after != rb.after {
+                return Err("Its sound or another part of the file would have changed".into());
+            }
+            fn tag<'a>(r: &Riff<'a>) -> &'a [u8] {
+                r.chunks.iter().find(|c| is_tag_chunk(c.id)).map_or(&[][..], |c| c.body)
+            }
+            same_id3(tag(&ra), tag(&rb), changed)
+        }
+        Kind::Flac => {
+            let (fa, fb) = (flac(a)?, flac(b)?);
+            if fa.before != fb.before || fa.audio != fb.audio {
+                return Err("Its sound would have changed".into());
+            }
+            fn others<'a>(f: &Flac<'a>) -> Vec<(u8, &'a [u8])> {
+                let mut v: Vec<(u8, &[u8])> = f.blocks.iter().filter(|(t, _)| *t != 1 && *t != 4).copied().collect();
+                v.sort();
+                v
+            }
+            if others(&fa) != others(&fb) {
+                return Err("Its cover art or another part of the file would have changed".into());
+            }
+            let entries_of = |f: &Flac<'_>| -> Vec<String> {
+                f.blocks.iter().find(|(t, _)| *t == 4).and_then(|b| vorbis_raw(b.1)).map(|(_, e)| e.iter().map(|x| vorbis_key(x)).collect()).unwrap_or_default()
+            };
+            // the names the change may replace: the same ones as the splice
+            let before_keys = entries_of(&fa);
+            let keys: Vec<&str> = changed.iter().map(|f| vorbis_active(&before_keys, f)).collect();
+            let kept = |f: &Flac<'_>| -> Result<Vec<(String, String)>, String> {
+                let Some(block) = f.blocks.iter().find(|(t, _)| *t == 4) else { return Ok(vec![]) };
+                let (_, entries) = vorbis_raw(block.1).ok_or("Its FLAC comments can't be read safely")?;
+                let mut v: Vec<(String, String)> = entries
+                    .iter()
+                    .map(|e| {
+                        let e = String::from_utf8_lossy(e);
+                        let (k, v) = e.split_once('=').unwrap_or((&e, ""));
+                        (k.to_ascii_uppercase(), v.to_string())
+                    })
+                    .filter(|(k, _)| !keys.contains(&k.as_str()))
+                    .collect();
+                v.sort();
+                Ok(v)
+            };
+            let (ka, kb) = (kept(&fa)?, kept(&fb)?);
+            if ka != kb {
+                let what = ka.iter().find(|e| !kb.contains(e)).or_else(|| kb.iter().find(|e| !ka.contains(e))).map_or("?", |(k, _)| k.as_str());
+                return Err(format!("Its {what} tag would have changed"));
+            }
+            Ok(())
+        }
+        Kind::Mp4 => {
+            if mdat(a)? != mdat(b)? {
+                return Err("Its sound would have changed".into());
+            }
+            let idents: Vec<AtomIdent> = changed.iter().flat_map(|f| names(&MP4, f)).map(|n| mp4_ident(n)).collect();
+            let keep = |bytes: &[u8]| -> Result<Vec<String>, String> {
+                let Tags::Ilst(t) = read_tags(Kind::Mp4, bytes)? else { return Ok(vec![]) };
+                let mut v: Vec<String> = t.into_iter().filter(|a| !idents.contains(a.ident())).map(|a| format!("{a:?}")).collect();
+                v.sort();
+                Ok(v)
+            };
+            if keep(a)? != keep(b)? {
+                return Err("Another of its tags would have changed".into());
+            }
+            Ok(())
+        }
+    }
+}
+
+/// an MP3's ID3v2 tag at its start (with its padding), and the rest of the file
+fn split_id3(b: &[u8]) -> (&[u8], &[u8]) {
+    if b.len() >= 10 && &b[..3] == b"ID3" {
+        let footer = if b[5] & 0x10 != 0 { 10 } else { 0 };
+        let n = (10 + syncsafe(&b[6..10]) as usize + footer).min(b.len());
+        return (&b[..n], &b[n..]);
+    }
+    (&[], b)
+}
+
+fn syncsafe(b: &[u8]) -> u32 {
+    b.iter().fold(0u32, |n, x| (n << 7) | u32::from(x & 0x7F))
+}
+
+fn be32(b: &[u8]) -> u32 {
+    u32::from_be_bytes([b[0], b[1], b[2], b[3]])
+}
+
+fn le32(b: &[u8]) -> u32 {
+    u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+}
+
+/// undo ID3's "unsynchronisation" (a 0 put after every 0xFF)
+fn deunsync(b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        out.push(b[i]);
+        if b[i] == 0xFF && b.get(i + 1) == Some(&0) {
+            i += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// what an ID3 frame holds: its words (text frames, comments, lyrics, user text and links), or
+/// its bytes
+#[derive(PartialEq, Eq, PartialOrd, Ord, Debug, Clone)]
+enum Part {
+    Words(Vec<String>),
+    Bytes(Vec<u8>),
+}
+
+/// a frame of an ID3 tag, as it's stored
+struct Id3Frame {
+    id: String,
+    /// the whole frame, header and all, to copy as it is
+    whole: Vec<u8>,
+    part: Part,
+}
+
+/// an ID3v2 tag's version, frames, and the room its frames have (with the padding), read
+/// straight from the file
+fn id3_frames(tag: &[u8]) -> Result<(u8, Vec<Id3Frame>, usize), String> {
+    if tag.is_empty() {
+        return Ok((0, vec![], 0));
+    }
+    let unreadable = || "Its ID3 tag can't be read safely".to_string();
+    if tag.len() < 10 || &tag[..3] != b"ID3" {
+        return Err(unreadable());
+    }
+    let (ver, flags) = (tag[3], tag[5]);
+    if !(3..=4).contains(&ver) {
+        return Err(format!("Its ID3 tag is in an old format (2.{ver}) that dubplate doesn't write"));
+    }
+    let end = (10 + syncsafe(&tag[6..10]) as usize).min(tag.len());
+    let body: Cow<[u8]> = if ver == 3 && flags & 0x80 != 0 { Cow::Owned(deunsync(&tag[10..end])) } else { Cow::Borrowed(&tag[10..end]) };
+    let mut pos = 0usize;
+    if flags & 0x40 != 0 && body.len() >= 4 {
+        pos = if ver == 3 { 4 + be32(&body[..4]) as usize } else { syncsafe(&body[..4]) as usize };
+    }
+    let mut out = Vec::new();
+    while pos + 10 <= body.len() {
+        let id = &body[pos..pos + 4];
+        if !id.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) {
+            break; // the padding (or something no reader goes past either)
+        }
+        let raw = &body[pos + 4..pos + 8];
+        // iTunes once wrote 2.4 sizes without the 7-bit coding
+        let size = if ver == 4 && raw.iter().all(|b| b & 0x80 == 0) { syncsafe(raw) } else { be32(raw) } as usize;
+        let f2 = body[pos + 9];
+        let start = pos + 10;
+        let Some(data) = body.get(start..start + size) else { return Err(unreadable()) };
+        let whole = body[pos..start + size].to_vec();
+        pos = start + size;
+        let id = String::from_utf8_lossy(id).into_owned();
+        // compressed or encrypted: kept as it is
+        let packed = if ver == 4 { f2 & 0x0C != 0 } else { f2 & 0xC0 != 0 };
+        let mut data: Cow<[u8]> = Cow::Borrowed(data);
+        if ver == 4 && !packed {
+            if f2 & 0x01 != 0 && data.len() >= 4 {
+                data = Cow::Owned(data[4..].to_vec());
+            }
+            if f2 & 0x02 != 0 {
+                data = Cow::Owned(deunsync(&data));
+            }
+        }
+        let wordy = id.starts_with('T') || id == "WXXX" || id == "COMM" || id == "USLT";
+        let part = if wordy && !packed && !data.is_empty() { Part::Words(id3_words(&id, &data)) } else { Part::Bytes(data.into_owned()) };
+        out.push(Id3Frame { id, whole, part });
+    }
+    Ok((ver, out, body.len()))
+}
+
+/// the words in a text frame: [language,] the strings it holds (a description first, where it
+/// has one), trailing empty ones left out
+fn id3_words(id: &str, d: &[u8]) -> Vec<String> {
+    let enc = d[0];
+    let (lang, text) = if (id == "COMM" || id == "USLT") && d.len() >= 4 { (Some(String::from_utf8_lossy(&d[1..4]).into_owned()), &d[4..]) } else { (None, &d[1..]) };
+    let s: String = match enc {
+        1 | 2 => {
+            let mut big = enc == 2;
+            let mut units = Vec::with_capacity(text.len() / 2);
+            for p in text.as_chunks::<2>().0 {
+                let u = u16::from_be_bytes(*p);
+                match u {
+                    0xFEFF => big = true,
+                    0xFFFE => big = false,
+                    _ => units.push(if big { u } else { u.swap_bytes() }),
+                }
+            }
+            String::from_utf16_lossy(&units)
+        }
+        3 => String::from_utf8_lossy(text).into_owned(),
+        _ => text.iter().map(|&b| char::from(b)).collect(),
+    };
+    let mut parts: Vec<String> = s.split('\0').map(str::to_string).collect();
+    while parts.last().is_some_and(String::is_empty) && parts.len() > 1 {
+        parts.pop();
+    }
+    if parts.len() == 1 && parts[0].is_empty() {
+        parts.clear();
+    }
+    lang.into_iter().chain(parts).collect()
+}
+
+/// the frames of two ID3 tags are the same, apart from the changed fields'
+fn same_id3(a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), String> {
+    let (va, fa, _) = id3_frames(a)?;
+    let (vb, fb, _) = id3_frames(b)?;
+    if va != 0 && va != vb {
+        return Err(format!("Its ID3 tag would have gone from version 2.{va} to 2.{vb}"));
+    }
+    // the frames the change may replace: the same ones as the splice
+    let t = takes(if va == 0 { 3 } else { va }, &fa);
+    let keep = |f: &[Id3Frame]| -> Vec<(String, Part)> {
+        let mut v: Vec<(String, Part)> = f.iter().filter(|x| t.field_of(x, changed).is_none()).map(|x| (x.id.clone(), x.part.clone())).collect();
+        v.sort();
+        v
+    };
+    let (ka, kb) = (keep(&fa), keep(&fb));
+    if ka != kb {
+        let what = ka.iter().find(|x| !kb.contains(x)).or_else(|| kb.iter().find(|x| !ka.contains(x))).map_or("?", |(id, _)| id.as_str());
+        return Err(format!("Its {what} tag data would have changed"));
+    }
+    Ok(())
+}
+
+/// a WAV (RIFF) or AIFF (FORM) file's chunks, in their order
+struct Riff<'a> {
+    magic: &'a [u8],
+    form: &'a [u8],
+    chunks: Vec<Chunk<'a>>,
+    /// anything after the container (some taggers put an ID3 tag there)
+    after: &'a [u8],
+}
+
+struct Chunk<'a> {
+    id: &'a [u8],
+    body: &'a [u8],
+    /// header, body and the pad byte after an odd-sized body
+    whole: &'a [u8],
+}
+
+fn riff(b: &[u8], k: Kind) -> Result<Riff<'_>, String> {
+    let bad = || "Its file layout can't be read safely".to_string();
+    let wav = k == Kind::Wav;
+    if b.len() < 12 || (wav && &b[..4] != b"RIFF") || (!wav && &b[..4] != b"FORM") {
+        return Err(bad());
+    }
+    let size = if wav { le32(&b[4..8]) } else { be32(&b[4..8]) } as usize;
+    let end = (8 + size).min(b.len());
+    let mut r = Riff { magic: &b[..4], form: &b[8..12], chunks: vec![], after: &b[end..] };
+    let mut pos = 12;
+    while pos + 8 <= end {
+        let n = if wav { le32(&b[pos + 4..pos + 8]) } else { be32(&b[pos + 4..pos + 8]) } as usize;
+        let body = b.get(pos + 8..pos + 8 + n).filter(|_| pos + 8 + n <= end).ok_or_else(bad)?;
+        let next = (pos + 8 + n + (n & 1)).min(end);
+        r.chunks.push(Chunk { id: &b[pos..pos + 4], body, whole: &b[pos..next] });
+        pos = next;
+    }
+    Ok(r)
+}
+
+/// a FLAC's parts: what's before "fLaC" (a stray ID3 tag), its metadata blocks in their order
+/// (type, body), and the sound
+struct Flac<'a> {
+    before: &'a [u8],
+    blocks: Vec<(u8, &'a [u8])>,
+    audio: &'a [u8],
+}
+
+fn flac(b: &[u8]) -> Result<Flac<'_>, String> {
+    let bad = || "Its FLAC layout can't be read safely".to_string();
+    let start = split_id3(b).0.len();
+    if b.get(start..start + 4) != Some(b"fLaC") {
+        return Err(bad());
+    }
+    let mut f = Flac { before: &b[..start], blocks: vec![], audio: &[] };
+    let mut pos = start + 4;
+    loop {
+        let h = b.get(pos..pos + 4).ok_or_else(bad)?;
+        let (last, ty, n) = (h[0] & 0x80 != 0, h[0] & 0x7F, (usize::from(h[1]) << 16) | (usize::from(h[2]) << 8) | usize::from(h[3]));
+        f.blocks.push((ty, b.get(pos + 4..pos + 4 + n).ok_or_else(bad)?));
+        pos += 4 + n;
+        if last {
+            break;
+        }
+    }
+    f.audio = &b[pos..];
+    Ok(f)
+}
+
+/// an MP4's sound: what its "mdat" boxes hold
+fn mdat(b: &[u8]) -> Result<Vec<&[u8]>, String> {
+    let bad = || "Its MP4 layout can't be read safely".to_string();
+    let mut out = vec![];
+    let mut pos = 0usize;
+    while pos + 8 <= b.len() {
+        let mut n = be32(&b[pos..pos + 4]) as usize;
+        let mut head = 8;
+        if n == 1 {
+            let x = b.get(pos + 8..pos + 16).ok_or_else(bad)?;
+            n = usize::try_from(u64::from_be_bytes(x.try_into().unwrap_or_default())).unwrap_or(usize::MAX);
+            head = 16;
+        } else if n == 0 {
+            n = b.len() - pos;
+        }
+        if n < head {
+            return Err(bad());
+        }
+        let end = pos.saturating_add(n).min(b.len());
+        if &b[pos + 4..pos + 8] == b"mdat" {
+            out.push(&b[pos + head..end]);
+        }
+        pos = end;
+    }
+    Ok(out)
+}
+
+/// an M4A's sound decodes the same from both files (its boxes say where the sound is: moved
+/// wrongly, the changed file would play noise)
+fn same_sound(a: &str, b: &str) -> Result<(), String> {
+    let dec = |p: &str| rbl_audio::decode_mono(std::path::Path::new(p), Some(20.0)).map(|x| x.samples);
+    match (dec(a), dec(b)) {
+        (Ok(x), Ok(y)) if x == y => Ok(()),
+        (Err(_), _) => Ok(()), // the song itself doesn't decode here: nothing to compare against
+        _ => Err("Its sound didn't decode the same from the changed file".into()),
+    }
+}
+
+// --------------------------------------------------------------------------- many songs at once
+
+/// what writing to several songs did
+#[derive(Default, Debug)]
+pub struct Outcome {
+    pub edits: Vec<Edit>,
+    /// songs that already said that
+    pub same: usize,
+    /// (path, why)
+    pub failed: Vec<(String, String)>,
+}
+
+/// set the same fields on every song (`each` is told which one is next)
+pub fn write_all(paths: &[String], want: &Values, mut each: impl FnMut(usize, &str)) -> Outcome {
+    let mut o = Outcome::default();
+    for (i, p) in paths.iter().enumerate() {
+        each(i, p);
+        match write(p, want) {
+            Ok(Some(e)) => o.edits.push(e),
+            Ok(None) => o.same += 1,
+            Err(e) => o.failed.push((p.clone(), e)),
+        }
+    }
+    o
+}
+
+/// put a change back on every song it changed, where the song is still as it left it:
+/// (the songs put back, (path, why) for those left as they are)
+pub fn undo_all(edits: &[Edit], mut each: impl FnMut(usize, &str)) -> (Vec<Edit>, Vec<(String, String)>) {
+    let (mut back, mut left) = (Vec::new(), Vec::new());
+    for (i, e) in edits.iter().enumerate() {
+        each(i, &e.path);
+        match undo(e) {
+            Ok(Some(done)) => back.push(done),
+            Ok(None) => {}
+            Err(why) => left.push((e.path.clone(), why)),
+        }
+    }
+    (back, left)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lofty::id3::v2::{Frame, TextInformationFrame};
+    use lofty::TextEncoding;
+
+    fn vals(pairs: &[(&str, &str)]) -> Values {
+        pairs.iter().map(|(k, v)| (k.to_string(), if v.is_empty() { vec![] } else { vec![v.to_string()] })).collect()
+    }
+
+    /// a short silent WAV, so lofty and the checks have a real file
+    fn wav(path: &std::path::Path) {
+        let mut w = b"RIFF".to_vec();
+        w.extend((36u32 + 8000).to_le_bytes().iter().chain(b"WAVEfmt ").chain(&16u32.to_le_bytes()));
+        w.extend([1, 0, 1, 0]);
+        w.extend(8000u32.to_le_bytes().iter().chain(&16000u32.to_le_bytes()).chain(&[2, 0, 16, 0]).chain(b"data"));
+        w.extend(8000u32.to_le_bytes());
+        w.extend((0..8000u32).map(|i| (i % 251) as u8));
+        std::fs::write(path, w).unwrap();
+    }
+
+    /// an MP3 made of a few silent frames, with an ID3v2.3 tag holding Serato's and Traktor's data
+    fn mp3(path: &std::path::Path) {
+        use lofty::id3::v2::{BinaryFrame, GeneralEncapsulatedObject};
+        let mut audio = Vec::new();
+        for _ in 0..20 {
+            // MPEG-1 layer 3, 128 kbps, 44.1 kHz: 417-byte frames
+            let mut f = vec![0xFF, 0xFB, 0x90, 0x64];
+            f.resize(417, 0x55);
+            audio.extend(f);
+        }
+        std::fs::write(path, &audio).unwrap();
+        let mut t = Id3v2Tag::default();
+        t.set_title("Old Title".into());
+        t.set_artist("Artist".into());
+        t.set_genre("Hard Trance".into());
+        t.insert(Frame::Text(TextInformationFrame::new(FrameId::Valid("TBPM".into()), TextEncoding::Latin1, "150")));
+        t.insert(Frame::Text(TextInformationFrame::new(FrameId::Valid("TKEY".into()), TextEncoding::Latin1, "8A")));
+        let g = GeneralEncapsulatedObject::new(TextEncoding::Latin1, Some("application/octet-stream".into()), None, Some("Serato Markers2".into()), vec![1, 2, 3, 0, 255, 0, 7]);
+        t.insert(Frame::Binary(BinaryFrame::new(FrameId::Valid("GEOB".into()), g.as_bytes(WriteOptions::default()).unwrap())));
+        t.insert(Frame::Binary(BinaryFrame::new(FrameId::Valid("PRIV".into()), b"TRAKTOR4\0\x01\x02\x03\xff".to_vec())));
+        t.save_to_path(path, WriteOptions::new().use_id3v23(true)).unwrap();
+    }
+
+    #[test]
+    fn an_mp3_keeps_its_dj_data_and_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("song.mp3");
+        mp3(&p);
+        let path = p.to_string_lossy().into_owned();
+        let raw_before = std::fs::read(&p).unwrap();
+        let (_, frames_before, _) = id3_frames(split_id3(&raw_before).0).unwrap();
+        assert_eq!(raw_before[3], 3, "made as ID3v2.3");
+
+        let e = write(&path, &vals(&[("title", "New Title"), ("label", "Dark Label"), ("year", "2019"), ("comment", "hype 9")])).unwrap().unwrap();
+        assert_eq!(e.before["title"], ["Old Title"]);
+        assert!(e.before["label"].is_empty());
+        let now = read(&path).unwrap();
+        assert_eq!(now["title"], ["New Title"]);
+        assert_eq!(now["label"], ["Dark Label"]);
+        assert_eq!(now["year"], ["2019"]);
+        assert_eq!(now["genre"], ["Hard Trance"], "untouched");
+        let raw = std::fs::read(&p).unwrap();
+        assert_eq!(raw[3], 3, "still ID3v2.3");
+        let (_, frames, _) = id3_frames(split_id3(&raw).0).unwrap();
+        for id in ["GEOB", "PRIV", "TBPM", "TKEY"] {
+            let whole = |f: &[Id3Frame]| f.iter().find(|f| f.id == id).map(|f| f.whole.clone());
+            assert!(whole(&frames).is_some());
+            assert_eq!(whole(&frames), whole(&frames_before), "{id} kept byte for byte");
+        }
+        assert_eq!(split_id3(&raw).1, split_id3(&raw_before).1, "the sound is the same bytes");
+        assert!(!std::path::Path::new(&temp_path(&path)).exists(), "no copy left beside it");
+
+        // the same again: nothing to do
+        assert!(write(&path, &vals(&[("title", "New Title")])).unwrap().is_none());
+        // undo puts it back, label and all
+        undo(&e).unwrap();
+        let back = read(&path).unwrap();
+        assert_eq!(back["title"], ["Old Title"]);
+        assert!(!back.contains_key("label") && !back.contains_key("year") && !back.contains_key("comment"));
+        let (_, frames, _) = id3_frames(split_id3(&std::fs::read(&p).unwrap()).0).unwrap();
+        assert!(frames.iter().any(|f| f.id == "GEOB"));
+    }
+
+    #[test]
+    fn undo_leaves_a_song_changed_since() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("song.mp3");
+        mp3(&p);
+        let path = p.to_string_lossy().into_owned();
+        let e = write(&path, &vals(&[("genre", "Techno")])).unwrap().unwrap();
+        // another tagger writes to it afterwards
+        let mut e2 = e.clone();
+        e2.size += 1;
+        assert!(undo(&e2).unwrap_err().contains("changed since"));
+        assert_eq!(read(&path).unwrap()["genre"], ["Techno"]);
+    }
+
+    #[test]
+    fn a_wav_gets_an_id3_chunk_and_keeps_its_sound() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("song.wav");
+        wav(&p);
+        let path = p.to_string_lossy().into_owned();
+        let before = std::fs::read(&p).unwrap();
+        write(&path, &vals(&[("artist", "Kölsch"), ("track", "3/12")])).unwrap().unwrap();
+        let after = std::fs::read(&p).unwrap();
+        let (a, b) = (riff(&before, Kind::Wav).unwrap(), riff(&after, Kind::Wav).unwrap());
+        let ids = |r: &Riff<'_>| r.chunks.iter().map(|c| (c.id.to_vec(), c.body.len())).collect::<Vec<_>>();
+        assert_eq!(&ids(&b)[..2], &ids(&a)[..], "fmt and data as they were, then the tag");
+        assert_eq!(b.chunks[2].id, b"id3 ");
+        assert_eq!(b.chunks[1].body, a.chunks[1].body);
+        let now = read(&path).unwrap();
+        assert_eq!((now["artist"][0].as_str(), now["track"][0].as_str()), ("Kölsch", "3/12"));
+    }
+
+    /// a FLAC with a stream header, the comments given, some padding and stand-in sound
+    fn flac_file(path: &std::path::Path, comments: &[&str]) {
+        let mut info = vec![0x10, 0, 0x10, 0, 0, 0, 0, 0, 0, 0];
+        info.extend(((44100u64 << 44) | (1 << 41) | (15 << 36)).to_be_bytes());
+        info.extend([0; 16]);
+        let mut vc = Vec::new();
+        vc.extend(4u32.to_le_bytes());
+        vc.extend(b"test");
+        vc.extend((comments.len() as u32).to_le_bytes());
+        for c in comments {
+            vc.extend((c.len() as u32).to_le_bytes());
+            vc.extend(c.as_bytes());
+        }
+        let mut f = b"fLaC".to_vec();
+        for (t, body, last) in [(0u8, info, false), (4, vc, false), (1, vec![0; 64], true)] {
+            f.push(t | if last { 0x80 } else { 0 });
+            f.extend([(body.len() >> 16) as u8, (body.len() >> 8) as u8, body.len() as u8]);
+            f.extend(body);
+        }
+        f.extend([0xFF, 0xF8, 0x69, 0x08].repeat(100));
+        std::fs::write(path, f).unwrap();
+    }
+
+    #[test]
+    fn a_flac_keeps_a_fields_other_names_and_its_sound() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("song.flac");
+        flac_file(&p, &["TITLE=Old", "COMMENT=hype 9", "DESCRIPTION=liner notes", "SERATO_MARKERS_V2=AQIDBA==", "organization=Lab"]);
+        let path = p.to_string_lossy().into_owned();
+        let before = std::fs::read(&p).unwrap();
+        let e = write(&path, &vals(&[("comment", "hype 10"), ("label", "New Label"), ("title", "New")])).unwrap().unwrap();
+        let after = std::fs::read(&p).unwrap();
+        let (fa, fb) = (flac(&before).unwrap(), flac(&after).unwrap());
+        assert_eq!(fa.audio, fb.audio, "the sound is the same bytes");
+        assert_eq!(before.len(), after.len(), "the padding took up the difference");
+        let (_, entries) = vorbis_raw(fb.blocks[1].1).unwrap();
+        let entries: Vec<String> = entries.iter().map(|e| String::from_utf8_lossy(e).into_owned()).collect();
+        assert_eq!(entries, ["TITLE=New", "COMMENT=hype 10", "DESCRIPTION=liner notes", "SERATO_MARKERS_V2=AQIDBA==", "organization=New Label"], "in place, under the names they had");
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), before, "put back byte for byte");
+    }
+
+    #[test]
+    fn an_old_mp3s_date_and_a_records_track_go_back_as_they_were() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("song.mp3");
+        let frames = [("TIT2", "x"), ("TYER", "2019"), ("TDAT", "0305"), ("TRCK", "A1")];
+        let mut body = Vec::new();
+        for (id, v) in frames {
+            body.extend(id3_frame(3, id, &[&[0u8][..], v.as_bytes()].concat()));
+        }
+        body.extend([0; 100]);
+        let n = body.len() as u32;
+        let tag = [&b"ID3"[..], &[3, 0, 0], &[(n >> 21) as u8 & 0x7F, (n >> 14) as u8 & 0x7F, (n >> 7) as u8 & 0x7F, n as u8 & 0x7F], &body].concat();
+        std::fs::write(&p, [tag, [0xFF, 0xFB, 0x90, 0x64].repeat(300)].concat()).unwrap();
+        let path = p.to_string_lossy().into_owned();
+        let before = std::fs::read(&p).unwrap();
+        assert_eq!(read(&path).unwrap()["year"], ["2019-05-03"], "read as one date");
+        let e = write(&path, &vals(&[("year", "2020-12-24"), ("track", "1")])).unwrap().unwrap();
+        let (_, f, _) = id3_frames(split_id3(&std::fs::read(&p).unwrap()).0).unwrap();
+        let words = |id: &str| f.iter().find(|x| x.id == id).map(|x| x.part.clone());
+        assert_eq!(words("TYER"), Some(Part::Words(vec!["2020".into()])));
+        assert_eq!(words("TDAT"), Some(Part::Words(vec!["2412".into()])));
+        assert_eq!(read(&path).unwrap()["year"], ["2020-12-24"]);
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), before, "the date and the track \"A1\" put back as they were");
+    }
+
+    #[test]
+    fn values_are_checked_before_writing() {
+        assert!(check_value("year", "2019").is_ok());
+        assert!(check_value("year", "2019-05-03").is_ok());
+        assert!(check_value("year", "nineteen").is_err());
+        assert!(check_value("track", "7/12").is_ok());
+        assert!(check_value("track", "seven").is_err());
+        assert!(check_value("track", "A1").is_ok(), "a record's side and track");
+        assert!(check_value("bpm", "150").is_err(), "BPM and key are left to the DJ apps and puppi3's analyzer");
+        assert!(check_value("genre", "").is_ok(), "empty: the field goes");
+        assert!(!can_edit("x.ogg") && can_edit("x.FLAC") && can_edit("x.m4a"));
+    }
+
+    #[test]
+    fn id3_words_read_every_encoding_alike() {
+        // the same title in Latin-1, UTF-16 (little-endian, with its mark) and UTF-8
+        let latin = [0u8, b'K', 0xF6, b'l'];
+        let utf16 = [1u8, 0xFF, 0xFE, b'K', 0, 0xF6, 0, b'l', 0];
+        let utf8 = [3u8, b'K', 0xC3, 0xB6, b'l'];
+        let w = |d: &[u8]| id3_words("TIT2", d);
+        assert_eq!(w(&latin), ["Köl"]);
+        assert_eq!(w(&utf16), w(&latin));
+        assert_eq!(w(&utf8), w(&latin));
+        assert_eq!(id3_words("COMM", &[0, b'e', b'n', b'g', 0, b'h', b'i']), ["eng", "", "hi"]);
+    }
+
+    /// run on copies of real songs: DUBPLATE_TAGTEST=<folder of copies> cargo test real_copies -- --ignored --nocapture
+    /// (every song there is changed, then put back)
+    #[test]
+    #[ignore]
+    fn real_copies() {
+        let Ok(dir) = std::env::var("DUBPLATE_TAGTEST") else { return };
+        let mut files: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path().to_string_lossy().into_owned()).filter(|p| can_edit(p)).collect();
+        files.sort();
+        let (mut ok, mut refused) = (0, 0);
+        for p in &files {
+            let before = std::fs::read(p).unwrap();
+            let r = write(p, &vals(&[("comment", "dubplate test ✓"), ("label", "Test Label"), ("genre", "Test Genre"), ("track", "7"), ("year", "2021-02-03")]));
+            match r {
+                Ok(Some(e)) => {
+                    undo(&e).unwrap_or_else(|x| panic!("{p}: undo: {x}"));
+                    // put back: every field as it was
+                    let k = kind(p).unwrap();
+                    assert_eq!(values(&read_tags(k, &std::fs::read(p).unwrap()).unwrap()), values(&read_tags(k, &before).unwrap()), "{p}");
+                    ok += 1;
+                }
+                Ok(None) => println!("{p}: nothing to change"),
+                Err(e) => {
+                    refused += 1;
+                    println!("{p}: refused: {e}");
+                    assert_eq!(std::fs::read(p).unwrap(), before, "{p}: a refused song is untouched");
+                }
+            }
+        }
+        println!("{ok} written and put back, {refused} refused, of {}", files.len());
+    }
+}

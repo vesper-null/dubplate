@@ -6,7 +6,8 @@ playlists, BPM, key, beat grids and waveforms, without rekordbox. It also tells 
 which songs you don't have, and can fetch them from Soulseek.
 
 It's one small program for Windows, macOS and Linux that opens its page in your browser. It
-reads your library, Traktor, Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ, and **never changes any of them**.
+reads your library, Traktor, Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ, and **never changes any of them**
+on its own: the one change it makes to your songs is a tag you edit yourself.
 
 **[Guides](https://vesper-null.github.io/dubplate/)** · **[Download](../../releases)** ·
 **[What's new](CHANGELOG.md)**
@@ -28,6 +29,11 @@ reads your library, Traktor, Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ, 
   song; browse by artist, album, genre or folder, with typed filters and saved views; a song
   panel with what mixes well (a Camelot wheel), its versions and where it is; songs that fit your set; and
   songs you've saved twice, found by their audio.
+- **Edits tags.** Title, artist, album, album artist, genre, year, track, comment and label, on
+  one song or on all the songs a Library filter shows (a whole album, say). Only the fields you
+  change are written; BPM, key, cue points, ratings, cover art and Serato's and Traktor's data in
+  the file stay byte for byte, and each song is checked before the changed one takes its place.
+  Undo is in Recent changes.
 - **Fills the gaps.** Through your own [slskd](https://github.com/slskd/slskd), it searches
   Soulseek for the missing songs, shows the files it found and downloads the ones you pick.
 - **Reads what your DJ tools know.** Traktor's collection and the Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ libraries
@@ -67,7 +73,8 @@ first set to rekordbox sticks, Soulseek and the terminal commands.
 dubplate only reads your music library, Traktor, Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ. It copies; it never moves,
 deletes or overwrites your songs. The exceptions are ones you choose: a rekordbox stick's own
 library, which is backed up before every change, and (if you turn it on) moving finished
-Soulseek downloads into your music folder.
+Soulseek downloads into your music folder, and tags you change with **Edit tags** (only those
+fields; checked before the song is replaced, and undone from Recent changes).
 
 ## Building it
 

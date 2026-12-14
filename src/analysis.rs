@@ -105,6 +105,30 @@ fn stamp(path: &str) -> Option<(u64, u64)> {
     Some((m.len(), t))
 }
 
+/// songs whose tags dubplate just changed (their sound is the same): each analysis stays, with
+/// the file's new size and date and its tags' genre and year. Only one that was of the file as
+/// it was before the change (`was`: size, seconds).
+pub fn retagged(songs: &[(String, (u64, u64))]) {
+    let mut any = false;
+    for (path, was) in songs {
+        let Some(now) = stamp(path) else { continue };
+        let tags = crate::rekordbox::read_tags(path);
+        with_store(|s| {
+            if let Some(e) = s.map.get_mut(path).filter(|e| (e.size, e.mtime) == *was) {
+                (e.size, e.mtime) = now;
+                if let Some(f) = e.facts.as_mut() {
+                    f.genre = tags.genres;
+                    f.year = tags.year;
+                }
+                any = true;
+            }
+        });
+    }
+    if any {
+        save_store();
+    }
+}
+
 /// the song's analysis, if it has one for the file as it is now: Ok(facts), Err(why it couldn't
 /// be analysed), or None (not analysed yet)
 pub fn lookup(path: &str, size: u64, mtime: u64) -> Option<Result<Facts, String>> {
@@ -719,6 +743,10 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
         rows.reverse();
     }
     let matched = rows.len();
+    // only the songs' paths (the tag editor's "the songs shown"): all of them, up to 1,000
+    if b.get("paths_only").and_then(Value::as_bool) == Some(true) {
+        return json!({"matched": matched, "paths": rows.iter().take(1000).map(|r| &r.path).collect::<Vec<_>>()});
+    }
     let offset = b.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
     let limit = b.get("limit").and_then(Value::as_u64).unwrap_or(100).min(500) as usize;
     let page: Vec<Row> = rows.into_iter().skip(offset).take(limit).collect();

@@ -552,7 +552,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
 <h3>It remembers what it copied</h3>
 <p>Each destination has its own memory. Songs already copied to that folder (or that stick) are marked <b>already there</b> and left unticked, so after you've added missing songs to your library you can load the same list again and only the new ones are copied. A song you copied to your DJ folder still shows up for the USB, because the stick has its own memory. Tick one to copy it again, or click <b>Hide songs already there</b> to leave them out of the list.</p>
 <h3>It never changes your library</h3>
-<p>dubplate only ever copies. It never moves, deletes or overwrites a file: if a file with the same name is already there it's left alone, and a different one gets " (2)" added. (On a rekordbox stick dubplate keeps the stick's library tidy as rekordbox does: a song that's in no playlist on the stick any more has its copy on the stick removed. Your library is never touched, and the stick is backed up first.) Its own memory and settings live in <code id="appdir">its settings folder</code>.</p>
+<p>dubplate only ever copies. It never moves, deletes or overwrites a file: if a file with the same name is already there it's left alone, and a different one gets " (2)" added. (On a rekordbox stick dubplate keeps the stick's library tidy as rekordbox does: a song that's in no playlist on the stick any more has its copy on the stick removed. Your library is never touched, and the stick is backed up first. The one change dubplate makes to your songs is a tag you edit yourself, with Edit tags in a song's panel or the Library.) Its own memory and settings live in <code id="appdir">its settings folder</code>.</p>
 
 <h3>Sticks</h3>
 <p>The <b>Sticks</b> view shows what's on your USB sticks (their rekordbox playlists or set folders), what the decks played and their backups. <b>Put a set on it…</b> and <b>Put a folder on it…</b> (a whole folder, no list needed) open Set's Where to with that stick.</p>
@@ -653,7 +653,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
     <div id="genprog" class="hidden"><div class="bar"><i id="genbar"></i></div><div class="small" id="gentext"></div></div>
   </section>
       </div>
-      <div class="row" id="libmorerow" style="margin-top:8px"><button id="libmore" class="hidden">Show more</button><span class="small" id="libcount"></span></div>
+      <div class="row" id="libmorerow" style="margin-top:8px"><button id="libmore" class="hidden">Show more</button><span class="small" id="libcount"></span><button type="button" id="libtags" class="hidden" title="Change a tag (artist, album, genre, year…) on every song shown, e.g. a whole album">Edit tags of these songs…</button></div>
     </section>
   </div>
 </div>
@@ -741,7 +741,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="mixxx_off"> Don't use Mixxx</label>
       <p class="small" id="mixxxinfo" style="margin:4px 0 0"></p>
       <h3 class="subh" style="margin-top:22px">Serato</h3>
-      <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Serato's beat grid, key, cue points and saved loops</b> for songs in your Serato library, and its crates can be loaded in Set. dubplate only reads the library and the songs' tags, never changes them.</p>
+      <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Serato's beat grid, key, cue points and saved loops</b> for songs in your Serato library, and its crates can be loaded in Set. dubplate only reads the library and Serato's data in the songs, never changes them (Edit tags leaves that data as it is).</p>
       <label class="fieldlabel" for="set_serato">Serato folder<button type="button" class="tip" data-tip="Serato keeps its library in a _Serato_ folder: one in your Music folder, and one at the top of each drive with music on it. All of them are found by themselves: leave it empty for that. Choose one (or the drive it's on) to use only that one.">?</button></label>
       <div class="row"><input type="text" id="set_serato" spellcheck="false" placeholder="automatic"><button data-browse="set_serato">Browse…</button></div>
       <div class="browser" id="br_set_serato"></div>
@@ -849,7 +849,8 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
 <div class="palette hidden" id="palette" role="dialog" aria-modal="true" aria-label="Search or do"><div class="palbox"><input type="text" id="palq" placeholder="Search songs, or type what to do…" spellcheck="false" autocomplete="off" aria-label="Search or do"><div id="pallist" role="listbox"></div><div class="palhint"><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to do it</span><span><kbd>Esc</kbd> to close</span></div></div></div>
 <div class="modal hidden" id="review" role="dialog" aria-modal="true" aria-labelledby="rvtitle"><div class="modalbox"><header><h2 id="rvtitle"></h2><p class="small" id="rvsub" style="margin:4px 0 0"></p></header><div class="modalbody" id="rvbody"></div><footer id="rvfoot"></footer></div></div>
 <div class="modal hidden" id="fmtdlg" role="dialog" aria-modal="true" aria-labelledby="fmttitle"><div class="modalbox"><header><h2 id="fmttitle">Format this stick as FAT32 (MBR)</h2><p class="small" style="margin:4px 0 0">The format every deck and every computer reads.</p></header><div class="modalbody" id="fmtbody"></div><footer id="fmtfoot"></footer></div></div>
-<div class="modal hidden" id="changes" role="dialog" aria-modal="true" aria-label="Recent changes"><div class="modalbox"><header><h2>Recent changes</h2><p class="small" style="margin:4px 0 0">What dubplate wrote into folders and onto sticks, newest first. Undo takes back the newest one.</p></header><div class="modalbody" id="chbody"></div><footer><span class="sp"></span><button type="button" id="chclose">Close</button></footer></div></div>
+<div class="modal hidden" id="tagdlg" role="dialog" aria-modal="true" aria-labelledby="tetitle"><div class="modalbox" style="width:min(640px,100%)"><header><h2 id="tetitle">Edit tags</h2><p class="small" id="tesub" style="margin:4px 0 0"></p></header><div class="modalbody" id="tebody"></div><footer id="tefoot"></footer></div></div>
+<div class="modal hidden" id="changes" role="dialog" aria-modal="true" aria-label="Recent changes"><div class="modalbox"><header><h2>Recent changes</h2><p class="small" style="margin:4px 0 0">What dubplate wrote into folders, onto sticks and into songs' tags, newest first. Undo takes back the newest one.</p></header><div class="modalbody" id="chbody"></div><footer><span class="sp"></span><button type="button" id="chclose">Close</button></footer></div></div>
 <div id="tipbox" class="hidden" role="tooltip"></div>
 <audio id="audio"></audio>
 <script>
@@ -1108,6 +1109,8 @@ function drawLibTable(){const r=LIB,hy=r.hyped>0||!!$('#hypef').value,col=(k,t,c
    `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs full-only">${fmtLufs(x.lufs)}</td><td class="small c-highs full-only">${highs(x)}</td><td class="small c-len">${fmtSecs(x.secs)}</td></tr>`).join('')+'</tbody></table>'
   :`<p class="small">${r.total?'No songs match.':'Your library is empty, or still being read.'}</p>`;
  $('#libcount').textContent=r.matched?`${LIBROWS.length.toLocaleString()} of ${r.matched.toLocaleString()} songs`:'';
+ // a filter narrows the list: its songs' tags can be changed together (not the whole library at once)
+ const tg=$('#libtags');tg.classList.toggle('hidden',!(r.matched>1&&r.matched<=1000&&r.matched<r.total));tg.textContent=`Edit tags of these ${r.matched.toLocaleString()} songs…`;
  $('#libmore').classList.toggle('hidden',LIBROWS.length>=r.matched);syncPlay()}
 $('#libres').onclick=e=>{const t=e.target;if(t.dataset.play){playToggle(t);return}
  const th=t.closest('th[data-sort]');if(th){const k=th.dataset.sort;LIBQ.desc=LIBQ.sort===k?!LIBQ.desc:false;LIBQ.sort=k;libLoad(false);return}
@@ -2175,7 +2178,7 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
   ${x.tk_cues?`<dt>Cues</dt><dd>${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
  </dl>
  ${x.app&&(x.tk_color||x.tk_rating||x.genre_shown)?`<p class="small">${app}'s colour, stars, genre and comment go on rekordbox sticks too.</p>`:''}
- <div class="row" style="margin-top:10px"><button type="button" class="play big" data-play="${esc(x.path)}" data-label="Listen">▶ Listen</button></div>
+ <div class="row" style="margin-top:10px"><button type="button" class="play big" data-play="${esc(x.path)}" data-label="Listen">▶ Listen</button>${TAGEXT.test(x.path)?'<button type="button" data-tagedit title="Change its title, artist, album, genre, year, track, comment or label in the file">Edit tags…</button>':''}</div>
  ${x.camelot?'<div class="dsec"><h3>Mixes well with</h3><div id="drwheel"></div><div id="drfitslist" class="small">Looking…</div></div>':''}
  <div class="dsec"><h3>Other versions</h3><div id="drversions" class="small">Looking…</div></div>
  <div class="dsec"><h3>Where it is</h3><div id="drwhere" class="small">Looking…</div></div>
@@ -2214,6 +2217,7 @@ $('#drawer').addEventListener('click',async e=>{const t=e.target;if(t.dataset.pl
  const op=t.closest('[data-open]');if(op){e.preventDefault();openSongByPath(op.dataset.open);return}
  const wk=t.closest('[data-wkey]');if(wk){const b=JSON.parse($('#drwheel').dataset.bpm||'[]');Object.assign(LIBF,{key:wk.dataset.wkey,near:false,bpm:b.length===2?[Math.floor(b[0]),Math.ceil(b[1])]:null});
   $('#libq').value='';LIBQ.in=null;LIBQ.show='';libSync();if(location.hash!=='#library')location.hash='#library';libLoad(false);return}
+ if(t.closest('[data-tagedit]')){teOpen([LIBSEL.path],LIBSEL.rel);return}
  const ra=t.closest('[data-reana]');if(ra){ra.disabled=true;ra.textContent='Starting…';let s;try{s=await api('/api/analysis/start',{paths:[LIBSEL.path],scope:'one song'})}catch(er){s={error:'dubplate didn\'t answer.'}}
   ra.outerHTML=s.error?`<span style="color:var(--bad)">${esc(s.error)}</span>`:'<span class="small">Analysing… (see the bar at the top)</span>'}});
 // docked: drag the panel's left edge to make it wider or narrower (remembered)
@@ -2345,9 +2349,10 @@ if(/Mac|iPhone|iPad/.test(navigator.platform||'')){$('#palbtn kbd').textContent=
 document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){e.preventDefault();PAL.open?palClose():palOpen();return}
  if(e.key!=='Escape'){keyNav(e);return}
+ if(!$('#changes').classList.contains('hidden')){e.preventDefault();changesClose();return}
+ if(TE.open){e.preventDefault();teClose();return}
  if(FMT.path){e.preventDefault();fmtClose();return}
  if(RV.res){e.preventDefault();rvEnd(false);return}
- if(!$('#changes').classList.contains('hidden')){e.preventDefault();changesClose();return}
  if(PAL.open){e.preventDefault();palClose();return}
  if(!$('#vmenu').classList.contains('hidden')){vmenuClose();return}
  const tag=(document.activeElement||{}).tagName||'';if(LIBSEL&&!/INPUT|TEXTAREA|SELECT/.test(tag)){drawDrawer(null);if(LIB)drawLibTable()}});
@@ -2440,9 +2445,57 @@ async function stickReview(kind,body,s,hint){
  if(!pick)return null;
  return {...body,ticks:{list:LISTNAME,checked:[...pick]},...(body.items?{items:items.filter(it=>pick.has(it.src))}:{})}}
 
+// ---- Edit tags: one song (its panel), or the songs a Library filter shows. Only the fields changed are
+// written, the same to every song; BPM, key, cues and the DJ apps' and puppi3's data stay as they are.
+const TE={open:false,busy:false,paths:null,n:0};
+const TEF=[['title','Title'],['artist','Artist'],['album','Album'],['albumartist','Album artist'],['genre','Genre'],['year','Year'],['track','Track'],['comment','Comment'],['label','Label']];
+const TAGEXT=/\.(mp3|flac|m4a|mp4|wav|aiff?|aifc)$/i;
+function teClose(){TE.open=false;TE.paths=null;$('#tagdlg').classList.add('hidden')}
+async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;const my=++TE.n,body=$('#tebody'),foot=$('#tefoot');
+ $('#tetitle').textContent=paths.length===1?'Edit tags':`Edit the tags of ${plural(paths.length,'song')}`;$('#tesub').textContent=what||'';
+ $('#tagdlg').classList.remove('hidden');body.innerHTML='<p class="small" style="margin:0">Reading the tags…</p>';
+ foot.innerHTML='<span class="sp"></span><button type="button" id="tecancel">Cancel</button>';$('#tecancel').onclick=teClose;
+ let r;try{r=await api('/api/tags',{paths})}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(!TE.open||my!==TE.n)return; // closed, or another one opened meanwhile
+ if(r.error||!r.paths||!r.paths.length){body.innerHTML=`<p class="err" style="margin:0">${esc(r.error||r.why||'dubplate can\'t change the tags of these songs (MP3, FLAC, M4A, WAV and AIFF only).')}</p>`;return}
+ TE.paths=r.paths;const one=r.paths.length===1;
+ body.innerHTML=`<table class="plain"><tbody>${TEF.map(([f,l])=>{const x=r.fields[f]||{};return `<tr><th><label for="te_${f}">${l}</label></th><td><input type="text" id="te_${f}" data-f="${f}" value="${esc(x.value)}" data-was="${esc(x.value)}"${x.mixed?' placeholder="(differs: each song keeps its own)"':''} autocomplete="off" spellcheck="false" style="width:100%">${x.multi?'<div class="small">It holds more than one value: changed, it\'s written as one.</div>':''}</td></tr>`}).join('')}</tbody></table>
+  ${r.n_skipped?`<p class="small">${plural(r.n_skipped,'song')} can't be changed here, so ${r.n_skipped>1?'they are':'it is'} left out${r.skipped.length?': '+r.skipped.map(esc).join(', ')+(r.n_skipped>r.skipped.length?', …':''):''}.</p>`:''}
+  <p class="small" style="margin:8px 0 0">${one?'':'Only the fields you change are written, the same on every song. '}BPM, key, cue points, beat grids, ratings, cover art, and Serato's, Traktor's and puppi3's data stay as they are. Each song is checked before the changed one takes its place. Undo is in Recent changes. DJ apps show the new tags once they read the file again.</p>
+  <p class="small" id="temsg" style="margin:8px 0 0"></p>`;
+ foot.innerHTML='<span class="sp"></span><button type="button" id="tecancel">Cancel</button><button type="button" class="primary" id="tesave" disabled>Save</button>';
+ $('#tecancel').onclick=teClose;
+ const changed=()=>{const set={};for(const i of body.querySelectorAll('input[data-f]')){const v=i.value.trim();if(v!==i.dataset.was.trim())set[i.dataset.f]=v}return set};
+ body.oninput=()=>{$('#tesave').disabled=!Object.keys(changed()).length};
+ body.onkeydown=e=>{if(e.key==='Enter'&&!$('#tesave').disabled){e.preventDefault();$('#tesave').click()}};
+ (one?$('#te_title'):$('#te_genre')).focus();
+ $('#tesave').onclick=async()=>{const set=changed();if(TE.busy||!Object.keys(set).length)return;TE.busy=true;$('#tesave').disabled=true;
+  $('#temsg').textContent=TE.paths.length>20?`Writing ${plural(TE.paths.length,'song')}… each one is checked before it takes the song's place.`:'Writing…';
+  let x;try{x=await api('/api/tags/write',{paths:TE.paths,set});if(x.job)x=await tagWait(m=>{if(TE.open)$('#temsg').textContent=m})}catch(e){x={error:'dubplate didn\'t answer.'}}
+  TE.busy=false;if(!TE.open||my!==TE.n){if(x.paths)tagsChanged(x.paths);return}
+  if(x.error){$('#temsg').innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`;$('#tesave').disabled=false;return}
+  const fail=x.failed||[];
+  body.innerHTML=`<p style="margin:0">${x.written?`<b>Saved</b> on ${plural(x.written,'song')}.${x.same?` ${plural(x.same,'song')} already said that.`:''}`:`Nothing to change: ${x.same===1?'it already says':'they already say'} that.`}</p>`+
+   (fail.length?`<p class="err" style="margin:10px 0 4px">${plural(fail.length,'song')} left as ${fail.length>1?'they were':'it was'}:</p><ul class="small" style="margin:0">${fail.slice(0,12).map(f=>`<li>${esc(f.name)}: ${esc(f.why)}</li>`).join('')}${fail.length>12?`<li>and ${fail.length-12} more</li>`:''}</ul>`:'')+
+   (x.change?undoOffer(x.change,'tags'):'');
+  foot.innerHTML='<span class="sp"></span><button type="button" class="primary" id="tecancel">Close</button>';$('#tecancel').onclick=teClose;$('#tecancel').focus();
+  tagsChanged(x.paths||[])}}
+// the tag job (writing, or putting back) until it's done: what it did
+async function tagWait(progress){for(;;){await new Promise(r=>setTimeout(r,400));const j=await api('/api/tags/job');if(j.result)return j.result;
+ if(!j.total)return {error:'dubplate lost track of the change (did it restart?). Recent changes shows what was done.'};
+ if(j.total>1)progress(`Writing ${Math.min(j.done+1,j.total).toLocaleString()} of ${j.total.toLocaleString()}: ${j.current||''}`)}}
+// songs' tags changed (or put back): the list and the song panel show them
+async function tagsChanged(paths){if(!paths.length)return;
+ if(paths.length===1){let r;try{r=await api('/api/analysis/library',{path:paths[0],limit:1})}catch(e){return}const x=r.rows&&r.rows[0];if(!x)return;
+  const k=LIBROWS.findIndex(y=>y.path===x.path);if(k>=0)LIBROWS[k]=x;if(LIBSEL&&LIBSEL.path===x.path)drawDrawer(x);if(LIB&&VIEW==='library')drawLibTable();return}
+ if(LIBSEL&&paths.includes(LIBSEL.path))openSongByPath(LIBSEL.path);
+ if(LIB&&VIEW==='library')libLoad(false)}
+$('#libtags').onclick=async()=>{const b=$('#libtags');b.disabled=true;let r;try{r=await api('/api/analysis/library',{...libBody(false),paths_only:true})}catch(e){r={}}b.disabled=false;
+ if(r.paths&&r.paths.length)teOpen(r.paths,'The songs shown in Library'+($('#libq').value.trim()?`: “${$('#libq').value.trim()}”`:''))};
+
 // ---- Undo and Recent changes: every write into a folder or onto a stick; Undo takes back the newest, once
-function undoOffer(id,kind,bare){return `<div class="undoline"><button type="button" data-undo="${esc(id)}" data-kind="${kind}">${kind==='stick'?'Undo: put the stick back as it was':'Undo this copy'}</button>${bare?'':' <a href="#" data-changes="1" class="small">Recent changes</a>'}<span class="undomsg"></span></div>`}
-function undoReport(x){if(x.kind==='copy')return `<b>Undone.</b> ${esc(x.note)}.`;
+function undoOffer(id,kind,bare){return `<div class="undoline"><button type="button" data-undo="${esc(id)}" data-kind="${kind}">${kind==='stick'?'Undo: put the stick back as it was':kind==='tags'?'Undo: put the tags back':'Undo this copy'}</button>${bare?'':' <a href="#" data-changes="1" class="small">Recent changes</a>'}<span class="undomsg"></span></div>`}
+function undoReport(x){if(x.kind==='copy'||x.kind==='tags')return `<b>Undone.</b> ${esc(x.note)}.`;
  const miss=x.missing||[],un=x.unlisted||[];
  return `<b>Undone.</b> The stick's library is back as it was before (${esc(x.from)}).`+(x.problem?` <b style="color:var(--bad)">${esc(x.problem)}</b> Try the stick on a deck before a gig.`:'')+
   (miss.length?` ${plural(miss.length,'song')} in the restored playlists ${miss.length>1?'were':'was'} taken off by a later export: send ${miss.length>1?'those sets':'that set'} again.`:'')+
@@ -2451,21 +2504,22 @@ function undoReport(x){if(x.kind==='copy')return `<b>Undone.</b> ${esc(x.note)}.
 function applyTicks(t){if(!t||!Array.isArray(t.checked)||t.list!==LISTNAME)return 0;const on=new Set(t.checked);let n=0;
  RESULTS.forEach(r=>{if(r.file&&on.has(r.file.path)){r.checked=true;r.copied=false;n++}});if(n)render();return n}
 async function undoRun(b){const id=b.dataset.undo,line=b.closest('.undoline'),msg=line&&line.querySelector('.undomsg')||b.parentElement;
- if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Yes, undo it';msg.innerHTML=` <span class="small">${b.dataset.kind==='stick'?'The stick\'s playlists go back to how they were before it.':'The songs it copied go again (only files that haven\'t changed since).'}</span>`;return}
- b.disabled=true;let x;try{x=await api('/api/changes/undo',{id})}catch(e){x={error:'dubplate didn\'t answer.'}}
+ if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Yes, undo it';msg.innerHTML=` <span class="small">${b.dataset.kind==='stick'?'The stick\'s playlists go back to how they were before it.':b.dataset.kind==='tags'?'The tags go back to what they said (a song changed since is left as it is).':'The songs it copied go again (only files that haven\'t changed since).'}</span>`;return}
+ b.disabled=true;let x;try{x=await api('/api/changes/undo',{id});if(x.job)x=await tagWait(m=>{msg.innerHTML=` <span class="small">${esc(m)}</span>`})}catch(e){x={error:'dubplate didn\'t answer.'}}
  if(x.error){b.disabled=false;delete b.dataset.armed;b.textContent='Undo';msg.innerHTML=` <span style="color:var(--bad)">${esc(x.error)}</span>`+(x.stuck?' <span class="small">(Sticks → Backups can restore it anyway.)</span>':'');return}
  const rep=undoReport(x);if(line)line.innerHTML=rep;else msg.innerHTML=' '+rep;
  // a stick's report is kept to show again: it now says what the undo did
  for(const k in STICKMSG)if(STICKMSG[k]&&STICKMSG[k].includes(`data-undo="${id}"`))STICKMSG[k]=STICKMSG[k].replace(/<div class="undoline">[\s\S]*?<\/div>/,`<div class="undoline">${rep}</div>`);
  if(x.kind==='copy'){try{await checkCopied()}catch(e){}const n=applyTicks(x.ticks);if(n&&line)line.insertAdjacentHTML('beforeend',` <span class="small">The ticks in your list are back as they were (${plural(n,'song')}).</span>`)}
+ else if(x.kind==='tags')tagsChanged(x.paths||[]);
  else if(typeof refreshStick==='function')refreshStick();
  if(!$('#changes').classList.contains('hidden'))changesDraw()}
 async function changesDraw(){const b=$('#chbody');let r;try{r=await api('/api/changes')}catch(e){b.innerHTML='<p class="small">dubplate didn\'t answer.</p>';return}
  const when=s=>new Date(s*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
- b.innerHTML=r.changes.length?r.changes.map(c=>`<div class="chg ${c.undone?'undone':''}"><span class="small">${esc(when(c.at))}</span><div><span class="chw">${c.kind==='stick'?'🎛':'📁'} ${esc(c.what)}</span><div class="small" style="overflow-wrap:anywhere">${esc(c.dest)}</div>`+
+ b.innerHTML=r.changes.length?r.changes.map(c=>`<div class="chg ${c.undone?'undone':''}"><span class="small">${esc(when(c.at))}</span><div><span class="chw">${c.kind==='stick'?'🎛':c.kind==='tags'?'🏷':'📁'} ${esc(c.what)}</span><div class="small" style="overflow-wrap:anywhere">${esc(c.dest)}</div>`+
   (c.undone?`<div class="small">Undone ${esc(when(c.undone))}: ${esc(c.note)}.</div>`:c.kind==='stick'&&!c.backup?'<div class="small">The stick had no library before, so this one can\'t be undone.</div>':'')+
   (r.undo===c.id?undoOffer(c.id,c.kind,true):'')+'</div></div>').join('')
-  :'<p class="small">Nothing written yet. Copies into folders and sets put on sticks show here, newest first.</p>'}
+  :'<p class="small">Nothing written yet. Copies into folders, sets put on sticks and tag changes show here, newest first.</p>'}
 function changesOpen(){$('#changes').classList.remove('hidden');$('#chbody').innerHTML='<p class="small">Loading…</p>';changesDraw();$('#chclose').focus()}
 function changesClose(){$('#changes').classList.add('hidden')}
 $('#changes').addEventListener('click',e=>{if(e.target.id==='chclose'||e.target===e.currentTarget)changesClose()});
@@ -2525,7 +2579,7 @@ addEventListener('popstate',e=>{const st=e.state||{};HIST.until=Date.now()+1500;
 try{const s=JSON.parse(store.get('libstate')||'null');if(s)libApply(s)}catch(e){}
 
 // ---- the keyboard: / finds, Space plays or stops the song in the panel, ↑ ↓ go through the Library's list
-function keyNav(e){if(e.ctrlKey||e.metaKey||e.altKey||PAL.open||RV.res||!$('#changes').classList.contains('hidden'))return;
+function keyNav(e){if(e.ctrlKey||e.metaKey||e.altKey||PAL.open||RV.res||TE.open||!$('#changes').classList.contains('hidden'))return;
  const a=document.activeElement||document.body,tag=a.tagName||'';if(/^(INPUT|TEXTAREA|SELECT)$/.test(tag)||a.isContentEditable)return;
  if(e.key==='/'){e.preventDefault();if(VIEW==='library'){$('#libq').focus();$('#libq').select()}else palOpen();return}
  if(e.key===' '&&!/^(BUTTON|A|SUMMARY)$/.test(tag)){const b=$('#drawer.open [data-play]')||$('#libres tr.sel [data-play]');if(b){e.preventDefault();playToggle(b)}else if(!$('#audio').paused){e.preventDefault();$('#audio').pause()}return}
