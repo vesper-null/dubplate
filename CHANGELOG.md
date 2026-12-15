@@ -370,6 +370,17 @@ tidying up stick backups work only on the computer dubplate runs on, as restorin
   out FAT16; this needs udisks 2.10 or newer: Ubuntu 24.04, Debian 13, Fedora 39 and later), no
   longer stops half-way when the new name starts with `-`, and a bug part-way through no longer
   blocks formatting until dubplate is restarted.
+- **Edit tags: a FLAC's year and album artist** are changed, or cleared, under every name the
+  song keeps them under (DATE and YEAR, ALBUMARTIST and ALBUM ARTIST), so a DJ app reading the
+  other name doesn't keep showing the old one; YEAR gets the year only, as taggers write it. A
+  label is changed only where dubplate reads it: PUBLISHER and ORGANIZATION often name the music
+  publisher or a rights society (ASCAP) instead, so they're left alone, and clearing a label
+  that's also kept under one of them says so (it failed with "didn't read back as written").
+- **Edit tags: an MP3 with an old-format tag (ID3 2.2)** can be changed now (it was refused):
+  the tag is brought up to 2.3 with everything in it, checked by a second tag reader, and Undo
+  puts the old one back byte for byte.
+- **Updates are off for now:** dubplate's download page is gone and there's no new one yet, so it
+  doesn't look for updates. Settings → Updates says so; Go back still works.
 - **Fixed: a FAT32 stick pulled out right after "done" (Linux)** came back with an empty
   library and empty songs: Linux writes a renamed file's size to the stick up to 30 seconds
   later. dubplate now waits until everything is on the stick before it says done (exports,

@@ -463,6 +463,10 @@ fn update_cmd(check: bool, rollback: bool) -> i32 {
             }
         };
     }
+    if update::REPO.is_none() {
+        println!("{}", update::PAUSED);
+        return 0;
+    }
     if let Err(e) = update::check_now() {
         eprintln!("{}Couldn't check for updates: {e}{}", c.r, c.x);
         return 1;

@@ -9,7 +9,7 @@ It's one small program for Windows, macOS and Linux that opens its page in your 
 reads your library, Traktor, Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ, and **never changes any of them**
 on its own: the one change it makes to your songs is a tag you edit yourself.
 
-**[Guides](https://vesper-null.github.io/dubplate/)** · **[Download](../../releases)** ·
+**[Guides](docs/index.html)** · **[Download](../../releases)** ·
 **[What's new](CHANGELOG.md)**
 
 > dubplate is in **beta**: everything planned for 1.0 is in. Builds are published as
@@ -53,7 +53,7 @@ Download the program for your computer from the [releases page](../../releases):
 
 It updates itself: the page says when a new version is out and shows what changed. Converting
 songs for older decks needs [ffmpeg](https://ffmpeg.org) (on Windows, the page installs it for
-you). The [install guide](https://vesper-null.github.io/dubplate/install.html) has the details.
+you). The [install guide](docs/install.html) has the details.
 
 ## Quick start
 
@@ -65,7 +65,7 @@ you). The [install guide](https://vesper-null.github.io/dubplate/install.html) h
    send the set.
 
 Every option on the page has a **?** that explains it. The
-[guides](https://vesper-null.github.io/dubplate/) walk through everything step by step, from a
+[guides](docs/index.html) walk through everything step by step, from a
 first set to rekordbox sticks, Soulseek and the terminal commands.
 
 ## What it never does

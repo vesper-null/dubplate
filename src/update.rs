@@ -11,7 +11,12 @@ use std::io::Read;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub const REPO: &str = "vesper-null/dubplate";
+/// where releases are published on GitHub (owner/name). None for now: dubplate's old home is
+/// gone and there's no new one yet, so dubplate doesn't look for updates ("Go back" still works).
+/// Put the new home here to turn them back on (DEVELOPMENT.md lists what else points there).
+pub const REPO: Option<&str> = None;
+/// what dubplate says about updates while REPO is None
+pub const PAUSED: &str = "Updates are off for now: dubplate has no download page at the moment.";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const CHECK_EVERY: u64 = 6 * 3600;
 /// after a check that failed, wait this long before trying again by itself
@@ -141,9 +146,10 @@ fn pick_release(list: &[Value], with_tests: bool) -> Option<&Value> {
 
 /// ask GitHub for the newest release (and remember it)
 pub fn check_now() -> Result<(), String> {
+    let Some(repo) = REPO else { return Err(PAUSED.into()) };
     // a failed check isn't tried again at once (offline, or GitHub limiting requests)
     save_setting("update_tried", Value::from(now()));
-    let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=50");
+    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=50");
     let resp = agent()
         .get(&url)
         .set("Accept", "application/vnd.github+json")
@@ -273,6 +279,8 @@ pub struct Status {
     previous: Option<String>,
     can_install: bool,
     why_not: Option<String>,
+    /// updates are off (REPO is None): why
+    paused: Option<String>,
 }
 
 /// what the page shows. Starts a check when asked, or when the last one is over 6 hours old.
@@ -282,10 +290,11 @@ pub fn status(force: bool) -> Status {
     let last = if fresh { s.get("update_checked").and_then(Value::as_u64).unwrap_or(0) } else { 0 };
     let tried = s.get("update_tried").and_then(Value::as_u64).unwrap_or(0);
     let due = now().saturating_sub(last) > CHECK_EVERY && now().saturating_sub(tried) > RETRY_AFTER;
-    if force || (auto_enabled() && due) {
+    if REPO.is_some() && (force || (auto_enabled() && due)) {
         check_in_background();
     }
-    let rel = cached_release();
+    // (with updates off, not one found at the old home before)
+    let rel = cached_release().filter(|_| REPO.is_some());
     let available = rel.as_ref().is_some_and(|r| newer(&r.version, VERSION));
     let why_not = if asset_name().is_none() {
         Some(
@@ -314,6 +323,7 @@ pub fn status(force: bool) -> Status {
         previous: previous().map(|p| p.0),
         can_install: why_not.is_none(),
         why_not,
+        paused: REPO.is_none().then(|| PAUSED.to_string()),
     }
 }
 

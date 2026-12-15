@@ -59,7 +59,16 @@ cargo build --release  # target/release/dubplate
   has dubplate write and undo every field on a trimmed copy of each song, and mutagen and ffmpeg
   check the result (only those fields changed, the same sound, Undo byte for byte). The library is
   only read. Usage at the top of the file; a run over ~28,000 songs takes about an hour.
-- **The guides** (`docs/`) are the website at https://vesper-null.github.io/dubplate/ (GitHub Pages, from `docs/` on `main`). Plain HTML and one stylesheet, no build step.
+- **The guides** (`docs/`) are plain HTML and one stylesheet, no build step. They were the website
+  at vesper-null.github.io (GitHub Pages, from `docs/` on `main`); that account is closed, so for now
+  they have no web address.
+- **Where dubplate is published: nowhere right now.** Its GitHub home (github.com/vesper-null) is
+  closed, so updates are off (`update::REPO` is `None`; Settings → Updates and `dubplate update`
+  say so, and Go back still works). When there's a new home, point these at it: `update::REPO`
+  (owner/name of a GitHub repository with releases as below), the four "releases page" mentions
+  in `docs/install.html` (their links were taken out), the README's Guides and install guide
+  links (now to `docs/`), and the line above. Copies of dubplate from before this change still
+  ask github.com/vesper-null for updates.
 - **Releases.** Bump the version in `Cargo.toml`, add its notes to `CHANGELOG.md` (the
   updater shows them), then:
 

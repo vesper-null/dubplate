@@ -2641,7 +2641,7 @@ fn tags_write_all(lib: &Library, songs: &[(String, crate::tagedit::Values, Optio
         let dest = if dirs.len() == 1 { dirs.into_iter().next().unwrap_or_default().to_string() } else { format!("{} folders", dirs.len()) };
         change = json!(crate::changes::add(crate::changes::Change { kind: "tags".into(), what: what.clone(), dest, tags: o.edits.clone(), ..Default::default() }));
         // the old covers only changes still in Recent changes may need
-        let needed: Vec<String> = crate::changes::list().iter().flat_map(|c| c.tags.iter()).filter_map(|e| e.art.as_ref()).flat_map(|(a, b)| [a.clone(), b.clone()]).collect();
+        let needed: Vec<String> = crate::changes::list().iter().flat_map(|c| c.tags.iter()).flat_map(crate::tagedit::Edit::kept).collect();
         crate::coverart::tidy(&needed);
     }
     json!({

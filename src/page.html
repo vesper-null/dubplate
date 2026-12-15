@@ -2128,11 +2128,11 @@ function remoteLimits(){if(!window.INFO||INFO.here!==false)return;
 // ---- updates
 let UPD=null;
 async function upd(check){const u=await api('/api/update/status'+(check?'?check=1':''));UPD=u;
- $('#updauto').checked=!!u.auto;
+ $('#updauto').checked=!!u.auto;if(u.paused){$('#updcheck').style.display='none';$('#updauto').closest('label').style.display='none';$('#updauto').closest('label').nextElementSibling.style.display='none';setSums()}
  const away=window.INFO&&INFO.here===false;
  $('#updback').innerHTML=u.previous&&!away?` · <a href="#" id="updrollback">Go back to ${esc(u.previous)}</a>`:'';
  const rb=$('#updrollback');if(rb)rb.onclick=e=>{e.preventDefault();install('/api/update/rollback','Going back to '+u.previous)};
- $('#updstatus').textContent=u.checking?'Checking for updates…':u.error&&check?'Couldn\'t check: '+u.error:(check&&!u.available?'You have the newest version.':'');
+ $('#updstatus').textContent=u.paused?u.paused:u.checking?'Checking for updates…':u.error&&check?'Couldn\'t check: '+u.error:(check&&!u.available?'You have the newest version.':'');
  let hide=false;try{hide=sessionStorage.getItem('sc_later')===u.latest}catch(e){}
  if(u.available&&!hide){$('#updcard').classList.remove('hidden');$('#updtitle').textContent=`dubplate ${u.latest} is available (you have ${u.current})`;
   $('#updnotes').textContent=u.notes||'';$('#updgo').disabled=!u.can_install||away;$('#updmsg').textContent=away?AWAY:u.can_install?'':(u.why_not||'')}
@@ -2697,7 +2697,7 @@ function setSums(){if(!SET)return;const S=(k,v)=>{const e=$(`[data-sum="${k}"]`)
  S('lookup',((SET.lookup||{}).ac?'By sound (AcoustID), or by artist and title':'By artist and title (no AcoustID key)')+(G.dc?' · Discogs too':''));
  S('genres',(src.length?`Looked up on ${src.join(', ')}`:'Not looked up online')+($('#set_out').checked?' · songs you don\'t have: on':''));
  S('display',`${{light:'Day',auto:'Automatic'}[store.get('theme')||'']||'Night'} theme · keys like ${keyText('8A')}`);
- S('updates',`${$('#ver').textContent}${$('#updauto').checked?' · checks by itself':''}`)}
+ S('updates',`${$('#ver').textContent}${UPD&&UPD.paused?' · updates off':$('#updauto').checked?' · checks by itself':''}`)}
 
 // ---- remembered: the Library's grouping, filters and sort (between visits). Back steps through
 // them, and closes the song panel

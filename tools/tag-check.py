@@ -36,6 +36,8 @@ def summary(path):
             k = (d['ext'], e[:70]); errs[k] += 1; ex.setdefault(k, (d['src'], e[:700]))
         if d.get('undo') not in (None, 'ok'):
             print('UNDO FAIL', d['src'], d['undo'][:200])
+        if d.get('same_bytes') is False:
+            c[(d.get('ext'), 'undo not byte for byte')] += 1
     for k, v in sorted(c.items(), key=lambda x: -x[1]):
         print(v, k)
     print('-- refusals')
@@ -64,6 +66,7 @@ NEW = {'title': 'Différent Title ✓', 'artist': 'Test Artist ü', 'album': 'Te
 VORBIS = [('title', ['TITLE']), ('artist', ['ARTIST']), ('album', ['ALBUM']), ('albumartist', ['ALBUMARTIST', 'ALBUM ARTIST']),
           ('genre', ['GENRE']), ('year', ['DATE', 'YEAR']), ('track', ['TRACKNUMBER']), ('comment', ['COMMENT', 'DESCRIPTION']),
           ('label', ['LABEL', 'ORGANIZATION', 'PUBLISHER'])]
+TOGETHER = {'year', 'albumartist'}
 PIC = None  # the harness's cover, learned from the first written file
 
 def syncsafe(b):
@@ -116,12 +119,16 @@ def textish(fr):
         return (k, fr.desc, fr.type, fr.mime, hashlib.sha1(fr.data).hexdigest())
     return (k, repr(fr))
 
-def id3_view(path, ext):
+def id3_view(path, ext, as23=False):
+    """the tag's frames as stored; with as23, an old-format (2.2) tag as mutagen makes it over in
+    2.3 (dubplate writes a 2.2 tag as 2.3, so this is what to compare its change with)"""
     if ext == 'mp3':
         try:
             t = ID3(path, translate=False)
         except mutagen.id3.ID3NoHeaderError:
             return {'ver': None, 'frames': [], 'order': []}
+        if as23 and t.version < (2, 3, 0):
+            t.update_to_v23()
     else:
         # the id3 chunk itself, read without converting 2.3 frames
         import io
@@ -171,10 +178,12 @@ def id3_changed_keys(view):
 def check_id3(orig, w, back, ext):
     a, b, c = id3_view(orig, ext), id3_view(w, ext), id3_view(back, ext)
     errs = []
-    if a['ver'] is not None and b['ver'] != a['ver']:
+    # an old-format (2.2) tag comes out as 2.3: compared with mutagen's own 2.3 of it
+    a23 = id3_view(orig, ext, as23=True) if a['ver'] == 2 else a
+    if a['ver'] is not None and b['ver'] != (3 if a['ver'] == 2 else a['ver']):
         errs.append(f"version {a['ver']} -> {b['ver']}")
-    ch = id3_changed_keys(a) if a['ver'] is not None else (lambda k, v: True)
-    ka = [x for x in a['frames'] if not ch(*x)]
+    ch = id3_changed_keys(a23) if a['ver'] is not None else (lambda k, v: True)
+    ka = [x for x in a23['frames'] if not ch(*x)]
     kb = [x for x in b['frames'] if not ch(*x)]
     if ka != kb:
         lost = [x for x in ka if x not in kb][:3]
@@ -246,18 +255,24 @@ def check_flac(orig, w, back):
     if a['vendor'] is not None and a['vendor'] != b['vendor']:
         errs.append('vendor changed')
     keys = [k.upper() for k, _ in a['tags']]
-    active = {}
+    # (the same rule as tagedit.rs: a year and an album artist under every name the song has,
+    # the other fields under the name they're read from)
+    taken = {}
     for f, names in VORBIS:
-        active[f] = next((n for n in names if n in keys), names[0])
-    act = set(active.values())
+        have = [n for n in names if n in keys]
+        taken[f] = have if f in TOGETHER and have else [next((n for n in names if n in keys), names[0])]
+    act = {k for ks in taken.values() for k in ks}
     ka = sorted((k.upper(), v) for k, v in a['tags'] if k.upper() not in act)
     kb = sorted((k.upper(), v) for k, v in b['tags'] if k.upper() not in act)
     if ka != kb:
         errs.append(f'other comments differ: lost {[x for x in ka if x not in kb][:3]} added {[x for x in kb if x not in ka][:3]}')
-    for f, key in active.items():
-        got = [v for k, v in b['tags'] if k.upper() == key]
-        if got != [NEW[f]]:
-            errs.append(f'{key} reads {got}')
+    for f, ks in taken.items():
+        for key in ks:
+            # a YEAR beside a DATE: the year only
+            want = NEW[f][:4] if key == 'YEAR' and 'DATE' in ks else NEW[f]
+            got = [v for k, v in b['tags'] if k.upper() == key]
+            if got != [want]:
+                errs.append(f'{key} reads {got}')
     if ART:
         po = [p for p in a['pics'] if p[0] not in (0, 3)]
         pn = [p for p in b['pics'] if p[0] not in (0, 3)]
