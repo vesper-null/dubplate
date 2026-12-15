@@ -8,6 +8,7 @@ Each version's notes are shown in dubplate's update card before you install it.
 a set builder with a set sheet to print, each song's waveform and cues in its panel, Edit tags
 with Look up online and cover art, a new look by Vesper Null (Night and Day), formatting a stick
 from dubplate, Engine DJ sticks that keep what the decks saved, and fixes from three bug searches.
+And a new home, with the guides in the download.
 
 - **The waveform in the song panel.** Each song's panel shows its whole waveform, coloured like
   the decks' (lows blue, mids amber, highs white), with your DJ app's hot cues, memory cues and
@@ -432,8 +433,14 @@ tidying up stick backups work only on the computer dubplate runs on, as restorin
 - **Edit tags: an MP3 with an old-format tag (ID3 2.2)** can be changed now (it was refused):
   the tag is brought up to 2.3 with everything in it, checked by a second tag reader, and Undo
   puts the old one back byte for byte.
-- **Updates are off for now:** dubplate's download page is gone and there's no new one yet, so it
-  doesn't look for updates. Settings → Updates says so; Go back still works.
+- **A new home: [github.com/vesper-null/dubplate](https://github.com/vesper-null/dubplate).**
+  Updates come from there now. Copies from before this one asked the old home, which is gone:
+  download this version once by hand, and it updates itself from then on (your settings are kept).
+  The guides are online again at [vesper-null.github.io/dubplate](https://vesper-null.github.io/dubplate/).
+- **The guides come with the program.** The Windows and Mac downloads are now a zip with the
+  program and `dubplate-guide.html`, all the guides in one page that opens without the internet
+  (it's also in each release on its own). On a Mac the zip holds **dubplate.app**: drag it into
+  Applications and double-click it.
 - **Fixed: a FAT32 stick pulled out right after "done" (Linux)** came back with an empty
   library and empty songs: Linux writes a renamed file's size to the stick up to 30 seconds
   later. dubplate now waits until everything is on the stick before it says done (exports,

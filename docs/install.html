@@ -47,15 +47,15 @@
 <p class="lede">dubplate is a single program. Download it, run it, and it opens in your web browser. There's no installer and nothing else to set up.</p>
 <h2 id="windows">Windows</h2>
 <ol class="steps">
-<li><b>Download it</b>Go to dubplate's releases page and, under the newest release, download <code>dubplate-windows-x86_64.exe</code>.</li>
-<li><b>Put it somewhere handy</b>Your desktop or Documents folder is fine. It's the whole program.</li>
-<li><b>Double-click it</b>The first time, Windows may show <strong>"Windows protected your PC"</strong>, because dubplate isn't signed by a paid certificate. Click <span class="btn">More info</span>, then <span class="btn">Run anyway</span>. You only see this once, not after updates.</li>
+<li><b>Download it</b>Go to dubplate's <a href="https://github.com/vesper-null/dubplate/releases">releases page</a> and, under the newest release, download <code>dubplate-windows.zip</code>. It holds the program and <code>dubplate-guide.html</code>: all these guides in one page that opens without the internet.</li>
+<li><b>Unzip it somewhere handy</b>Right-click the zip, choose <span class="btn">Extract All…</span> and pick your Documents folder, for example. <code>dubplate.exe</code> is the whole program.</li>
+<li><b>Double-click dubplate.exe</b>The first time, Windows may show <strong>"Windows protected your PC"</strong>, because dubplate isn't signed by a paid certificate. Click <span class="btn">More info</span>, then <span class="btn">Run anyway</span>. You only see this once, not after updates.</li>
 <li><b>Your browser opens dubplate's page</b>A small window opens as well. Keep it open while you use dubplate; closing it stops the program.</li>
 </ol>
 
 <h2 id="linux">Linux</h2>
 <ol class="steps">
-<li><b>Download it</b>From the releases page, download <code>dubplate-linux-x86_64</code>. It runs on any 64-bit Linux.</li>
+<li><b>Download it</b>From the <a href="https://github.com/vesper-null/dubplate/releases">releases page</a>, download <code>dubplate-linux-x86_64</code>. It runs on any 64-bit Linux. <code>dubplate-guide.html</code> there is all these guides in one page that opens without the internet.</li>
 <li><b>Install it</b>In a terminal:
 <pre><code>install -m 755 ~/Downloads/dubplate-linux-x86_64 ~/.local/bin/dubplate</code></pre></li>
 <li><b>Run it</b>Type <code>dubplate</code>. Your browser opens the page at <code>http://localhost:8765</code>. Keep the terminal open while you use it; press <kbd>Ctrl</kbd>+<kbd>C</kbd> there to stop.</li>
@@ -63,13 +63,11 @@
 
 <h2 id="mac">Mac</h2>
 <ol class="steps">
-<li><b>Download it</b>From the releases page, download <code>dubplate-macos</code>. It runs on Intel and Apple-silicon Macs with macOS 11 or newer.</li>
-<li><b>Install it</b>Open <strong>Terminal</strong> and paste:
-<pre><code>mkdir -p ~/.local/bin
-install -m 755 ~/Downloads/dubplate-macos ~/.local/bin/dubplate
-xattr -c ~/.local/bin/dubplate</code></pre>
-The last line tells macOS you trust it. dubplate isn't signed by a paid Apple developer ID, so without it macOS refuses to open it.</li>
-<li><b>Run it</b>Type <code>~/.local/bin/dubplate</code>. Your browser opens the page at <code>http://localhost:8765</code>. Keep Terminal open while you use it; press <kbd>Ctrl</kbd>+<kbd>C</kbd> there to stop.</li>
+<li><b>Download it</b>From the <a href="https://github.com/vesper-null/dubplate/releases">releases page</a>, download <code>dubplate-macos.zip</code>. It holds the dubplate app and <code>dubplate-guide.html</code>: all these guides in one page that opens without the internet. It runs on Intel and Apple-silicon Macs with macOS 11 or newer.</li>
+<li><b>Install it</b>Double-click the zip to unzip it and drag <strong>dubplate</strong> into <strong>Applications</strong>. Then open <strong>Terminal</strong> and paste:
+<pre><code>xattr -cr /Applications/dubplate.app</code></pre>
+This tells macOS you trust it. dubplate isn't signed by a paid Apple developer ID, so without it macOS refuses to open it.</li>
+<li><b>Run it</b>Double-click <strong>dubplate</strong> in Applications. A Terminal window opens with it and your browser opens the page at <code>http://localhost:8765</code>. Keep that window open while you use dubplate; closing it stops the program.</li>
 <li><b>For USB sticks, install ffmpeg</b>Converting songs the decks can't play needs ffmpeg. With <a href="https://brew.sh">Homebrew</a>: <code>brew install ffmpeg</code>.</li>
 </ol>
 
@@ -95,7 +93,7 @@ The last line tells macOS you trust it. dubplate isn't signed by a paid Apple de
 </ul>
 
 <div class="note careful"><strong>Test builds</strong>Until version 1.0, every release is a test build (an "alpha", a "beta" or a "release candidate", like 1.0.0-rc.1). Test builds update to newer test builds. Expect rough edges, and check anything important on your own gear first.</div>
-<div class="note"><strong>Have a version numbered 2.something?</strong>Those were early development builds, before the numbering started again at 1.0. They won't find the new versions by themselves: download the newest one from the releases page once, by hand, and it updates itself from then on. Your settings are kept.</div>
+<div class="note"><strong>Have a version numbered 2.something?</strong>Those were early development builds, before the numbering started again at 1.0. They won't find the new versions by themselves: download the newest one from the <a href="https://github.com/vesper-null/dubplate/releases">releases page</a> once, by hand, and it updates itself from then on. Your settings are kept.</div>
 <nav class="next" aria-label="More guides"><a href="index.html"><small>Previous</small><b>Start here</b></a><a href="first-set.html"><small>Next</small><b>Your first set</b></a></nav>
 </main>
 </div>

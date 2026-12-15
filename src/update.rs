@@ -11,10 +11,9 @@ use std::io::Read;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// where releases are published on GitHub (owner/name). None for now: dubplate's old home is
-/// gone and there's no new one yet, so dubplate doesn't look for updates ("Go back" still works).
-/// Put the new home here to turn them back on (DEVELOPMENT.md lists what else points there).
-pub const REPO: Option<&str> = None;
+/// where releases are published on GitHub (owner/name). None turns updates off (dubplate then
+/// says so, and "Go back" still works); DEVELOPMENT.md lists what else points at the home.
+pub const REPO: Option<&str> = Some("vesper-null/dubplate");
 /// what dubplate says about updates while REPO is None
 pub const PAUSED: &str = "Updates are off for now: dubplate has no download page at the moment.";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

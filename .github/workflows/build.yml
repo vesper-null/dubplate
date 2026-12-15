@@ -78,10 +78,29 @@ jobs:
         shell: bash
         run: mkdir -p out && cp "${{ matrix.bin }}" "out/${{ matrix.asset }}"
 
+      # the downloads for people: the Windows program and the Mac app zipped with the guides in
+      # one page (dubplate-guide.html, also in the release on its own); the bare programs above
+      # are what the updater downloads
+      - name: Pack the downloads with the guide
+        shell: bash
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          python tools/make-guide.py docs dubplate-guide.html
+          case "${{ runner.os }}" in
+            Linux) cp dubplate-guide.html out/ ;;
+            macOS)
+              sh tools/make-mac-app.sh "${{ matrix.bin }}" assets/icons/dubplate.icns "$v" out/dubplate.app dubplate-guide.html
+              rm -rf out/dubplate.app ;;
+            Windows)
+              python -c "import os, sys, zipfile; z = zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED); [z.write(f, os.path.basename(f)) for f in sys.argv[2:]]; z.close()" \
+                out/dubplate-windows.zip "${{ matrix.bin }}" dubplate-guide.html ;;
+          esac
+          ls -l out
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
-          path: out/${{ matrix.asset }}
+          path: out/
 
   release:
     needs: build

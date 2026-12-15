@@ -73,4 +73,6 @@ EOF
 fi
 
 cp "$EXE" "$OUT"
+# the guides in one page, beside the program (the release zips the two together)
+python3 "$BUILD/checkout/tools/make-guide.py" "$BUILD/checkout/docs" "$(dirname "$OUT")/dubplate-guide.html" >/dev/null
 echo "Built $OUT ($(du -h "$OUT" | cut -f1)), version $(sed -n 's/^version = "\(.*\)"/\1/p' "$BUILD/checkout/Cargo.toml" | head -1)"

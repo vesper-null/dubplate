@@ -59,16 +59,15 @@ cargo build --release  # target/release/dubplate
   has dubplate write and undo every field on a trimmed copy of each song, and mutagen and ffmpeg
   check the result (only those fields changed, the same sound, Undo byte for byte). The library is
   only read. Usage at the top of the file; a run over ~28,000 songs takes about an hour.
-- **The guides** (`docs/`) are plain HTML and one stylesheet, no build step. They were the website
-  at vesper-null.github.io (GitHub Pages, from `docs/` on `main`); that account is closed, so for now
-  they have no web address.
-- **Where dubplate is published: nowhere right now.** Its GitHub home (github.com/vesper-null) is
-  closed, so updates are off (`update::REPO` is `None`; Settings → Updates and `dubplate update`
-  say so, and Go back still works). When there's a new home, point these at it: `update::REPO`
-  (owner/name of a GitHub repository with releases as below), the four "releases page" mentions
-  in `docs/install.html` (their links were taken out), the README's Guides and install guide
-  links (now to `docs/`), and the line above. Copies of dubplate from before this change still
-  ask github.com/vesper-null for updates.
+- **The guides** (`docs/`) are plain HTML and one stylesheet, no build step: the website at
+  vesper-null.github.io/dubplate (GitHub Pages, from `docs/` on `main`). `tools/make-guide.py`
+  puts them all in one page, `dubplate-guide.html`, that goes in the Windows and Mac zips and in
+  each release on its own.
+- **Where dubplate is published:** github.com/vesper-null/dubplate (from 1.0.0-rc.1). If it ever
+  moves, point these at the new home: `update::REPO` (owner/name of a GitHub repository with
+  releases as below; `None` turns updates off), the "releases page" links in `docs/install.html`,
+  the README's links, the guide's own link in `tools/make-guide.py`, and this line. Copies from
+  before 1.0.0-rc.1 ask the old home, which is gone: they need one download by hand.
 - **Releases.** Bump the version in `Cargo.toml`, add its notes to `CHANGELOG.md` (the
   updater shows them), then:
 
@@ -76,7 +75,9 @@ cargo build --release  # target/release/dubplate
   git tag v1.0.0-rc.1 && git push origin v1.0.0-rc.1
   ```
 
-  The release gets both programs and a `SHA256SUMS` file the updater checks downloads against.
+  The release gets the programs (Windows, Mac, Linux: what the updater downloads), the Windows
+  and Mac zips with the guide (`tools/make-mac-app.sh` makes the Mac app), `dubplate-guide.html`,
+  and a `SHA256SUMS` file the updater checks downloads against.
   Alpha, beta and rc tags (anything with a `-`) are published as **pre-releases**: only test
   copies (alpha, beta or rc) are offered them. A plain tag (`v1.0.0`) is a regular release, offered
   to everyone.
