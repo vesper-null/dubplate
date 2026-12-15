@@ -1206,7 +1206,11 @@ pub fn duplicates(lib: &crate::library::Library) -> Value {
                 version: crate::text::split_version(&t.title).1,
                 marks: recording_marks(&t.title),
                 parts: part_numbers(&t.title),
-                main: paths::normcase(&t.path).starts_with(&main_folder),
+                main: {
+                    // inside it, not just named like it ("Music2" isn't in "Music")
+                    let p = paths::normcase(&t.path);
+                    p.starts_with(&main_folder) && (main_folder.ends_with(['/', '\\']) || p[main_folder.len()..].starts_with(['/', '\\']))
+                },
             });
         });
     });
@@ -1268,7 +1272,7 @@ pub fn duplicates(lib: &crate::library::Library) -> Value {
                 } else {
                     "lower"
                 };
-                json!({"path": s.path, "rel": s.rel, "ext": s.ext, "size": s.size, "secs": s.secs, "kbps": kbps(s), "artist": s.artist, "title": s.title, "label": label})
+                json!({"path": s.path, "rel": s.rel, "ext": s.ext, "size": s.size, "secs": s.secs, "kbps": kbps(s), "artist": s.artist, "title": s.title, "label": label, "main": s.main})
             })
             .collect();
         extra += g.len() - 1;

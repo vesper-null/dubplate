@@ -563,6 +563,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             Ok(t) => json!({"transfers": t}),
             Err(e) => json!({"error": e}),
         },
+        "/api/slskd/searches" => searches_view(),
         p if p.starts_with("/api/slskd/search/") => search_status(&p["/api/slskd/search/".len()..]),
         "/api/update/status" => {
             // only this computer can make dubplate ask GitHub right away
@@ -573,6 +574,17 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             match RB_JOBS.lock().unwrap().get(id) {
                 Some(j) => serde_json::to_value(j).unwrap(),
                 None => json!({"error": "not found"}),
+            }
+        }
+        "/api/stick/playlist" => {
+            let raw = q.get("stick").map(String::as_str).unwrap_or("").trim();
+            let id = q.get("id").and_then(|i| i.parse::<u32>().ok());
+            match id.filter(|_| !raw.is_empty()) {
+                None => json!({"error": "Choose a playlist on a stick."}),
+                Some(id) => match crate::sticks::playlist_songs(&rekordbox::stick_path(raw), id) {
+                    Ok(songs) => json!({"songs": songs}),
+                    Err(e) => json!({"error": crate::rekordbox::sentence(&e)}),
+                },
             }
         }
         "/api/stick/history" => {
@@ -979,7 +991,14 @@ fn jobs_view(ctx: &Ctx) -> Value {
         .iter()
         .map(|(id, j)| json!({"id": id, "stick": j.stick, "name": j.name, "stage": j.progress.stage, "done": j.progress.done, "total": j.progress.total, "finished": j.finished, "error": j.error}))
         .collect();
-    let searching: usize = SEARCHES.lock().unwrap().values().filter(|(j, _)| !j.done).map(|(j, _)| j.items.len()).sum();
+    // the songs still waiting or being searched (after Stop, a job counts as done while its
+    // song being searched finishes, so by each song, not by job)
+    let searching: usize = SEARCHES
+        .lock()
+        .unwrap()
+        .values()
+        .map(|(j, _)| j.items.values().filter(|it| matches!(it.state.as_str(), "waiting" | "searching")).count())
+        .sum();
     json!({
         "scan": {"running": ctx.lib.scanning.load(Ordering::SeqCst), "progress": ctx.lib.progress.load(Ordering::Relaxed)},
         "analysis": crate::analysis::job(), "genres": crate::genres::job(), "outside": crate::outside::job(),
@@ -2045,6 +2064,8 @@ struct SearchItem {
     /// waiting | searching | done | error
     state: String,
     query: String,
+    /// the song as the page names it ("Artist - Title"), for the Soulseek tab of another window
+    label: String,
     error: Option<String>,
     candidates: Vec<slskd::Candidate>,
     /// waiting: how many searches go before it (0 = it's next)
@@ -2221,6 +2242,11 @@ fn start_search(b: &Value) -> Value {
             SearchItem {
                 state: "waiting".into(),
                 query: words(a, t, q),
+                label: match (a.trim(), t.trim()) {
+                    (_, "") => q.trim().to_string(),
+                    ("", t) => t.to_string(),
+                    (a, t) => format!("{a} - {t}"),
+                },
                 ..Default::default()
             },
         );
@@ -2276,6 +2302,40 @@ fn stop_searches() -> Value {
         finish_if_idle(job);
     }
     json!({"stopped": gone.len()})
+}
+
+/// every search dubplate knows (running, or done in the last 30 minutes), newest first, for the
+/// Soulseek tab of a window that didn't start them: what each song was searched as, and how far
+fn searches_view() -> Value {
+    let ahead: HashMap<(String, String), usize> = {
+        let q = SEARCH_QUEUE.0.lock().unwrap();
+        let running = usize::from(SEARCHING.load(std::sync::atomic::Ordering::SeqCst));
+        q.iter().enumerate().map(|(i, t)| ((t.job.clone(), t.key.clone()), i + running)).collect()
+    };
+    let all = SEARCHES.lock().unwrap();
+    let mut jobs: Vec<(&String, &SearchJob, std::time::Instant)> = all
+        .iter()
+        .filter(|(_, (j, t))| !j.done || t.elapsed() < std::time::Duration::from_secs(1800))
+        .map(|(id, (j, t))| (id, j, *t))
+        .collect();
+    jobs.sort_by_key(|(_, _, t)| std::cmp::Reverse(*t));
+    let list: Vec<Value> = jobs
+        .into_iter()
+        .map(|(id, j, _)| {
+            let mut items: Vec<(&String, &SearchItem)> = j.items.iter().collect();
+            // the page's keys are row numbers: in the set's order
+            items.sort_by(|a, b| a.0.parse::<u64>().ok().cmp(&b.0.parse::<u64>().ok()).then(a.0.cmp(b.0)));
+            let items: Vec<Value> = items
+                .into_iter()
+                .map(|(k, it)| {
+                    json!({"query": it.query, "label": it.label, "state": it.state, "found": it.candidates.len(), "error": it.error, "note": it.note,
+                           "ahead": if it.state == "waiting" { ahead.get(&(id.clone(), k.clone())).copied() } else { None }})
+                })
+                .collect();
+            json!({"job": id, "done": j.done, "items": items})
+        })
+        .collect();
+    json!({"jobs": list})
 }
 
 /// a search job for the page, with each waiting song's place in the line

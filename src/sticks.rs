@@ -40,6 +40,8 @@ pub struct Stick {
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct StickPlaylist {
+    /// its id in the stick's export.pdb, for [`playlist_songs`]
+    pub id: u32,
     pub name: String,
     pub songs: usize,
 }
@@ -240,11 +242,59 @@ fn playlist_list(nodes: &[rbl_pdb::PlaylistNode], entries: &[rbl_pdb::PlaylistEn
         .filter(|n| !n.is_folder)
         .map(|n| {
             let (key, name) = path_of(n);
-            (key, StickPlaylist { name, songs: entries.iter().filter(|e| e.playlist_id == n.id).count() })
+            (key, StickPlaylist { id: n.id, name, songs: entries.iter().filter(|e| e.playlist_id == n.id).count() })
         })
         .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out.into_iter().map(|(_, p)| p).collect()
+}
+
+/// one playlist of a rekordbox stick (by its id in export.pdb): its songs in the stick's order
+/// (from export.pdb alone, as [`playlists`] lists them: the CDJ-3000's database isn't needed)
+pub fn playlist_songs(stick: &str, id: u32) -> Result<Vec<PlayedSong>, String> {
+    use rbl_pdb::PageType as T;
+    let file = rbl_export::export_root(Path::new(stick)).join("rekordbox").join("export.pdb");
+    let bytes = std::fs::read(&file).map_err(|e| format!("can't read the stick's library ({e})"))?;
+    let pdb = rbl_pdb::Pdb::parse(&bytes).map_err(|e| format!("can't read the stick's library ({e})"))?;
+    let names = |t: T| -> std::collections::HashMap<u32, String> { pdb.table(t).map(|t| pdb.named_rows(t)).unwrap_or_default().into_iter().map(|r| (r.id, r.name)).collect() };
+    let (artists, albums) = (names(T::Artists), names(T::Albums));
+    let tracks: Vec<rbl_export::snapshot::Track> = pdb
+        .table(T::Tracks)
+        .map(|t| pdb.track_rows(t))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| rbl_export::snapshot::Track {
+            id: r.id,
+            artist: artists.get(&r.artist_id).cloned().unwrap_or_default(),
+            album: albums.get(&r.album_id).cloned().unwrap_or_default(),
+            title: r.title,
+            path: r.file_path,
+            ..Default::default()
+        })
+        .collect();
+    let nodes = pdb.table(T::PlaylistTree).map(|t| pdb.playlist_nodes(t)).unwrap_or_default();
+    let entries = pdb.table(T::PlaylistEntries).map(|t| pdb.playlist_entries(t)).unwrap_or_default();
+    playlist_in(&nodes, &entries, &tracks, id).ok_or_else(|| "That playlist isn't on the stick any more. Check again.".into())
+}
+
+fn playlist_in(nodes: &[rbl_pdb::PlaylistNode], entries: &[rbl_pdb::PlaylistEntry], tracks: &[rbl_export::snapshot::Track], id: u32) -> Option<Vec<PlayedSong>> {
+    nodes.iter().find(|n| n.id == id && !n.is_folder)?;
+    let by_id: std::collections::HashMap<u32, &rbl_export::snapshot::Track> = tracks.iter().map(|t| (t.id, t)).collect();
+    let mut rows: Vec<&rbl_pdb::PlaylistEntry> = entries.iter().filter(|e| e.playlist_id == id).collect();
+    rows.sort_by_key(|e| e.entry_index);
+    Some(rows.iter().filter_map(|e| by_id.get(&e.track_id)).map(|t| played_song(t)).collect())
+}
+
+/// a song of the stick's library as the page shows it; one with no title is called by its file name
+fn played_song(t: &rbl_export::snapshot::Track) -> PlayedSong {
+    PlayedSong {
+        artist: t.artist.trim().to_string(),
+        title: Some(t.title.trim())
+            .filter(|x| !x.is_empty())
+            .map_or_else(|| paths::splitext(paths::basename(&t.path)).0.to_string(), str::to_string),
+        album: t.album.trim().to_string(),
+        file: t.path.clone(),
+    }
 }
 
 /// a session the decks wrote on the stick (their History): what was played, in order
@@ -299,15 +349,7 @@ fn played(snap: &rbl_export::snapshot::Snapshot, sessions: &[rbl_export::snapsho
                     HistoryFormat::DeviceLibrary => legacy.get(id).or_else(|| one.get(id)),
                     HistoryFormat::OneLibrary => one.get(id).or_else(|| legacy.get(id)),
                 })
-                .map(|t| PlayedSong {
-                    artist: t.artist.trim().to_string(),
-                    // a song with no title is called by its file name
-                    title: Some(t.title.trim())
-                        .filter(|x| !x.is_empty())
-                        .map_or_else(|| paths::splitext(paths::basename(&t.path)).0.to_string(), str::to_string),
-                    album: t.album.trim().to_string(),
-                    file: t.path.clone(),
-                })
+                .map(|t| played_song(t))
                 .collect(),
         })
         .filter(|p| !p.songs.is_empty())
@@ -455,7 +497,8 @@ mod tests {
         let entries = [e(2, 1), e(2, 2), e(3, 1), e(4, 9)];
         let got = playlist_list(&nodes, &entries);
         let want = [("Warm-up", 1), ("Gigs / Friday", 2), ("Gigs / Saturday", 1)];
-        assert_eq!(got, want.map(|(name, songs)| StickPlaylist { name: name.into(), songs }));
+        assert_eq!(got, want.map(|(name, songs)| StickPlaylist { id: got.iter().find(|p| p.name == name).unwrap().id, name: name.into(), songs }));
+        assert_eq!(got.iter().map(|p| p.id).collect::<Vec<_>>(), [3, 2, 4], "each keeps its id, for its songs");
         // two folders in the same place (a stick's tree can say so): each keeps its playlists together
         let nodes = [n(1, 0, 0, true, "A"), n(2, 0, 0, true, "B"), n(3, 1, 1, false, "a1"), n(4, 2, 0, false, "b0"), n(5, 1, 2, false, "a2")];
         let names: Vec<String> = playlist_list(&nodes, &[]).into_iter().map(|p| p.name).collect();
@@ -494,6 +537,25 @@ mod tests {
         // a stick with no rekordbox library has no history, and no error
         let tmp = tempfile::tempdir().unwrap();
         assert!(history(&tmp.path().to_string_lossy()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_playlist_opens_to_its_songs_in_order() {
+        use rbl_export::snapshot::Track;
+        let t = |id: u32, artist: &str, title: &str, path: &str| Track { id, artist: artist.into(), title: title.into(), path: path.into(), ..Default::default() };
+        let tracks = [t(1, "A", "One", "/Contents/A/one.mp3"), t(2, "", " ", "/Contents/x/02 Two.flac"), t(3, "C", "Three", "/Contents/C/three.mp3")];
+        let n = |id, is_folder| rbl_pdb::PlaylistNode { id, parent_id: 0, sort_order: id, is_folder, name: format!("p{id}") };
+        let nodes = [n(5, false), n(6, true)];
+        // stored out of order: the entry index is the playlist's order
+        let e = |entry_index, track_id| rbl_pdb::PlaylistEntry { entry_index, track_id, playlist_id: 5 };
+        let entries = [e(2, 9), e(0, 3), e(3, 1), e(1, 2)];
+        let got: Vec<String> = playlist_in(&nodes, &entries, &tracks, 5).unwrap().iter().map(|s| format!("{}|{}", s.artist, s.title)).collect();
+        // the stick's order; a song no longer in the library is left out; no title: the file's name
+        assert_eq!(got, ["C|Three", "|02 Two", "A|One"]);
+        assert!(playlist_in(&nodes, &entries, &tracks, 6).is_none(), "a folder isn't a playlist");
+        assert!(playlist_in(&nodes, &entries, &tracks, 7).is_none());
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(playlist_songs(&tmp.path().to_string_lossy(), 5).is_err());
     }
 
     #[test]

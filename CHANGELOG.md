@@ -80,6 +80,24 @@ Each version's notes are shown in dubplate's update card before you install it.
 - **The song panel docks from 1200 pixels wide** beside the Library (1440 beside the other tabs).
   A song with no artist no longer shows a stray "·" before its album.
 - Fixed: small buttons (+ Save this view, Skip, Hide, Analyse it again) were drawn squashed flat.
+- **Sticks: a playlist opens to its songs.** Click one to see its songs in the stick's order,
+  with **Open as a Set** and **Copy tracklist**. The space bar says how much is used and free,
+  and the backups card says "Backups of this stick's library" once.
+- **Duplicates is a table:** one line per song (its name, how many copies, the best copy's
+  format, the space the extra copies take), sorted by that space or by name or copies. Click a
+  line to see its copies, their paths cut down to the part that differs. Filters for songs with
+  a lower-quality copy, the same file saved twice, and copies in each of your other music
+  folders (like Soulseek Downloads), and a search box, all staying at the top with the counts.
+  Still report only: nothing is moved or deleted.
+- **Settings shows one section at a time.** The list on the left picks it, with a line under
+  each name saying how it's set. **Save settings** shows only once something is changed, at the
+  foot of the window, with where ("Not saved yet: Soulseek").
+- **The Soulseek tab and the top bar agree.** A new window's Soulseek tab lists the songs
+  dubplate is looking for for another window (or for a list open before), with how far each
+  search is. The top bar now counts only the songs still waiting or being searched, including
+  the one slskd is still busy with after **Stop**.
+- Fixed: Duplicates took a folder named like your music folder ("Music2" beside "Music") for the
+  music folder itself, when choosing which copy to keep first.
 
 - **Check before writing, and Undo.** Copying to a folder or putting a set on a stick first
   shows a table of every song and what happens to it (copy, convert for older decks, already

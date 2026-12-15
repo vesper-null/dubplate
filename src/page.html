@@ -225,22 +225,24 @@ body.simple .view:not(.details) .rare{display:none}
 .detailsbtn{display:none;margin:4px 0 18px}
 body.simple .detailsbtn{display:inline-block}
 /* Settings: folded sections, each with a one-line summary */
-.setlayout{grid-template-columns:minmax(0,1fr)}
-.setnav{display:none}
-.setsec{border-bottom:1px solid var(--line)}
-.sethead{display:flex;width:100%;gap:14px;align-items:baseline;background:none;border:0;border-radius:0;padding:13px 4px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
-.sethead b{font-size:15.5px;min-width:160px}
-.sethead .setsum{color:var(--mute);font-size:13.5px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sethead::after{content:'▸';color:var(--mute)}
-.setsec.open>.sethead::after{content:'▾'}
-.setsec:not(.open)>.setbody{display:none}
-.setbody{padding:0 4px 18px}
-.savebar{margin-top:14px}
 /* the song panel's cover art; a stick's space */
 .drwho{display:flex;gap:12px;align-items:center}
 .cover{width:76px;height:76px;border-radius:2px;object-fit:cover;flex:none;border:1px solid var(--line)}
 .usebar{height:6px;border-radius:2px;background:var(--line);overflow:hidden;margin:2px 0 8px;max-width:420px}
 .usebar i{display:block;height:100%;background:var(--acc)}
+.userow{display:flex;align-items:center;gap:12px;max-width:640px;margin:2px 0 8px}.userow .usebar{flex:1;margin:0;max-width:none}.userow span{white-space:nowrap}
+/* a stick's playlist opens to its songs */
+.plrow{cursor:pointer}.plrow:hover td{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.plrow .caret,.dupg .caret{display:inline-block;width:1.1em;color:var(--mute)}
+.plsongs>td{padding:4px 0 12px 22px}.plsongs ol{margin:6px 0 0;padding-left:2.6em;max-height:320px;overflow:auto;font-size:14px}
+/* Duplicates: one line per song */
+.dupbar{gap:8px;margin:0 0 10px}.dupbar input{flex:none;width:280px;padding:6px 10px;font-size:14px}.dupbar .stats{flex:1;min-width:0}
+.dupt{width:100%}.dupt th .sortby{background:none;border:0;padding:0;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer}.dupt th .sortby.on{color:var(--acc)}
+.dupt td.n,.dupt th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dupg{cursor:pointer}.dupg:hover td{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.dupg .dname{max-width:0;width:50%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dupc>td{padding:0 0 10px}.dupc .duptab{margin:0}
+body.fit #dupscroll .dupt>thead th{position:sticky;top:0;z-index:1;background:var(--card)}
 .tidy label{display:block;padding:5px 0}
 /* filter chips under the tiles */
 .fchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
@@ -311,13 +313,18 @@ button.keytip{cursor:pointer}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin:0}
 .kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere}
 /* settings */
-.setlayout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;align-items:start}
+.setlayout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:760px){.setlayout{grid-template-columns:minmax(0,1fr)}}
 .setnav{display:flex;flex-direction:column;gap:2px}
+@media (min-width:761px){.setnav{position:sticky;top:calc(var(--toph,56px) + 12px)}}
+.setnav .setsum{display:block;font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 @media (max-width:760px){.setnav{flex-direction:row;flex-wrap:wrap}}
-.setnav a{padding:7px 10px;border-radius:2px;color:var(--mute);text-decoration:none;font-size:14.5px}
+.setnav a{padding:6px 10px;border-radius:2px;color:var(--ink);text-decoration:none;font-size:14.5px;min-width:0}
+.setnav a .setsum{color:var(--mute)}.setnav a:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .setnav a.on{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
-.savebar{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+/* Save settings: only after a change, at the foot of the window */
+.savebar{position:sticky;bottom:0;z-index:2;margin:18px -20px -18px;padding:12px 20px;background:var(--card);border-top:1px solid var(--line)}
+.savebar #setpending{color:var(--warn)}
 .num{width:5.5em;flex:none}
 .cam{display:inline-block;min-width:2.6em;text-align:center;font:600 12px/1.6 var(--mono);padding:0 5px;border-radius:2px;background:var(--bg);border:1px solid var(--line);color:var(--ink)}
 .cam.ok{border-color:var(--ok);color:var(--ok)}
@@ -712,6 +719,8 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
   <div class="tiles" id="soultiles"></div>
   <section class="card" id="soulcard"><div class="tablewrap"><table class="plain"><thead><tr><th>Song</th><th>Status</th><th>File</th></tr></thead><tbody id="soulbody"></tbody></table></div>
     <p class="small" id="soulempty"></p></section>
+  <section class="card hidden" id="soulother"><h2 class="panelh">Other searches</h2><p class="small" style="margin:-4px 0 8px">Songs dubplate is looking for that aren't in this window's Set: asked for in another window, or for a list open here before. It searches one song at a time for all of them; what's found is picked in the Set that asked.</p>
+    <div class="tablewrap"><table class="plain"><thead><tr><th>Searched for</th><th>Status</th></tr></thead><tbody id="soulobody"></tbody></table></div></section>
 </div>
 
 <!-- ============================================================ Duplicates -->
@@ -720,8 +729,9 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
     <div class="vtitle"><h1>Duplicates</h1><span class="small">Songs saved more than once, found by their audio (not their names): the same song as FLAC and MP3, from two releases, or downloaded twice. dubplate only reports them: nothing is moved or deleted.</span></div>
     <span class="sp"></span><button id="dupgo">Check again</button><button id="dupcsv" class="hidden">Save as CSV</button>
   </div>
-  <div class="tiles" id="duptiles"></div>
-  <p class="small" id="dupnote"></p>
+  <div class="stats" id="dupstats" style="margin:0 0 8px"></div>
+  <p class="small" id="dupnote" style="margin:0 0 8px"></p>
+  <div class="row dupbar hidden" id="dupbar"><input type="text" id="dupq" placeholder="Search songs and folders" spellcheck="false" autocomplete="off" aria-label="Search duplicates"><div class="stats" id="dupchips"></div><span class="small" id="dupcount"></span></div>
   <div class="fitbody" id="dupscroll"><div id="duplist"></div>
   <div class="row"><button id="dupmore" class="hidden">Show more</button></div></div>
 </div>
@@ -881,7 +891,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
         <p class="small" id="updstatus" style="margin:8px 0 0"></p>
         <p class="small" style="margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line)">Credits: the page's layout and look are modeled on <a href="https://github.com/puppi3-music/puppi3s-dj-tools" target="_blank" rel="noopener">puppi3's DJ tools</a> by DJ Puppi3. Rekordbox sticks are made with <a href="https://github.com/chrisle/rbxport" target="_blank" rel="noopener">rbxport</a> by Chris Le. Type: Inter, Space Grotesk and IBM Plex Mono (SIL Open Font License). dubplate is free software (AGPL-3.0).</p>
       </div>
-      <div class="row savebar" id="savebar"><button class="primary" id="setsave">Save settings</button><span id="setmsg" class="small"></span></div>
+      <div class="row savebar hidden" id="savebar"><button class="primary hidden" id="setsave">Save settings</button><span id="setpending" class="small"></span><span id="setmsg" class="small"></span></div>
     </section>
   </div>
 </div>
@@ -898,7 +908,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 let RESULTS=[], FILTER=null, LISTNAME='list', PASTEOPEN=false, FACTS={}, FITS=[], DJ={};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const kb=n=>n>1e9?(n/1073741824).toFixed(1)+' GB':(n/1048576).toFixed(1)+' MB';
+const kb=n=>n>=1099511627776?(n/1099511627776).toFixed(1)+' TB':n>=1073741824?(n/1073741824).toFixed(1)+' GB':(n/1048576).toFixed(1)+' MB';
 const plural=(n,w,ws)=>`${n.toLocaleString()} ${n===1?w:(ws||w+'s')}`;
 async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});if(body&&/^\/api\/(copy|rekordbox|analysis\/start|genres\/check|outside\/start|slskd\/search|rescan)$/.test(p))jobsSoon();return r.json()}
 const KEEP=['prefer','folders','number','playlist','playlist_format','skip_traktor'];
@@ -929,7 +939,7 @@ function show(v){if(!VIEWS.includes(v))v='set';if(VIEW===v)return;VIEW=v;
  $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v_'+v));$$('#nav a').forEach(a=>{a.classList.toggle('on',a.dataset.view===v);a.toggleAttribute('aria-current',a.dataset.view===v)});
  hideTip();window.scrollTo(0,0);
  if(v==='settings')openSettings(SETMSG);SETMSG='';
- if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek')renderSoul();if(v==='duplicates'&&!DUPS)loadDups();nextDraw();fitApply();dockApply()}
+ if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek'){renderSoul();soulOthers()}if(v==='duplicates'&&!DUPS)loadDups();nextDraw();fitApply();dockApply()}
 addEventListener('hashchange',()=>show(location.hash.slice(1)));
 // on a wide enough window the tab's header stays put and each column scrolls on its own (CSS body.fit):
 // the Library, Duplicates, and Set once a list is loaded (not while its drop area or paste box shows)
@@ -971,7 +981,7 @@ async function playedUI(s){const el=$('#st_played');if(!el)return;
 async function backupsUI(stick,el,doneEl,current,after){if(!stick){el.innerHTML='';return}
  let r;try{r=await api('/api/stick/backups?stick='+encodeURIComponent(stick))}catch(e){return}
  if(!current())return;
- el.innerHTML=r.backups.length?`Backups of this stick's library <button type="button" class="tip" data-tip="Made automatically before every rekordbox export that changes this stick, and kept on this computer until you tidy them up (offered once there are more than 10; the first one, the stick's library from before dubplate ever touched it, always stays). Restore puts the stick's playlists and library back as they were then; what it holds now is backed up first. The music files on the stick aren't touched.">?</button>: <select class="rbpick" aria-label="Backup">${r.backups.map(b=>`<option>${esc(b)}</option>`).join('')}</select> <button type="button" class="rbrestore">Restore…</button> <span class="rbrmsg"></span>`
+ el.innerHTML=r.backups.length?`${el.dataset.short?'Backup':'Backups of this stick\'s library'} <button type="button" class="tip" data-tip="Made automatically before every rekordbox export that changes this stick, and kept on this computer until you tidy them up (offered once there are more than 10; the first one, the stick's library from before dubplate ever touched it, always stays). Restore puts the stick's playlists and library back as they were then; what it holds now is backed up first. The music files on the stick aren't touched.">?</button>: <select class="rbpick" aria-label="Backup">${r.backups.map(b=>`<option>${esc(b)}</option>`).join('')}</select> <button type="button" class="rbrestore">Restore…</button> <span class="rbrmsg"></span>`
   :(r.rekordbox?'This stick already has a rekordbox library: it is backed up before dubplate adds to it.':'No backups yet: one is made before dubplate first writes this stick.');
  if(r.tidy&&r.tidy.length)tidyUI(stick,r,el,m=>{doneEl.innerHTML=`<div class="banner ok">${esc(m)}</div>`;backupsUI(stick,el,doneEl,current,after)});
  const b=el.querySelector('.rbrestore');if(!b)return;const pickEl=el.querySelector('.rbpick'),msg=el.querySelector('.rbrmsg');
@@ -1658,19 +1668,34 @@ function drawStick(){const s=STICK,m=$('#stickmain');
  m.innerHTML=`<section class="card"><div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:8px"><h2 class="panelh" style="margin:0;overflow-wrap:anywhere">${esc(s.name)}</h2><span class="row"><button type="button" data-put="set" title="Set → Where to → USB stick, with this stick">Put a set on it…</button><button type="button" data-put="folder" title="A whole folder of songs, no list needed">Put a folder on it…</button></span></div>
    ${s.warning?`<div class="banner ${s.warning.bad?'bad':'warn'}" style="margin:0 0 12px">⚠ ${esc(s.warning.text)} <button type="button" class="tip" data-tip="${esc(FMTTIP)}">?</button>${s.format&&!(s.format.fs.startsWith('FAT')&&s.format.map!=='GPT')?' <button type="button" id="st_fmt">Format this stick as FAT32 (MBR)…</button>':''}</div>`:''}
    <p style="margin:0 0 6px">${[s.rekordbox?plural(s.playlists.length,'playlist'):'',s.rekordbox?plural(s.tracks,'song'):'',s.sets.length?plural(s.sets.length,'set folder'):''].filter(Boolean).join(' · ')||'Nothing from dubplate on it yet'}</p>
-   ${s.total_bytes?`<div class="usebar" title="${esc(s.free)} free of ${esc(s.total)}"><i style="width:${Math.max(0,Math.min(100,100*(1-s.free_bytes/s.total_bytes))).toFixed(1)}%"></i></div>`:''}
-   <p class="small" style="margin:0 0 10px;overflow-wrap:anywhere">${esc(s.path)}${s.format?` · ${esc(s.format.fs)}${s.format.map?' ('+esc(s.format.map)+')':''}`:''}${s.free?` · ${esc(s.free)} free${s.total?' of '+esc(s.total):''}`:''}</p>
+   ${s.total_bytes?`<div class="userow" title="${esc(s.free)} free of ${esc(s.total)}"><div class="usebar"><i style="width:${Math.max(0,Math.min(100,100*(1-s.free_bytes/s.total_bytes))).toFixed(1)}%"></i></div><span class="small">${kb(Math.max(0,s.total_bytes-s.free_bytes))} used · ${esc(s.free)} free</span></div>`:''}
+   <p class="small" style="margin:0 0 10px;overflow-wrap:anywhere">${esc(s.path)}${s.format?` · ${esc(s.format.fs)}${s.format.map?' ('+esc(s.format.map)+')':''}`:''}${!s.total_bytes&&s.free?` · ${esc(s.free)} free`:''}</p>
    ${s.error?`<p class="err">${esc(s.error)}</p>`:''}
-   ${s.rekordbox?(s.playlists.length?`<table class="plain"><thead><tr><th>Playlist</th><th>Songs</th></tr></thead><tbody>${s.playlists.map(p=>`<tr><td>${esc(p.name)}</td><td class="small">${p.songs}</td></tr>`).join('')}</tbody></table>`:'<p class="small">A rekordbox library with no playlists yet.</p>')+`<p class="small" style="margin:8px 0 0">${plural(s.tracks,'song')} in its rekordbox library.</p>`:'<p class="small">No rekordbox library yet.</p>'}
+   ${s.rekordbox?(s.playlists.length?`<table class="plain" id="st_pl"><thead><tr><th>Playlist <span class="small" style="font-weight:400">· click one to see its songs</span></th><th>Songs</th></tr></thead><tbody>${s.playlists.map((p,k)=>`<tr class="plrow" data-pl="${k}" tabindex="0" aria-expanded="false"><td><span class="caret">▸</span>${esc(p.name)}</td><td class="small">${p.songs}</td></tr>`).join('')}</tbody></table>`:'<p class="small">A rekordbox library with no playlists yet.</p>')+`<p class="small" style="margin:8px 0 0">${plural(s.tracks,'song')} in its rekordbox library.</p>`:'<p class="small">No rekordbox library yet.</p>'}
    ${s.engine&&s.engine!=='other'?`<p class="small" style="margin:6px 0 0">Also an Engine DJ library for Denon, Numark and RANE decks (${esc(s.engine)}), with the same playlists.</p>`:s.engine==='other'?`<p class="small" style="margin:6px 0 0">It also has an Engine DJ library that dubplate didn't make.</p>`:''}
    ${s.sets.length?`<h3 class="subh" style="margin-top:14px">Set folders</h3><table class="plain"><thead><tr><th>Folder</th><th>Songs</th></tr></thead><tbody>${s.sets.map(f=>`<tr><td>${esc(f.name)}</td><td class="small">${f.songs}</td></tr>`).join('')}</tbody></table>`:''}
   </section>
   ${s.rekordbox?'<section class="card rare"><h2 class="panelh">Played on this stick</h2><div id="st_played" class="small">Reading what the decks played…</div></section>':''}
-  ${s.rekordbox||!s.sets.length?`<section class="card"><h2 class="panelh">Backups of this stick's library</h2><div id="st_backups" class="small"></div><div id="sk_done"></div></section>`:''}`;
+  ${s.rekordbox||!s.sets.length?`<section class="card"><h2 class="panelh">Backups of this stick's library</h2><div id="st_backups" class="small" data-short="1"></div><div id="sk_done"></div></section>`:''}`;
  m.querySelectorAll('[data-put]').forEach(b=>b.onclick=()=>{if(STICKBUSY)return;ADD.src=b.dataset.put;wtGo(s)});
  const fb=$('#st_fmt');if(fb)fb.onclick=()=>{if(!STICKBUSY)fmtOpen(s)};
  if(s.rekordbox||!s.sets.length)backupsUI(s.path,$('#st_backups'),$('#sk_done'),()=>VIEW==='sticks'&&STICK===s,refreshStick);
- if(s.rekordbox)playedUI(s)}
+ if(s.rekordbox)playedUI(s);
+ const pt=$('#st_pl');if(pt){pt.onclick=e=>{const r=e.target.closest('.plrow');if(r)plToggle(s,r)};pt.onkeydown=e=>{const r=e.target.closest('.plrow');if(r&&e.key==='Enter'&&e.target===r){e.preventDefault();plToggle(s,r)}}}}
+// Sticks: a playlist opens to its songs (read from the stick), with Open as a Set and Copy tracklist
+async function plToggle(s,row){const next=row.nextElementSibling;
+ if(next&&next.classList.contains('plsongs')){next.remove();row.setAttribute('aria-expanded','false');row.querySelector('.caret').textContent='▸';return}
+ const p=s.playlists[+row.dataset.pl];if(!p)return;row.setAttribute('aria-expanded','true');row.querySelector('.caret').textContent='▾';
+ const tr=document.createElement('tr');tr.className='plsongs';tr.innerHTML='<td colspan="2" class="small">Reading the playlist from the stick…</td>';row.after(tr);
+ let r;try{r=await api('/api/stick/playlist?stick='+encodeURIComponent(s.path)+'&id='+p.id)}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(!tr.isConnected)return;const td=tr.firstChild;
+ if(r.error){td.innerHTML=`<span class="err">${esc(r.error)}</span>`;return}
+ const songs=r.songs||[],line=x=>x.artist?`${x.artist} - ${x.title}`:x.title;
+ if(!songs.length){td.textContent='No songs in this playlist.';return}
+ td.classList.remove('small');
+ td.innerHTML=`<div class="row"><button type="button" class="mini" data-act="set" title="Look for these songs in your library, as a Set">Open as a Set</button><button type="button" class="mini" data-act="copy">Copy tracklist</button><span class="small pmsg"></span></div><ol>${songs.map(x=>`<li>${esc(line(x))}</li>`).join('')}</ol>`;
+ td.querySelector('[data-act=set]').onclick=()=>{LISTNAME=p.name.split(' / ').pop();match({songs:songs.map(x=>({artist:x.artist,title:x.title,album:x.album}))})};
+ td.querySelector('[data-act=copy]').onclick=async()=>{td.querySelector('.pmsg').textContent=await copyText(songs.map((x,i)=>`${i+1}. ${line(x)}`).join('\n')+'\n')?`Copied ${plural(songs.length,'song')}, one per line.`:'Your browser won\'t copy from here: copy the songs by hand.'}}
 // Sticks → Format this stick as FAT32 (MBR): what's on it, a new name, and "confirm" typed
 const FMT={path:null,busy:false};
 function fmtClose(){if(FMT.busy)return;FMT.path=null;$('#fmtdlg').classList.add('hidden')}
@@ -1822,20 +1847,28 @@ function downLine(D,i,bare){const st=D.state||'',file=bare?'':` <span class="sma
  if(st.includes('InProgress'))return `⬇ Downloading… ${Math.round(D.percent||0)}%${file}`;
  return `⏳ Waiting in ${esc(D.username)}'s queue${D.place?' (#'+D.place+')':''}${file}`}
 // the Soulseek view: every song of the set with a search or a download, and a count in the top bar
+// searches another window started (dubplate runs one search at a time for all of them), so
+// the tab agrees with the job bar whichever window it's in
+// (this window's own searches no longer in its Set, after a new list: only while they still run)
+let SOULOTHER=[];const MYJOBS=new Set();
+async function soulOthers(){let r;try{r=await api('/api/slskd/searches')}catch(e){return}
+ const shown=new Set(Object.values(SOUL).map(S=>S.job).filter(Boolean)),live=it=>it.state==='waiting'||it.state==='searching';
+ SOULOTHER=(r.jobs||[]).filter(j=>!shown.has(j.job)).flatMap(j=>MYJOBS.has(j.job)?j.items.filter(live):j.items).filter(it=>!(it.state==='error'&&/^searched again/.test(it.error||'')));renderSoul()}
 function renderSoul(){const rows=[];RESULTS.forEach((r,i)=>{const S=SOUL[i],Ds=downsFor(r);if(S||Ds.length)rows.push({r,i,S,Ds})});
- const c={searching:0,waiting:0,down:0,none:0,found:0,done:0};
+ const c={searching:0,waiting:0,down:0,none:0,found:0,done:0},O=SOULOTHER;
+ for(const it of O){if(it.state==='searching')c.searching++;else if(it.state==='waiting')c.waiting++}
  for(const {r,S,Ds} of rows){for(const D of Ds){const s=dstate(D);if(s==='done')c.done++;else if(s==='active')c.down++}
   if(!S)continue;if(S.state==='searching')c.searching++;else if(S.state==='waiting')c.waiting++;
   else if(S.state==='done'&&!busyDown(r)){if(S.cands.length&&!S.none)c.found++;else c.none++}}
  const busy=c.searching+c.waiting+c.down;const nb=$('#navsoul');nb.textContent=busy||'';nb.classList.toggle('busy',!!busy);
  if(VIEW!=='soulseek')return;
  const on=soulOn();
- $('#soulsub').innerHTML=!on?'Not connected yet: set up slskd in <a href="#settings" data-goto="soul">Settings → Soulseek</a>.':rows.length?`${plural(rows.length,'song')} from ${esc(LISTNAME)}${c.waiting?' · searched one at a time, as slskd allows':''}`:'';
+ $('#soulsub').innerHTML=!on?'Not connected yet: set up slskd in <a href="#settings" data-goto="soul">Settings → Soulseek</a>.':rows.length?`${plural(rows.length,'song')} from ${esc(LISTNAME)}${c.waiting?' · searched one at a time, as slskd allows':''}`:O.length?`${plural(O.length,'song')} searched for another window or list`:'';
  $('#soultiles').innerHTML=`<div class="tile acc ${c.searching?'':'zero'}"><b>${c.searching}</b><span>searching now</span></div><div class="tile ${c.waiting?'':'zero'}"><b>${c.waiting}</b><span>waiting their turn</span></div>`+
   `<div class="tile ok ${c.down+c.found+c.done?'':'zero'}"><b>${c.down}</b><span>downloading${c.found?` · ${c.found} found, pick in Set`:''}${c.done?` · ${c.done} done`:''}</span></div><div class="tile warn ${c.none?'':'zero'}"><b>${c.none}</b><span>nothing (right) found</span></div>`;
- $('#soultiles').classList.toggle('hidden',!rows.length);$('#soulcard').classList.remove('hidden');
+ $('#soultiles').classList.toggle('hidden',!rows.length&&!O.length);$('#soulcard').classList.toggle('hidden',!rows.length&&!!O.length);
  $('#soulbody').closest('.tablewrap').classList.toggle('hidden',!rows.length);
- $('#soulstop').classList.toggle('hidden',!c.waiting);
+ $('#soulstop').classList.toggle('hidden',!(c.waiting-O.filter(it=>it.state==='waiting').length)); // (the job bar's Stop is for every window)
  $('#soulbody').innerHTML=rows.map(({r,i,S,Ds})=>{const st=[],file=[];
   for(const D of Ds){st.push(downLine(D,i,true));file.push(`<span class="small">${esc(baseName(D.filename))} · from ${esc(D.username)}</span>`)}
   if(S){let s='',f='';
@@ -1846,6 +1879,8 @@ function renderSoul(){const rows=[];RESULTS.forEach((r,i)=>{const S=SOUL[i],Ds=d
    else if(S.sel.length||!busyDown(r)){const k=S.cands[S.sel[0]??0];s=S.sel.length?`${plural(S.sel.length,'file')} ticked to download (in Set)`:`${plural(S.cands.length,'file')} found: pick in Set`;f=`<span class="small">${esc(k.quality)} · ${esc(k.name)} · ${mb(k.size)}</span>`}
    if(s){st.push(s);file.push(f)}}
   return `<tr><td>${esc(r.label)}</td><td>${st.map(x=>`<div>${x}</div>`).join('')}</td><td>${file.map(x=>`<div>${x||'&nbsp;'}</div>`).join('')}</td></tr>`}).join('');
+ $('#soulother').classList.toggle('hidden',!O.length);
+ $('#soulobody').innerHTML=O.map(it=>`<tr><td>${esc(it.label||it.query)}</td><td>${it.state==='waiting'||it.state==='searching'?waitText(it):it.state==='error'?`<span style="color:var(--bad)">${esc(it.error)}</span>`:it.found?`${plural(it.found,'file')} found: pick in the Set that asked`:'Nothing on Soulseek right now'}</td></tr>`).join('');
  $('#soulempty').classList.toggle('emptymark',!rows.length);$('#soulempty').innerHTML=rows.length?'':on?'Nothing searched yet. In <a href="#set">Set</a>, click <b>🔎 Find on Soulseek</b> for songs that weren\'t found.':'Songs you look for on Soulseek show up here, with what was found and what downloaded.'}
 $('#soulstop').onclick=async()=>{$('#soulstop').disabled=true;try{await api('/api/slskd/search/stop',{})}finally{$('#soulstop').disabled=false}};
 // every ticked file of the set that isn't asked for yet: [row, file]
@@ -1864,7 +1899,7 @@ async function findOnSoulseek(rows,query){rows=rows.filter(i=>RESULTS[i]);if(!ro
  rows.forEach(i=>{SOUL[i]={state:'waiting',cands:[],sel:[],query,key:String(i)};delete WORDS[i]});render();
  let res;try{res=await api('/api/slskd/search',{songs,prefer:$('#prefer').value})}catch(e){res={error:'dubplate didn\'t answer.'}}
  if(res.error){rows.forEach(i=>SOUL[i]={state:'error',error:res.error,cands:[],sel:[]});render();return}
- rows.forEach(i=>SOUL[i].job=res.job);
+ rows.forEach(i=>SOUL[i].job=res.job);MYJOBS.add(res.job);
  const poll=async()=>{let j;try{j=await api('/api/slskd/search/'+res.job)}catch(e){j={error:'lost'}}
   if(j.error){for(const i in SOUL)if(SOUL[i].job===res.job&&SOUL[i].state!=='done')SOUL[i]={state:'error',error:'the search was lost (dubplate restarted?).',cands:[],sel:[]};render();return}
   // (a row can have moved since: its search goes with it)
@@ -1939,26 +1974,58 @@ async function afterDownloads(fresh){$('#soulmsg').textContent='Downloads finish
   (still?` <span style="color:var(--warn)">${still} downloaded but not found in your library folders. Is slskd's download folder one of them? <a href="#settings" data-goto="music">Settings → Music folders</a></span>`:'');
  render()}
 // ---- Duplicates: from the analysis's fingerprints
-let DUPS=null,DUPSHOWN=30;
-async function loadDups(){const t0=Date.now();$('#dupgo').disabled=true;
+let DUPS=null,DUPSHOWN=200;const DUPQ={q:'',f:'',sort:'space',open:new Set()};
+const dupFold=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+async function loadDups(){const t0=Date.now();$('#dupgo').disabled=true;$('#dupbar').classList.add('hidden');
  $('#duplist').innerHTML='<div class="bar busy" style="max-width:420px"><i></i></div><p class="small" id="dupwait">Comparing the audio of your analysed songs…</p>';
  const tick=setInterval(()=>{const w=$('#dupwait'),n=Math.round((Date.now()-t0)/1000);if(w&&n>1)w.textContent=`Comparing the audio of your analysed songs… ${n} s`},1000);
  let d;try{d=await api('/api/duplicates',{})}catch(e){d=null}clearInterval(tick);$('#dupgo').disabled=false;if(!d){$('#duplist').innerHTML='<p class="err">dubplate didn\'t answer.</p>';return}
- DUPS=d;DUPSHOWN=30;drawDups()}
-function drawDups(){const d=DUPS;
- $('#duptiles').innerHTML=`<div class="tile warn ${d.groups?'':'zero'}"><b>${d.groups.toLocaleString()}</b><span>songs saved more than once</span></div>`+
-  `<div class="tile ${d.extra?'':'zero'}"><b>${esc(d.extra_size)}</b><span>in ${plural(d.extra,'extra copy','extra copies')}</span></div>`+
-  `<div class="tile bad ${d.lower?'':'zero'}"><b>${d.lower.toLocaleString()}</b><span>with a lower-quality copy</span></div>`+
-  `<div class="tile acc"><b>${d.fingerprinted.toLocaleString()}</b><span>of ${d.total.toLocaleString()} songs checked</span></div>`;
+ dupPrep(d);DUPS=d;DUPSHOWN=200;DUPQ.open.clear();DUPQ.f='';drawDups()}
+// each song once: what its line shows, and what the filters and the search look at
+function dupPrep(d){const dirs={};
+ d.list.forEach((g,k)=>{const rs=g.rows,b=rs[0];g.k=k;
+  g.extra=rs.slice(1).reduce((n,r)=>n+r.size,0);
+  g.lower=rs.some(r=>r.label==='lower');
+  g.twice=rs.some((r,i)=>rs.some((x,j)=>j>i&&x.size===r.size&&x.ext===r.ext));
+  const ps=rs.map(r=>r.rel.split(/[\\/]/)),sep=b.rel.includes('\\')?'\\':'/';
+  g.dirs=[...new Set(rs.filter(r=>r.main===false).map((r,i)=>r.rel.split(/[\\/]/)[0]))];g.dirs.forEach(x=>dirs[x]=(dirs[x]||0)+1);
+  g.name=(b.artist?b.artist+' – ':'')+(b.title||ps[0][ps[0].length-1]);
+  g.hay=dupFold(g.name+' '+rs.map(r=>r.rel).join(' '));
+  // the copies' paths from where they part ("…/2009 - Parade Of The Athletes/12. Forever Today.flac")
+  let n=0;while(ps.every(p=>p.length-1>n&&p[n]===ps[0][n]))n++;
+  g.short=ps.map(p=>(n?'…'+sep:'')+p.slice(n).join(sep))});
+ d.dirs=dirs}
+function dupList(){const d=DUPS,words=dupFold(DUPQ.q).split(/\s+/).filter(Boolean),f=DUPQ.f;
+ const L=d.list.filter(g=>(!f||(f==='lower'?g.lower:f==='twice'?g.twice:g.dirs.includes(f.slice(3))))&&words.every(w=>g.hay.includes(w)));
+ const by={space:(a,b)=>b.extra-a.extra||a.k-b.k,name:(a,b)=>a.name.localeCompare(b.name),copies:(a,b)=>b.rows.length-a.rows.length||b.extra-a.extra};
+ return L.sort(by[DUPQ.sort]||by.space)}
+function drawDups(){const d=DUPS;if(!d)return;
+ const st=(cls,b,t)=>`<span class="stat ${cls}"><i></i><b>${b}</b> ${t}</span>`;
+ $('#dupstats').innerHTML=st('warn',d.groups.toLocaleString(),'songs saved more than once')+st('',esc(d.extra_size),'in '+plural(d.extra,'extra copy','extra copies'))+
+  st('bad',d.lower.toLocaleString(),'with a lower-quality copy')+st('acc',d.fingerprinted.toLocaleString(),`of ${d.total.toLocaleString()} songs checked`);
  $('#dupnote').innerHTML=d.fingerprinted<d.total?`Songs are compared by the fingerprint the analysis takes. ${plural(d.total-d.fingerprinted,'song')} ${d.total-d.fingerprinted===1?"isn't":"aren't"} analysed yet: <a href="#library">analyse your library</a> to check them all.`:'';
+ $('#dupbar').classList.toggle('hidden',!d.list.length);
+ const chips=[['lower','has a lower-quality copy',d.list.filter(g=>g.lower).length],['twice','the same file twice',d.list.filter(g=>g.twice).length],...Object.entries(d.dirs).map(([x,n])=>['in:'+x,'in '+x,n])].filter(c=>c[2]||c[0]===DUPQ.f);
+ $('#dupchips').innerHTML=chips.map(([f,t,n])=>`<button type="button" class="stat ${DUPQ.f===f?'active':''}" data-dupf="${esc(f)}" aria-pressed="${DUPQ.f===f}">${esc(t)} <b>${n.toLocaleString()}</b></button>`).join('');
+ const L=dupList();$('#dupcount').textContent=L.length===d.list.length?'':`${L.length.toLocaleString()} of ${d.list.length.toLocaleString()}`;
  const tag={best:'<span class="tag found">BEST</span>',same:'<span class="tag there">SAME</span>',lower:'<span class="tag guess">LOWER</span>'};
- $('#duplist').innerHTML=d.list.length?d.list.slice(0,DUPSHOWN).map(g=>{const r0=g.rows[0];
-  return `<section class="card"><h2 class="panelh">${esc(r0.artist)} – ${esc(r0.title)} <span class="small">· ${plural(g.rows.length,'copy','copies')}</span></h2><div class="tablewrap"><table class="plain duptab"><tbody>`+
-   g.rows.map(r=>`<tr><td style="width:64px">${tag[r.label]||''}</td><td style="width:28px"><button class="play" data-play="${esc(r.path)}" title="Listen">▶</button></td><td class="path" style="font-size:13px">${esc(r.rel)}</td><td class="small" style="white-space:nowrap"><span class="fmt" style="margin:0">${esc(r.ext.replace('.','').toUpperCase())}</span> ${r.kbps} kbps · ${kb(r.size)}</td></tr>`).join('')+'</tbody></table></div></section>'}).join('')
-  :(d.fingerprinted?'<p class="small">No duplicates among the songs checked. 🎉</p>':'');
- $('#dupmore').classList.toggle('hidden',d.list.length<=DUPSHOWN);$('#dupcsv').classList.toggle('hidden',!d.list.length);syncPlay()}
-$('#dupgo').onclick=loadDups;$('#dupmore').onclick=()=>{DUPSHOWN+=30;drawDups()};
-$('#duplist').onclick=e=>{const t=e.target;if(t.dataset.play)playToggle(t)};
+ const fmt=r=>`<span class="fmt" style="margin:0">${esc(r.ext.replace('.','').toUpperCase())}</span> ${r.kbps} kbps`;
+ const th=(k,t,cls)=>`<th class="${cls||''}"><button type="button" class="sortby ${DUPQ.sort===k?'on':''}" data-dupsort="${k}" title="Sort by this">${t}${DUPQ.sort===k?' ▾':''}</button></th>`;
+ $('#duplist').innerHTML=!d.list.length?(d.fingerprinted?'<p class="small emptymark">No duplicates among the songs checked.</p>':''):!L.length?'<p class="small">No song here matches.</p>':
+  `<table class="plain dupt"><thead><tr><th style="width:22px"></th>${th('name','Song')}${th('copies','Copies','n')}<th>Best copy</th>${th('space','Extra copies take','n')}<th></th></tr></thead><tbody>`+
+  L.slice(0,DUPSHOWN).map(g=>{const b=g.rows[0],o=DUPQ.open.has(g.k);
+   return `<tr class="dupg" data-dupk="${g.k}" tabindex="0" aria-expanded="${o}"><td><span class="caret">${o?'▾':'▸'}</span></td><td class="dname" title="${esc(g.name)}">${esc(g.name)}</td><td class="n">${g.rows.length}</td><td class="small" style="white-space:nowrap">${fmt(b)}</td><td class="n">${kb(g.extra)}</td><td style="white-space:nowrap">${g.lower?tag.lower:''}${g.twice?' <span class="tag there">SAME FILE</span>':''}</td></tr>`+
+    (o?`<tr class="dupc"><td></td><td colspan="5"><table class="plain duptab"><tbody>${g.rows.map((r,i)=>`<tr><td style="width:64px">${tag[r.label]||''}</td><td style="width:28px"><button class="play" data-play="${esc(r.path)}" title="Listen">▶</button></td><td class="path" style="font-size:13px" title="${esc(r.rel)}">${esc(g.short[i])}</td><td class="small" style="white-space:nowrap">${fmt(r)} · ${kb(r.size)}</td></tr>`).join('')}</tbody></table></td></tr>`:'')}).join('')+'</tbody></table>';
+ const more=L.length-DUPSHOWN;$('#dupmore').classList.toggle('hidden',more<=0);$('#dupmore').textContent=`Show ${Math.min(200,more).toLocaleString()} more`;
+ $('#dupcsv').classList.toggle('hidden',!d.list.length);syncPlay()}
+$('#dupgo').onclick=loadDups;$('#dupmore').onclick=()=>{DUPSHOWN+=200;drawDups()};
+$('#dupq').oninput=()=>{DUPQ.q=$('#dupq').value;DUPSHOWN=200;drawDups()};
+$('#dupchips').onclick=e=>{const b=e.target.closest('[data-dupf]');if(!b)return;DUPQ.f=DUPQ.f===b.dataset.dupf?'':b.dataset.dupf;DUPSHOWN=200;drawDups()};
+$('#duplist').onclick=e=>{const t=e.target;if(t.dataset.play){playToggle(t);return}
+ const so=t.closest('[data-dupsort]');if(so){DUPQ.sort=so.dataset.dupsort;drawDups();return}
+ const r=t.closest('[data-dupk]');if(!r)return;const k=+r.dataset.dupk;DUPQ.open.has(k)?DUPQ.open.delete(k):DUPQ.open.add(k);drawDups();
+ const n=$(`[data-dupk="${k}"]`);if(n&&e.detail===0)n.focus()};
+$('#duplist').onkeydown=e=>{const r=e.target.closest('[data-dupk]');if(r&&e.key==='Enter'&&e.target===r){e.preventDefault();r.click()}};
 $('#dupcsv').onclick=()=>{const rows=[['Group','Copy','File','Format','kbps','Size (MB)']];DUPS.list.forEach((g,k)=>g.rows.forEach(r=>rows.push([k+1,r.label,r.path,r.ext.replace('.',''),r.kbps,(r.size/1048576).toFixed(1)])));
  const csv=csvText(rows);
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='dubplate duplicates.csv';a.click()};
@@ -1986,12 +2053,14 @@ async function p3Draw(){let r;try{r=await api('/api/puppi3')}catch(e){return}con
  const go=$('#p3go');if(go)go.onclick=async()=>{go.disabled=true;let x;try{x=await api('/api/puppi3/install',{})}catch(e){x={error:'dubplate didn\'t answer.'}}
   if(x.error){go.disabled=false;msg.innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`;return}p3Draw()};
  const cp=$('#p3copy');if(cp)cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(i.command);cp.textContent='Copied'}}
-function setSection(sec){if(sec==='dj')p3Draw();$$('.setsec').forEach(d=>{const on=d.dataset.sec===sec;d.classList.toggle('open',on);const h=d.querySelector('.sethead');if(h)h.setAttribute('aria-expanded',String(on))});$('#savebar').classList.toggle('hidden',sec==='updates'||sec==='display')}
-$$('.setsec').forEach(d=>{d.classList.remove('hidden');const h=d.querySelector('h2.panelh'),name=h?h.textContent:d.dataset.sec;if(h)h.remove();
- const body=document.createElement('div');body.className='setbody';while(d.firstChild)body.appendChild(d.firstChild);
- d.innerHTML=`<button type="button" class="sethead" data-sechead="${d.dataset.sec}" aria-expanded="false"><b>${esc(name)}</b><span class="setsum" data-sum="${d.dataset.sec}"></span></button>`;d.appendChild(body)});
-$('#setcard').addEventListener('click',e=>{const h=e.target.closest('[data-sechead]');if(!h)return;const d=h.parentElement;setSection(d.classList.contains('open')?'':h.dataset.sechead)});
+// Settings: the left list picks a section, the right side shows just that one; each name in the
+// list has a line saying how it's set
+function setSection(sec){sec=sec||'music';if(sec==='dj')p3Draw();$$('.setsec').forEach(d=>d.classList.toggle('hidden',d.dataset.sec!==sec));
+ $$('#setnav [data-sec]').forEach(a=>{const on=a.dataset.sec===sec;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')})}
+$$('#setnav [data-sec]').forEach(a=>a.insertAdjacentHTML('beforeend',`<span class="setsum" data-sum="${a.dataset.sec}"></span>`));
 $('#setcard').addEventListener('change',()=>setTimeout(setSums,0));
+for(const ev of ['input','change','click'])$('#setcard').addEventListener(ev,()=>setTimeout(setDirty,0));
+setInterval(()=>{if(VIEW==='settings')setDirty()},1000); // (a folder picked in a browser box, a key made)
 $('#setnav').onclick=e=>{const a=e.target.closest('[data-sec]');if(!a)return;e.preventDefault();setSection(a.dataset.sec)};
 let SET=null,EXTRAS=[],SLSKD=null;
 function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<div class="extra ${f.exists===false?'missing':''}"><span>📁 ${esc(f.path)}${f.exists===false?' (not found on this computer)':''}</span><button data-rmextra="${k}" title="Stop looking in this folder (nothing is deleted)">Remove</button></div>`).join(''):'<p class="small" style="margin:0 0 6px">No other folders.</p>';
@@ -2002,7 +2071,7 @@ async function openSettings(msg){SET=await api('/api/settings');$('#set_music').
  $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();buyView();$('#set_key').value='';keyState();gkState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
- $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true);setSums()}
+ $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true);setSums();setDirty()}
 // My decks: Pioneer, then Engine DJ (Denon, Numark, RANE)
 function decksView(){const D=SET.decks||{all:[],chosen:[]},on=new Set(D.chosen);
  const box=(d)=>`<label><input type="checkbox" data-deck="${esc(d.id)}" ${on.has(d.id)?'checked':''}> <span>${esc(d.name)}${d.engine?'':`${d.flac?'':' <span class="small">no FLAC</span>'}${d.exfat?' <span class="small">exFAT</span>':''}`}</span></label>`;
@@ -2069,7 +2138,8 @@ $('#testslskd').onclick=()=>testSlskd();
 $('#set_theme').value=store.get('theme')||'';
 $('#set_theme').onchange=e=>setTheme(e.target.value);
 $('#set_keynote').onchange=e=>{KEYNOTE=e.target.value;store.set('keynote',KEYNOTE);keyOptions();if(RESULTS.length)render();if(LIB){drawLibHead();drawGroups();drawLibTable()}if(LIBSEL)drawDrawer(LIBSEL);drawQChips();vmenuDraw()};
-$('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body={};
+// what Save settings would change: Display and Updates take effect straight away, so never here
+function setDiff(){const body={};if(!SET)return body;
  const m=$('#set_music').value.trim();if(m!==SET.music)body.music=m;
  const ex=EXTRAS.map(f=>f.path);if(JSON.stringify(ex)!==JSON.stringify(SET.extra_folders.map(f=>f.path)))body.extra_folders=ex;
  const u=$('#set_url').value.trim();if(u!==SET.slskd.url)body.slskd_url=u;
@@ -2081,8 +2151,7 @@ $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body=
  if($('#set_out').checked!==!!SET.outside)body.outside_on=$('#set_out').checked;
  const dc=$('#set_dc').value.trim(),lf=$('#set_lf').value.trim();if(dc)body.discogs_token=dc;if(lf)body.lastfm_key=lf;
  const ac=$('#set_ac').value.trim();if(ac)body.acoustid_key=ac;
- const mv=$('#set_move').checked?$('#set_movef').value.trim():'';if($('#set_move').checked&&!mv){$('#setmsg').innerHTML='<span style="color:var(--bad)">Type the name of the folder for downloads (like Singles), or untick moving them.</span>';return}
- if(mv!==(SET.move_downloads||''))body.move_downloads=mv;
+ const mv=$('#set_move').checked?$('#set_movef').value.trim():'';if(mv!==(SET.move_downloads||'')||$('#set_move').checked&&!mv&&!SET.move_downloads)body.move_downloads=mv;
  const mf=$('#mixxx_off').checked?'off':$('#set_mixxx').value.trim(),M=SET.mixxx||{};if(mf!==(M.off?'off':(M.folder||'')))body.mixxx_folder=mf;
  const sf=$('#serato_off').checked?'off':$('#set_serato').value.trim(),S=SET.serato||{};if(sf!==(S.off?'off':(S.folder||'')))body.serato_folder=sf;
  const rf=$('#rekordbox_off').checked?'off':$('#set_rekordbox').value.trim(),R=SET.rekordbox||{};if(rf!==(R.off?'off':(R.folder||'')))body.rekordbox_folder=rf;
@@ -2091,9 +2160,20 @@ $('#setsave').onclick=async()=>{$('#setmsg').textContent='Saving…';const body=
  if(!$('#preferbox').classList.contains('hidden')&&$('#set_prefer').value!==(SET.dj_prefer||'traktor'))body.dj_prefer=$('#set_prefer').value;
  const dk=decksTicked();if(JSON.stringify(dk)!==JSON.stringify((SET.decks||{}).chosen||[]))body.decks=dk;
  const by=buyTicked();if(JSON.stringify(by)!==JSON.stringify(SET.buy||[]))body.buy=by;
- if(!Object.keys(body).length){$('#setmsg').textContent='Nothing changed.';return}
+ return body}
+// the Save bar shows once something is changed, with where; and while a message is up
+const SECOF={music:'music',extra_folders:'music',slskd_url:'soul',slskd_key:'soul',move_downloads:'soul',analysis_auto:'analysis',genre_mb:'genres',outside_on:'genres',discogs_token:'genres',lastfm_key:'genres',acoustid_key:'lookup',decks:'sticks',buy:'buy'};
+let SETDIRTY=false;
+function setDirty(){if(!SET)return;const keys=Object.keys(setDiff()),n=keys.length>0;
+ if(n&&!SETDIRTY&&/✓/.test($('#setmsg').textContent)||!n&&$('#setmsg [style*="--bad"]'))$('#setmsg').textContent='';SETDIRTY=n;
+ const secs=[...new Set(keys.map(k=>SECOF[k]||'dj'))].map(k=>{const a=$(`#setnav [data-sec="${k}"]`);return a?a.firstChild.textContent.trim():k});
+ $('#setpending').textContent=n?`Not saved yet: ${secs.join(', ')}`:'';$('#setsave').classList.toggle('hidden',!n);
+ $('#savebar').classList.toggle('hidden',!n&&!$('#setmsg').textContent.trim())}
+$('#setsave').onclick=async()=>{if($('#set_move').checked&&!$('#set_movef').value.trim()){$('#setmsg').innerHTML='<span style="color:var(--bad)">Type the name of the folder for downloads (like Singles), or untick moving them.</span>';return}
+ const body=setDiff();if(!Object.keys(body).length){$('#setmsg').textContent='Nothing changed.';setDirty();return}
+ $('#setmsg').textContent='Saving…';
  const r=await api('/api/settings',body);if(r.error){$('#setmsg').innerHTML=`<span style="color:var(--bad)">${esc(r.error)}</span>`;return}
- SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));drawExtras();traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();buyView();$('#set_key').value='';keyState();gkState();
+ SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));$('#set_music').value=SET.music;$('#set_url').value=SET.slskd.url;if(SET.move_downloads)$('#set_movef').value=SET.move_downloads;drawExtras();traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();buyView();$('#set_key').value='';keyState();gkState();
  // new decks: the conversion follows them again, and the sticks' warnings change
  if(body.decks){CONV.rb='';store.set('rb_convert','');}
  $('#setmsg').innerHTML='<span style="color:var(--ok)">✓ Saved.</span> Reading the library again…';await info();if(RESULTS.length)render();if(body.decks&&STICKS.length)loadSticks();
@@ -2301,6 +2381,7 @@ async function jobsPoll(){clearTimeout(JOBT);let r;try{r=await api('/api/jobs')}
  for(const c of r.copies)live.push({id:'c'+c.id,label:`Copying to ${c.dest}`,done:c.n,total:c.total,running:!c.finished,errors:c.errors});
  for(const s of r.sticks)live.push({id:'s'+s.id,label:`${s.name?`“${s.name}” on `:'A playlist on '}${s.stick||'a stick'} · ${STAGES[s.stage]||s.stage}`,done:s.done,total:s.total,running:!s.finished,errors:s.error?1:0});
  if(r.searching)add('soul',`Soulseek · looking for ${plural(r.searching,'song')}`,0,0,{stop:'/api/slskd/search/stop'});
+ if(r.searching||SOULOTHER.some(it=>it.state==='waiting'||it.state==='searching'))soulOthers();
  let ended=false;
  for(const j of live){const S=JOBSEEN[j.id];if(j.running)JOBSEEN[j.id]=j;else if(S&&S.running){JOBSEEN[j.id]={...j,finished:true};ended=true}}
  // the analysis, genres, reading the library and Soulseek leave the list when they end
