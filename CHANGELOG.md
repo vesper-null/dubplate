@@ -2,7 +2,12 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
-## 1.0.0-beta.2
+## 1.0.0-rc.1
+
+**The release candidate for 1.0.** Everything since 1.0.0-beta.1 (there was no beta.2 release):
+a set builder with a set sheet to print, each song's waveform and cues in its panel, Edit tags
+with Look up online and cover art, a new look by Vesper Null (Night and Day), formatting a stick
+from dubplate, Engine DJ sticks that keep what the decks saved, and fixes from three bug searches.
 
 - **The waveform in the song panel.** Each song's panel shows its whole waveform, coloured like
   the decks' (lows blue, mids amber, highs white), with your DJ app's hot cues, memory cues and
@@ -23,11 +28,10 @@ Each version's notes are shown in dubplate's update card before you install it.
 - **The song panel in Set:** click a song for the same panel as in the Library, docked beside the
   list if you like. ‹ › go through the set, and **Between this and the next song** lists songs
   that fit both.
-- **Your sets in Mixxx** now include the sets you build in Set, newest first.
 - **Ctrl+K** opens with only the tabs; your sets, things to do and what's waiting for you come up
   as you type.
-- **Your sets in Mixxx.** Every set you copy to a folder or put on a stick goes into one list
-  file that Mixxx shows in its sidebar: right-click **iTunes** → **Choose Library…** and pick the
+- **Your sets in Mixxx.** The sets you build in Set (newest first) and every set you copy to a
+  folder or put on a stick go into one list file that Mixxx shows in its sidebar: right-click **iTunes** → **Choose Library…** and pick the
   file shown in Settings → DJ apps → Mixxx (once). The playlists use your own files, so Mixxx
   plays them with the cues and beat grids it already has. Nothing is written into Mixxx.
 - **Played:** how often Traktor and Mixxx played each song, as a Library column (sortable), in

@@ -12,7 +12,7 @@ on its own: the one change it makes to your songs is a tag you edit yourself.
 **[Guides](docs/index.html)** · **[Download](../../releases)** ·
 **[What's new](CHANGELOG.md)**
 
-> dubplate is in **beta**: everything planned for 1.0 is in. Builds are published as
+> dubplate is a **release candidate** for 1.0: everything planned for 1.0 is in. Builds are published as
 > pre-releases; try anything for a gig beforehand.
 
 ## What it does

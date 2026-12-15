@@ -73,12 +73,12 @@ cargo build --release  # target/release/dubplate
   updater shows them), then:
 
   ```
-  git tag v1.0.0-beta.1 && git push origin v1.0.0-beta.1
+  git tag v1.0.0-rc.1 && git push origin v1.0.0-rc.1
   ```
 
   The release gets both programs and a `SHA256SUMS` file the updater checks downloads against.
-  Alpha/beta tags (anything with a `-`) are published as **pre-releases**: only alpha/beta
-  copies of dubplate are offered them. A plain tag (`v1.0.0`) is a regular release, offered
+  Alpha, beta and rc tags (anything with a `-`) are published as **pre-releases**: only test
+  copies (alpha, beta or rc) are offered them. A plain tag (`v1.0.0`) is a regular release, offered
   to everyone.
 
 Versions before 2.0 were a single Python script; it's in the git history.

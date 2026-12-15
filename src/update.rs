@@ -122,7 +122,7 @@ fn cached_release() -> Option<Release> {
     })
 }
 
-/// is this an alpha / beta (test) build? Test builds are offered newer test builds too;
+/// is this an alpha / beta / rc (test) build? Test builds are offered newer test builds too;
 /// regular builds only regular releases (GitHub's "latest" leaves pre-releases out)
 fn test_build(v: &str) -> bool {
     semver::Version::parse(v).is_ok_and(|v| !v.pre.is_empty())
@@ -501,6 +501,8 @@ mod tests {
         assert!(newer("1.0.0-alpha.2", "1.0.0-alpha.1"));
         assert!(newer("1.0.0-beta.1", "1.0.0-alpha.9"));
         assert!(newer("1.0.0", "1.0.0-beta.3"));
+        assert!(newer("1.0.0-rc.1", "1.0.0-beta.2") && newer("1.0.0", "1.0.0-rc.1"));
+        assert!(test_build("1.0.0-rc.1"));
         assert!(test_build("1.0.0-alpha.1") && !test_build("1.0.0"));
         let rel = |tag: &str, pre: bool, draft: bool| json!({"tag_name": tag, "prerelease": pre, "draft": draft});
         // a test version published without the pre-release mark is still a test build

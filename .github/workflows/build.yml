@@ -1,7 +1,7 @@
 # Builds dubplate for Windows, Linux and macOS on real machines, tests each build, and (for version
 # tags) publishes a release with both builds and a SHA256SUMS file the updater checks against.
 # Make a release: update CHANGELOG.md and the version in Cargo.toml, then
-#   git tag v1.0.0-alpha.1 && git push origin v1.0.0-alpha.1   (alpha/beta tags publish as
+#   git tag v1.0.0-alpha.1 && git push origin v1.0.0-alpha.1   (alpha/beta/rc tags publish as
 #   pre-releases; a plain v1.0.0 is a regular release)
 name: Build
 
