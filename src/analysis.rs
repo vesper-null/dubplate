@@ -521,6 +521,29 @@ pub struct Row {
     pub suspect: Option<String>,
     /// "Analyse" would do it: never analysed, or by an older version of dubplate
     pub todo: bool,
+    /// how often the DJ apps played it (all of them together), the last day one did, and by app
+    /// ("Traktor 3 · Mixxx 1")
+    pub plays: u32,
+    pub last_played: String,
+    pub plays_by: String,
+}
+
+/// "Not played lately": played before, but not in this many days
+pub const NOT_LATELY_DAYS: i64 = 90;
+
+/// a song's plays in every DJ app that knows it: (plays, last day, "Traktor 3 · Mixxx 1")
+fn plays_of(apps: &[(&'static str, std::sync::Arc<crate::traktor::Collection>)], path: &str, size: u64) -> (u32, String, String) {
+    let (mut n, mut last, mut by) = (0u32, String::new(), Vec::new());
+    for (name, c) in apps {
+        if let Some(e) = c.find_listed(path, size).filter(|e| e.plays > 0 || !e.last_played.is_empty()) {
+            n = n.saturating_add(e.plays);
+            if e.last_played > last {
+                last.clone_from(&e.last_played);
+            }
+            by.push(format!("{name} {}", e.plays));
+        }
+    }
+    (n, last, by.join(" · "))
 }
 
 const COLOR_NAMES: [&str; 8] = ["", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Magenta"];
@@ -585,6 +608,9 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let (mut total, mut analysed, mut errors, mut differ, mut pending, mut hyped) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
     // "to go", split: never analysed / analysed before, by an older dubplate or the file changed since
     let mut stale = 0usize;
+    // played in a DJ app, and of those, not in the last NOT_LATELY_DAYS days
+    let (mut played, mut not_lately) = (0usize, 0usize);
+    let lately = (chrono::Local::now().date_naive() - chrono::Duration::days(NOT_LATELY_DAYS)).format("%Y-%m-%d").to_string();
     let mut fmt_counts: HashMap<String, usize> = HashMap::new();
     let mut bins = [0usize; 23]; // 70-185 BPM in 5s
     let mut key_counts: HashMap<String, usize> = HashMap::new();
@@ -614,6 +640,12 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             suspects += usize::from(sus.is_some());
             let found = apps.iter().find_map(|(name, c)| c.find_listed(&t.path, t.size).map(|en| (*name, en)));
             let tk = found.map(|(_, en)| en);
+            let (plays, last_played, plays_by) = if found.is_some() { plays_of(&apps, &t.path, t.size) } else { (0, String::new(), String::new()) };
+            let was_played = plays > 0 || !last_played.is_empty();
+            // (a play with no date isn't known to be old)
+            let not_lately_here = !last_played.is_empty() && last_played < lately;
+            played += usize::from(was_played);
+            not_lately += usize::from(not_lately_here);
             let dif = matches!((facts, tk), (Some(f), Some(tk)) if differs(f, tk));
             let hype = tk.and_then(crate::traktor::Entry::hype);
             let color = tk.map_or(0, |e| e.color);
@@ -642,6 +674,8 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 "genre" => gdif,
                 "suspect" => sus.is_some(),
                 "errors" => error.is_some(),
+                "played" => was_played,
+                "notlately" => not_lately_here,
                 _ => true,
             } && (q.is_empty() || {
                 let hay = crate::text::norm(&format!("{} {} {} {} {}", t.artist, t.title, t.album, t.rel, genre));
@@ -708,6 +742,9 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 genre_differs: gdif,
                 suspect: sus,
                 todo: todo_here,
+                plays,
+                last_played,
+                plays_by,
             });
         });
     });
@@ -735,6 +772,8 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
         "lufs" => rows.sort_by(|a, b| num(b, |f| f.lufs.unwrap_or(-99.0)).total_cmp(&num(a, |f| f.lufs.unwrap_or(-99.0)))),
         "secs" => rows.sort_by(|a, b| num(a, |f| f.secs).total_cmp(&num(b, |f| f.secs))),
         "hype" => rows.sort_by_key(|r| std::cmp::Reverse(r.tk_hype.unwrap_or(0))),
+        // the most played first; the same count, the one played last first
+        "plays" => rows.sort_by(|a, b| b.plays.cmp(&a.plays).then_with(|| b.last_played.cmp(&a.last_played))),
         // where the sound stops: suspect ones first, then the lowest cut, songs with none, not measured
         "cut" => rows.sort_by_key(|r| (r.suspect.is_none(), r.facts.as_ref().and_then(|f| f.cut).map_or(u32::MAX, |c| if c == 0 { u32::MAX - 1 } else { c }))),
         _ => rows.sort_by_cached_key(|r| (r.artist.to_lowercase(), r.title.to_lowercase())),
@@ -753,7 +792,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let mut keys_sorted: Vec<(String, usize)> = key_counts.into_iter().collect();
     keys_sorted.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     json!({
-        "total": total, "analysed": analysed, "pending": pending, "stale": stale, "never": pending - stale, "formats": fmt_counts, "errors": errors, "differs": differ, "hyped": hyped,
+        "total": total, "analysed": analysed, "pending": pending, "stale": stale, "never": pending - stale, "formats": fmt_counts, "errors": errors, "differs": differ, "hyped": hyped, "played": played, "not_lately": not_lately, "not_lately_days": NOT_LATELY_DAYS,
         "genre_checked": checked, "genre_differs": genre_differ, "suspect": suspects,
         "traktor": !apps.is_empty(), "apps": apps.iter().map(|(n, _)| *n).collect::<Vec<_>>(), "groups": groups,
         "bpm_bins": bins, "keys": keys_sorted, "matched": matched, "rows": page, "job": job(), "auto": auto_on(),

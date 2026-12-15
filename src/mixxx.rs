@@ -148,13 +148,18 @@ pub fn load(file: &str) -> Result<Nml, String> {
     // colours are RGB from Mixxx 2.3 on, when tracks got theirs; before, a cue's was a palette number
     let rgb = db.prepare("SELECT color FROM library LIMIT 0").is_ok();
     let (track_color, cue_color) = if rgb { ("l.color", "color") } else { ("NULL", "NULL") };
+    // play counts; the last time played only from Mixxx 2.4 on
+    let has = |col: &str| db.prepare(&format!("SELECT {col} FROM library LIMIT 0")).is_ok();
+    let plays = if has("timesplayed") { "l.timesplayed" } else { "0" };
+    let last = if has("last_played_at") { "CAST(l.last_played_at AS TEXT)" } else { "NULL" };
     let mut by_id: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
     {
         let mut st = db
             .prepare(&format!(
                 "SELECT l.id, tl.location, COALESCE(tl.filesize, 0), COALESCE(l.artist, ''), COALESCE(l.title, ''), COALESCE(l.album, ''),
                         COALESCE(l.bpm, 0), COALESCE(l.key_id, 0), l.beats, COALESCE(l.beats_version, ''), COALESCE(l.samplerate, 0),
-                COALESCE(l.genre, ''), COALESCE(l.comment, ''), COALESCE(l.rating, 0), {track_color}
+                COALESCE(l.genre, ''), COALESCE(l.comment, ''), COALESCE(l.rating, 0), {track_color},
+                COALESCE({plays}, 0), {last}
                  FROM library l JOIN track_locations tl ON tl.id = l.location
                  WHERE COALESCE(l.mixxx_deleted, 0) = 0 AND COALESCE(tl.fs_deleted, 0) = 0"
             ))
@@ -177,11 +182,13 @@ pub fn load(file: &str) -> Result<Nml, String> {
                     r.get::<_, String>(12)?,
                     r.get::<_, i64>(13)?,
                     r.get::<_, Option<i64>>(14)?,
+                    r.get::<_, i64>(15)?,
+                    r.get::<_, Option<String>>(16)?,
                 ))
             })
             .map_err(err)?;
         for row in rows.flatten() {
-            let (id, location, size, artist, title, album, bpm, key_id, beats, beats_version, rate, genre, comment, rating, color) = row;
+            let (id, location, size, artist, title, album, bpm, key_id, beats, beats_version, rate, genre, comment, rating, color, plays, last) = row;
             let grid = (beats_version == "BeatGrid-2.0" && rate > 0).then(|| beats.as_deref().and_then(beatgrid)).flatten();
             let entry = Entry {
                 artist: artist.trim().to_string(),
@@ -199,6 +206,8 @@ pub fn load(file: &str) -> Result<Nml, String> {
                 comment: comment.trim().to_string(),
                 rating: rating.clamp(0, 5) as u8,
                 color: color.map_or(0, traktor_color),
+                plays: u32::try_from(plays).unwrap_or(0),
+                last_played: last.as_deref().map(local_day).unwrap_or_default(),
             };
             by_id.insert(id, location.clone());
             nml.entries.insert(location, entry);
@@ -270,6 +279,81 @@ pub fn load(file: &str) -> Result<Nml, String> {
         &|name, _| Some(format!("Crates / {name}")),
     )?;
     Ok(nml)
+}
+
+/// a time Mixxx wrote (UTC: "2026-12-15 21:03:00", maybe with a T, fractions or a Z)
+fn utc(s: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    let s = s.trim();
+    chrono::DateTime::parse_from_rfc3339(s).map(|t| t.with_timezone(&chrono::Utc)).ok().or_else(|| {
+        ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M"]
+            .iter()
+            .find_map(|f| chrono::NaiveDateTime::parse_from_str(s.trim_end_matches('Z'), f).ok())
+            .map(|d| d.and_utc())
+    })
+}
+
+/// the day a Mixxx time fell on here ("2026-12-15"); a bare date as it is
+fn local_day(s: &str) -> String {
+    utc(s).map_or_else(|| crate::traktor::day(s), |t| t.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string())
+}
+
+/// the live set log: the Mixxx history session with the newest song (Mixxx adds each song it
+/// plays to the day's history as it goes), its songs in order with the time each came on (UTC,
+/// "2026-12-15T21:03:00Z"), and how long ago the last one did. Only that session is read, so it
+/// can be asked every few seconds while Mixxx plays.
+pub fn live() -> serde_json::Value {
+    use serde_json::json;
+    match library_file() {
+        Ok(Some(f)) => live_in(&f),
+        Ok(None) => json!({"mixxx": false}),
+        Err(e) => json!({"mixxx": false, "error": e}),
+    }
+}
+
+fn live_in(file: &str) -> serde_json::Value {
+    use serde_json::json;
+    let read = || -> rusqlite::Result<(String, Vec<serde_json::Value>, String)> {
+        let db = rusqlite::Connection::open_with_flags(file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        db.busy_timeout(std::time::Duration::from_millis(500))?;
+        let newest = db.query_row(
+            "SELECT p.id, p.name FROM Playlists p JOIN PlaylistTracks t ON t.playlist_id = p.id
+             WHERE p.hidden = 2 ORDER BY COALESCE(t.pl_datetime_added, '') DESC, p.id DESC LIMIT 1",
+            [],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+        );
+        let (id, name) = match newest {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok((String::new(), Vec::new(), String::new())),
+            Err(e) => return Err(e),
+        };
+        let mut st = db.prepare(
+            "SELECT COALESCE(l.artist, ''), COALESCE(l.title, ''), COALESCE(l.album, ''), COALESCE(tl.location, ''), COALESCE(t.pl_datetime_added, '')
+             FROM PlaylistTracks t JOIN library l ON l.id = t.track_id LEFT JOIN track_locations tl ON tl.id = l.location
+             WHERE t.playlist_id = ?1 ORDER BY t.position",
+        )?;
+        let mut last = String::new();
+        let songs = st
+            .query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?)))?
+            .flatten()
+            .map(|(artist, title, album, path, at)| {
+                // Mixxx keeps UTC, "2026-12-15 21:03:00"
+                let at = utc(&at).map(|d| d.format("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default();
+                if at > last {
+                    last.clone_from(&at);
+                }
+                let title = if title.trim().is_empty() { crate::paths::splitext(crate::paths::basename(&path)).0.to_string() } else { title.trim().to_string() };
+                json!({"artist": artist.trim(), "title": title, "album": album.trim(), "path": path, "at": at})
+            })
+            .collect();
+        Ok((name, songs, last))
+    };
+    match read() {
+        Ok((name, songs, last)) => {
+            let ago = chrono::DateTime::parse_from_rfc3339(&last).ok().map(|t| (chrono::Utc::now() - t.with_timezone(&chrono::Utc)).num_seconds().max(0));
+            json!({"mixxx": true, "name": name, "songs": songs, "last": last, "ago": ago})
+        }
+        Err(e) => json!({"mixxx": true, "error": format!("can't read Mixxx's history ({e})")}),
+    }
 }
 
 type Stamp = (String, Option<std::time::SystemTime>, u64, Option<std::time::SystemTime>);
@@ -398,21 +482,73 @@ mod tests {
     }
 
     #[test]
+    fn mixxx_times() {
+        let want = chrono::NaiveDate::from_ymd_opt(2026, 12, 15).unwrap().and_hms_opt(21, 3, 0).unwrap().and_utc();
+        for s in ["2026-12-15 21:03:00", "2026-12-15T21:03:00Z", "2026-12-15T21:03:00.000Z", "2026-12-15 21:03:00.123", "2026-12-15T21:03:00+00:00"] {
+            assert_eq!(utc(s).map(|t| t.format("%F %R").to_string()), Some(want.format("%F %R").to_string()), "{s}");
+        }
+        assert_eq!(utc("yesterday"), None);
+        assert_eq!(local_day("2026-12-15"), "2026-12-15");
+        assert_eq!(local_day(""), "");
+    }
+
+    #[test]
+    fn live_set_log() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f = tmp.path().join("mixxxdb.sqlite");
+        let db = rusqlite::Connection::open(&f).unwrap();
+        db.execute_batch(
+            "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER);
+             CREATE TABLE Playlists (id INTEGER PRIMARY KEY, name TEXT, position INTEGER, hidden INTEGER);
+             CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, position INTEGER, pl_datetime_added TEXT);
+             INSERT INTO track_locations VALUES (1, '/music/a.flac'), (2, '/music/Band - Untitled.mp3');
+             INSERT INTO library VALUES (1, 'Artist A', 'Song A', 'Album', 1), (2, NULL, NULL, NULL, 2);
+             INSERT INTO Playlists VALUES (1, 'Friday', 1, 0), (2, '2025-12-01', 2, 2), (3, '2025-12-15', 3, 2), (4, '2025-12-16', 4, 2);
+             INSERT INTO PlaylistTracks VALUES (1, 1, 1, 1, '2026-12-20 10:00:00'),
+                 (2, 2, 1, 1, '2025-12-01 20:00:00'),
+                 (3, 3, 2, 2, '2025-12-15 21:04:30'), (4, 3, 1, 1, '2025-12-15 21:00:00');",
+        )
+        .unwrap();
+        drop(db);
+        // the history session with the newest song (not a playlist, not an empty session), in order
+        let v = live_in(&f.to_string_lossy());
+        assert_eq!(v["name"], "2025-12-15");
+        let got: Vec<(&str, &str, &str)> = v["songs"].as_array().unwrap().iter().map(|x| (x["artist"].as_str().unwrap(), x["title"].as_str().unwrap(), x["at"].as_str().unwrap())).collect();
+        assert_eq!(got, [("Artist A", "Song A", "2025-12-15T21:00:00Z"), ("", "Band - Untitled", "2025-12-15T21:04:30Z")]);
+        assert_eq!(v["last"], "2025-12-15T21:04:30Z");
+        assert!(v["ago"].as_i64().unwrap() > 0);
+        // no history yet
+        let g = tmp.path().join("empty.sqlite");
+        let db = rusqlite::Connection::open(&g).unwrap();
+        db.execute_batch(
+            "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER);
+             CREATE TABLE Playlists (id INTEGER PRIMARY KEY, name TEXT, position INTEGER, hidden INTEGER);
+             CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, position INTEGER, pl_datetime_added TEXT);",
+        )
+        .unwrap();
+        drop(db);
+        let v = live_in(&g.to_string_lossy());
+        assert_eq!((v["songs"].as_array().map(Vec::len), v["ago"].is_null()), (Some(0), true));
+    }
+
+    #[test]
     fn reads_a_library() {
         let tmp = tempfile::tempdir().unwrap();
         let f = tmp.path().join("mixxxdb.sqlite");
         let db = rusqlite::Connection::open(&f).unwrap();
         db.execute_batch(
             "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT, filename TEXT, directory TEXT, filesize INTEGER, fs_deleted INTEGER, needs_verification INTEGER);
-             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER, bpm REAL, key_id INTEGER, beats BLOB, beats_version TEXT, samplerate INTEGER, mixxx_deleted INTEGER, genre TEXT, comment TEXT, rating INTEGER, color INTEGER);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER, bpm REAL, key_id INTEGER, beats BLOB, beats_version TEXT, samplerate INTEGER, mixxx_deleted INTEGER, genre TEXT, comment TEXT, rating INTEGER, color INTEGER, timesplayed INTEGER, last_played_at DATETIME);
              CREATE TABLE cues (id INTEGER PRIMARY KEY, track_id INTEGER, type INTEGER, position REAL, length REAL, hotcue INTEGER, label TEXT, color INTEGER);
              CREATE TABLE Playlists (id INTEGER PRIMARY KEY, name TEXT, position INTEGER, hidden INTEGER);
              CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, position INTEGER);
              CREATE TABLE crates (id INTEGER PRIMARY KEY, name TEXT);
              CREATE TABLE crate_tracks (crate_id INTEGER, track_id INTEGER);
              INSERT INTO track_locations VALUES (1, '/music/a.flac', 'a.flac', '/music', 2048000, 0, 0), (2, '/music/b.mp3', 'b.mp3', '/music', 1000, 0, 0);
-             INSERT INTO library VALUES (1, 'Artist A', 'Song A', 'Album', 1, 150.0, 22, x'0A09090000000000C062401203089158', 'BeatGrid-2.0', 44100, 0, 'Techno', 'peak time · Hype 8', 4, 12913160),
-                                        (2, 'Artist B', 'Song B', '', 2, 0, 0, NULL, NULL, 48000, 0, NULL, NULL, NULL, NULL);
+             INSERT INTO library VALUES (1, 'Artist A', 'Song A', 'Album', 1, 150.0, 22, x'0A09090000000000C062401203089158', 'BeatGrid-2.0', 44100, 0, 'Techno', 'peak time · Hype 8', 4, 12913160, 3, '2026-12-13 23:37:12'),
+                                        (2, 'Artist B', 'Song B', '', 2, 0, 0, NULL, NULL, 48000, 0, NULL, NULL, NULL, NULL, NULL, NULL);
              INSERT INTO cues VALUES (1, 1, 1, 88200, 0, 0, 'Drop', 12592678), (2, 1, 4, 176400, 88200, 1, '', NULL), (3, 1, 6, 100, 0, -1, '', 0), (4, 1, 2, 4410, 0, -1, '', 16744448);
              INSERT INTO Playlists VALUES (1, 'Friday', 1, 0), (2, 'AutoDJ', 0, 1), (3, '2026-06-29', 2, 2);
              INSERT INTO PlaylistTracks VALUES (1, 1, 2, 1), (2, 1, 1, 2), (3, 3, 1, 1);
@@ -427,6 +563,8 @@ mod tests {
         assert_eq!((a.genre.as_str(), a.rating, a.hype()), ("Techno", 4, Some(8)));
         let b = &nml.entries["/music/b.mp3"];
         assert_eq!((b.genre.as_str(), b.comment.as_str(), b.rating, b.hype()), ("", "", 0, None));
+        let here = chrono::NaiveDate::from_ymd_opt(2026, 12, 13).unwrap().and_hms_opt(23, 37, 12).unwrap().and_utc().with_timezone(&chrono::Local).format("%Y-%m-%d").to_string();
+        assert_eq!((a.plays, a.last_played.as_str(), b.plays, b.last_played.as_str()), (3, here.as_str(), 0, ""));
         assert!((a.grid_ms.unwrap() - 11281.0 * 1000.0 / 44100.0).abs() < 0.01);
         // hot cue A at 1 s, a hot loop 2-3 s, the main cue as a memory cue; Mixxx's intro marker left out
         let rb = crate::traktor::cues(a);

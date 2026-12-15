@@ -4,6 +4,15 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **Your sets in Mixxx.** Every set you copy to a folder or put on a stick goes into one list
+  file that Mixxx shows in its sidebar: right-click **iTunes** → **Choose Library…** and pick the
+  file shown in Settings → DJ apps → Mixxx (once). The playlists use your own files, so Mixxx
+  plays them with the cues and beat grids it already has. Nothing is written into Mixxx.
+- **Played:** how often Traktor and Mixxx played each song, as a Library column (sortable), in
+  the song panel, and as two filters: **Played** and **Not played in 3 months**.
+- **Playing in Mixxx now:** while you play in Mixxx, Set shows what's been played so far, with
+  times, to **copy as a tracklist** (times from the start, for Mixcloud) or **open as a Set**. It
+  stays there for 12 hours after the last song.
 - **A new look, by Vesper Null.** Night (dark) is the new default, with **Day** (light) and
   **Automatic** (follows your computer) under View and in Settings → Display. Inter for text,
   Space Grotesk for headings and IBM Plex Mono for numbers (BPM, keys, loudness, lengths, file

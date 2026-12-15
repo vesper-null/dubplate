@@ -737,6 +737,12 @@ impl Ledger {
             .unwrap_or_default()
     }
 
+    /// everything remembered: {destination: {source: copy}}
+    pub fn all() -> HashMap<String, HashMap<String, String>> {
+        let _g = LEDGER_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        Self::load()
+    }
+
     pub fn record(dest: &str, pairs: &[(String, String)]) {
         if pairs.is_empty() {
             return;

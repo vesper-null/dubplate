@@ -401,6 +401,8 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
     } else if path == "/api/changes/undo" && !here {
         // it deletes files, or puts a stick's library back
         (json!({"error": "Undo works only on the computer dubplate is running on."}), false)
+    } else if path == "/api/mixxx/sets" && !here {
+        (json!({"error": "Your sets for Mixxx can only be changed on the computer dubplate is running on."}), false)
     } else if path == "/api/rekordbox" && !here {
         (json!({"error": "Rekordbox sticks can only be made on the computer dubplate is running on."}), false)
     } else if path == "/api/slskd/test" && !here {
@@ -587,6 +589,10 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 },
             }
         }
+        // Set: what Mixxx is playing (its history as it grows)
+        "/api/mixxx/live" => crate::mixxx::live(),
+        // Settings → DJ apps → Mixxx: your sets, as a list Mixxx shows
+        "/api/mixxx/sets" => crate::sets::view(lib, None),
         "/api/stick/history" => {
             let raw = q.get("stick").map(String::as_str).unwrap_or("").trim();
             if raw.is_empty() {
@@ -1059,6 +1065,7 @@ fn song_info(ctx: &Ctx, b: &Value) -> Value {
 fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
     let lib = &ctx.lib;
     let v = match path {
+        "/api/mixxx/sets" => crate::sets::view(lib, b.get("forget").and_then(Value::as_str)),
         "/api/settings" => match save_settings(lib, b) {
             Ok(()) => settings_view(ctx),
             Err(e) => json!({"error": e}),
@@ -1157,7 +1164,9 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     .map(|(i, x)| {
                         let g = |k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
                         let (artist, title) = (g("artist"), g("title"));
-                        library::Request { row: json!(i + 1), label: Some(format!("{artist} - {title}")), artist, title, album: g("album"), ..Default::default() }
+                        let label = if artist.is_empty() { title.clone() } else { format!("{artist} - {title}") };
+                        // the file, when the list knows it (Mixxx's history does)
+                        library::Request { row: json!(i + 1), label: Some(label), artist, title, album: g("album"), path: g("path"), ..Default::default() }
                     })
                     .collect())
             } else if let Some(t) = b.get("text").and_then(Value::as_str) {
@@ -2879,6 +2888,7 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
     );
     let jid = id.clone();
     let count = plan.len();
+    let lib = ctx.lib.clone();
     // the music folder chosen in Settings, also while it's away (the library then reads another)
     let music = discover::setting_str("music").filter(|_| !ctx.music_from_cli).unwrap_or_else(|| ctx.lib.root());
     // for Undo: the folders this copy makes, and the review table's ticks
@@ -2906,6 +2916,17 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             Some(f) => crate::playlists::write(&target, &list_name, crate::playlists::songs(&pairs, &meta), f, &music).map_err(|e| e.to_string()),
             None => Err(String::new()),
         };
+        // Your sets in Mixxx: this one, with your own files (also the songs that didn't copy)
+        let mut listed_srcs: Vec<(&String, &usize)> = order.iter().collect();
+        listed_srcs.sort_by_key(|(_, k)| **k);
+        let set_songs = listed_srcs
+            .into_iter()
+            .map(|(src, _)| {
+                let [artist, title, album] = meta.get(src).cloned().unwrap_or_default();
+                crate::sets::SetSong { path: src.clone(), artist, title, album }
+            })
+            .collect();
+        crate::sets::remember(&lib, &list_name, &target, set_songs);
         // Recent changes, and Undo: what this copy made
         let pl_made = pl.as_ref().ok().and_then(|p| crate::changes::made(&p.file));
         if !r.made.is_empty() || pl_made.is_some() {
@@ -3035,6 +3056,7 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
     let jid = id.clone();
     let count = songs.len();
     let ticks = b.get("ticks").cloned().unwrap_or(Value::Null);
+    let lib = ctx.lib.clone();
     std::thread::spawn(move || {
         struct Free;
         impl Drop for Free {
@@ -3054,6 +3076,9 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         .unwrap_or_else(|_| Err("dubplate hit a bug writing the stick. If it had a library, it was backed up first (see Backups below).".into()));
         // Recent changes, and Undo: the backup made just before (a stick that had no library has none)
         if let Ok(rep) = &r {
+            // Your sets in Mixxx: this playlist, with your own files
+            let set_songs = songs.iter().map(|x| crate::sets::SetSong { path: x.path.clone(), artist: x.artist.clone(), title: x.title.clone(), album: x.album.clone() }).collect();
+            crate::sets::remember(&lib, &name, &join(&stick, &name), set_songs);
             if rep.copied > 0 || rep.backup.is_some() {
                 crate::changes::add(crate::changes::Change {
                     id: jid.clone(),

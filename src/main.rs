@@ -36,6 +36,7 @@ mod quality;
 mod rekordbox_app;
 mod virtualdj;
 mod serato;
+mod sets;
 mod rekordbox;
 mod server;
 mod slskd;

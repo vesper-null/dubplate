@@ -67,6 +67,20 @@ pub struct Entry {
     /// Traktor's track colour, 1-7 = Red, Orange, Yellow, Green, Blue, Violet, Magenta (0 none);
     /// Mixxx's are turned into the nearest of these
     pub color: u8,
+    /// how often the DJ app played it, and the last day it did ("2026-12-03", "" unknown)
+    pub plays: u32,
+    pub last_played: String,
+}
+
+/// a day as "2026-12-03", from Traktor's "2026/12/3" or Mixxx's "2026-12-03 21:15:02" ("" when
+/// it isn't one)
+pub fn day(s: &str) -> String {
+    let mut p = s.trim().split(['/', '-', ' ', 'T']);
+    let (Some(y), Some(m), Some(d)) = (p.next(), p.next(), p.next()) else { return String::new() };
+    match (y.parse::<u16>(), m.parse::<u8>(), d.parse::<u8>()) {
+        (Ok(y), Ok(m), Ok(d)) if (1970..=9999).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d) => format!("{y:04}-{m:02}-{d:02}"),
+        _ => String::new(),
+    }
 }
 
 impl Entry {
@@ -198,6 +212,8 @@ pub fn parse(text: &str) -> Result<Nml, String> {
                 // RANKING 0-255 (51 a star), as rekordbox's own XML
                 en.rating = num(i, "RANKING").map_or(0, |r| ((r.clamp(0.0, 255.0) as u32 + 25) / 51).min(5) as u8);
                 en.color = num(i, "COLOR").filter(|c| (1.0..=7.0).contains(c)).map_or(0, |c| c as u8);
+                en.plays = num(i, "PLAYCOUNT").map_or(0, |n| n.clamp(0.0, 1e6) as u32);
+                en.last_played = day(attr(i, "LAST_PLAYED"));
             }
             en.bpm = child(e, "TEMPO").and_then(|t| num(t, "BPM")).filter(|b| *b > 20.0 && *b < 400.0);
             en.key = child(e, "MUSICAL_KEY")
@@ -641,11 +657,26 @@ pub fn cues(e: &Entry) -> Vec<rbl_anlz::cues::ExportCue> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn days_and_play_counts() {
+        assert_eq!(day("2026/3/9"), "2026-03-09");
+        assert_eq!(day("2026-12-13 23:37:12"), "2026-12-13");
+        assert_eq!(day("2026-12-13T23:37:12Z"), "2026-12-13");
+        for bad in ["", "never", "2026/13/1", "26/1/1", "2026/1"] {
+            assert_eq!(day(bad), "", "{bad}");
+        }
+        let nml = parse(NML).unwrap();
+        let e = nml.entries.values().find(|e| e.title == "Nightdrive with You").unwrap();
+        assert_eq!((e.plays, e.last_played.as_str()), (7, "2026-03-09"));
+        let u = nml.entries.values().find(|e| e.title == "Untitled").unwrap();
+        assert_eq!((u.plays, u.last_played.as_str()), (0, ""));
+    }
+
     const NML: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
 <NML VERSION="19"><HEAD COMPANY="www.native-instruments.com" PROGRAM="Traktor"></HEAD>
 <COLLECTION ENTRIES="2">
 <ENTRY MODIFIED_DATE="2024/1/1" TITLE="Nightdrive with You" ARTIST="Anoraak"><LOCATION DIR="/:Users/:dj/:Music/:Anoraak/:" FILE="01 - Nightdrive with You.flac" VOLUME="C:" VOLUMEID="abc"></LOCATION>
-<ALBUM TRACK="1" TITLE="Nightdrive with You"></ALBUM><INFO BITRATE="1000000" FILESIZE="36326"></INFO>
+<ALBUM TRACK="1" TITLE="Nightdrive with You"></ALBUM><INFO BITRATE="1000000" FILESIZE="36326" PLAYCOUNT="7" LAST_PLAYED="2026/3/9"></INFO>
 <TEMPO BPM="117.999969" BPM_QUALITY="100.000000"></TEMPO><MUSICAL_KEY VALUE="21"></MUSICAL_KEY>
 <CUE_V2 NAME="AutoGrid" DISPL_ORDER="0" TYPE="4" START="92.5" LEN="0.000000" REPEATS="-1" HOTCUE="0"></CUE_V2>
 <CUE_V2 NAME="Drop" DISPL_ORDER="0" TYPE="0" START="61234.4" LEN="0.000000" REPEATS="-1" HOTCUE="3"></CUE_V2>

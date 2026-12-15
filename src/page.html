@@ -265,7 +265,14 @@ body.fit #dupscroll .dupt>thead th{position:sticky;top:0;z-index:1;background:va
 .seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--acc)}
 .seg button:disabled{cursor:not-allowed}
 button.mini{padding:3px 10px;font-size:13px}
-.played{padding:10px 0;border-top:1px solid var(--line)}.played:first-child{border-top:0;padding-top:0}
+.played{padding:10px 0;border-top:1px solid var(--line)}
+#livecard{padding:12px 16px}#livecard .row{gap:8px;flex-wrap:wrap}#livecard h2{margin:0;font-size:15px}
+.livedot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-right:6px;vertical-align:1px;animation:livepulse 1.6s ease-in-out infinite}
+@keyframes livepulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.livedot{animation:none}}
+.livelist{margin:8px 0 0;padding-left:28px;max-height:180px;overflow:auto}body.fit .livelist{max-height:110px}
+.livelist li{padding:1px 0}.livelist .t{display:inline-block;min-width:72px;margin-right:6px;color:var(--mute,inherit);font-variant-numeric:tabular-nums}
+.livelist li.now{font-weight:600}.played:first-child{border-top:0;padding-top:0}
 .played .row{margin-top:6px;flex-wrap:wrap;gap:6px}.played summary{cursor:pointer;margin-top:6px}.played ol{margin:4px 0;padding-left:24px}
 .opts.col{flex-direction:column;gap:8px}
 .opts .stack{flex-direction:column;align-items:stretch;gap:4px}
@@ -357,7 +364,7 @@ button.keytip{cursor:pointer}
  #restable td:nth-child(3){font-weight:600;padding-bottom:0}
  #restable td:nth-child(4){grid-column:2;padding-top:2px}
  #restable tr.missing{background:var(--bad-bg)}#restable tr.guess{background:var(--warn-bg)}#restable tr.version{background:var(--alt-bg)}
- #libres .c-lufs,#libres .c-len{display:none}
+ #libres .c-lufs,#libres .c-len,#libres .c-plays{display:none}
  .duptab,.duptab tbody{display:block}
  .duptab tr{display:grid;grid-template-columns:64px 30px minmax(0,1fr);border-bottom:1px solid var(--line)}
  .duptab td{border:none}
@@ -433,7 +440,7 @@ main{container:main/inline-size}
 @container main (max-width:560px){.libgrid{grid-template-columns:minmax(0,1fr)}}
 table.libt td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 table.libt .c-play{width:40px}table.libt .c-bpm{width:56px}table.libt .c-key{width:64px}table.libt .c-hype{width:54px}
-table.libt .c-lufs{width:104px}table.libt .c-highs{width:96px}table.libt .c-len{width:58px}
+table.libt .c-lufs{width:104px}table.libt .c-highs{width:96px}table.libt .c-len{width:58px}table.libt .c-plays{width:64px}
 table.libt tr[data-k]{cursor:pointer}
 .grp.fold span{color:var(--mute)}
 /* ---- View: Simple leaves the rarely used out; compact rows */
@@ -552,6 +559,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
   <div id="loaderr" class="err"></div>
   <input type="file" id="file" class="hidden" accept=".csv,.tsv,.txt,.xlsx,.m3u,.m3u8,.nml">
   <div id="nomusic" class="hidden"></div>
+  <section class="card hidden" id="livecard" aria-label="Playing in Mixxx"></section>
   <section class="card" id="listcard">
     <div class="drop" id="drop"><strong>Drop a file here</strong> or click to choose<br>
     <span class="small">Spreadsheet (.csv, .xlsx), text file (one song per line), playlist (.m3u, .pls), or Traktor playlist (.nml)</span></div>
@@ -783,6 +791,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       <div class="browser" id="br_set_mixxx"></div>
       <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="mixxx_off"> Don't use Mixxx</label>
       <p class="small" id="mixxxinfo" style="margin:4px 0 0"></p>
+      <div id="mxsets" style="margin-top:14px"></div>
       <h3 class="subh" style="margin-top:22px">Serato</h3>
       <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Serato's beat grid, key, cue points and saved loops</b> for songs in your Serato library, and its crates can be loaded in Set. dubplate only reads the library and Serato's data in the songs, never changes them (Edit tags leaves that data as it is).</p>
       <label class="fieldlabel" for="set_serato">Serato folder<button type="button" class="tip" data-tip="Serato keeps its library in a _Serato_ folder: one in your Music folder, and one at the top of each drive with music on it. All of them are found by themselves: leave it empty for that. Choose one (or the drive it's on) to use only that one.">?</button></label>
@@ -939,7 +948,7 @@ function show(v){if(!VIEWS.includes(v))v='set';if(VIEW===v)return;VIEW=v;
  $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v_'+v));$$('#nav a').forEach(a=>{a.classList.toggle('on',a.dataset.view===v);a.toggleAttribute('aria-current',a.dataset.view===v)});
  hideTip();window.scrollTo(0,0);
  if(v==='settings')openSettings(SETMSG);SETMSG='';
- if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek'){renderSoul();soulOthers()}if(v==='duplicates'&&!DUPS)loadDups();nextDraw();fitApply();dockApply()}
+ if(v==='sticks')loadSticks();if(v==='library')libView();if(v==='soulseek'){renderSoul();soulOthers()}if(v==='duplicates'&&!DUPS)loadDups();if(v==='set')livePoll();nextDraw();fitApply();dockApply()}
 addEventListener('hashchange',()=>show(location.hash.slice(1)));
 // on a wide enough window the tab's header stays put and each column scrolls on its own (CSS body.fit):
 // the Library, Duplicates, and Set once a list is loaded (not while its drop area or paste box shows)
@@ -1133,7 +1142,7 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
    `<div style="margin-top:14px"><b>Keys</b> <span class="small">(analysed songs)</span></div><div class="libwheel">${wheelSvg(null,Object.fromEntries(r.keys),true)}</div><div class="full-only"><div style="margin-top:6px"><b>Most common keys</b> <span class="small">(click one to show its songs)</span></div><div class="kbars">${r.keys.slice(0,8).map(([k,n])=>`<span><button type="button" class="cam keytip" data-key="${esc(k)}" data-tip="${esc(keyTip(k))}">${esc(keyText(k))}</button></span><i style="width:${100*n/r.keys[0][1]}%"></i><span>${n.toLocaleString()}</span>`).join('')}</div></div>`}
  else $('#chartbody').textContent='Analyse your library to see its BPMs and keys here.';
  $('#hypebox').classList.toggle('hidden',!r.hyped&&!$('#hypef').value);
- $('#libchips').innerHTML=[['','All'],['analysed','Analysed'],['never','Never analysed'],['stale','Needs a refresh'],['differs',`Differs from ${app}`],['genre','Genre differs'],['suspect','Suspect'],['errors','Couldn\'t be read']].filter(([k])=>(k!=='stale'||r.stale||LIBQ.show==='stale')&&(k!=='differs'||r.traktor)&&(k!=='genre'||r.genre_checked||LIBQ.show==='genre')&&(k!=='suspect'||r.suspect||LIBQ.show==='suspect'))
+ $('#libchips').innerHTML=[['','All'],['analysed','Analysed'],['never','Never analysed'],['stale','Needs a refresh'],['differs',`Differs from ${app}`],['genre','Genre differs'],['suspect','Suspect'],['played','Played'],['notlately',`Not played in ${Math.round((r.not_lately_days||90)/30)} months`],['errors','Couldn\'t be read']].filter(([k])=>(k!=='played'&&k!=='notlately'||r.played||LIBQ.show===k)&&(k!=='stale'||r.stale||LIBQ.show==='stale')&&(k!=='differs'||r.traktor)&&(k!=='genre'||r.genre_checked||LIBQ.show==='genre')&&(k!=='suspect'||r.suspect||LIBQ.show==='suspect'))
   .map(([k,t])=>`<button type="button" class="fc ${LIBQ.show===k?'on':''}" data-show="${k}">${esc(t)}</button>`).join('')}
 // the browse column: what the songs (under the other filters) are filed under, with counts
 function drawGroups(){const box=$('#grouplist'),G=GROUPS[LIBQ.group];
@@ -1153,11 +1162,14 @@ function drawGroups(){const box=$('#grouplist'),G=GROUPS[LIBQ.group];
   (g.length&&!list.length?'<p class="small" style="margin:6px 2px">None match.</p>':'')}
 // where a song's sound stops (suspect ones marked, why on hover)
 const kHz=c=>(c/1000).toFixed(1)+' kHz';
+// played in the DJ apps: "Last played 3 Dec 2026 · Traktor 3 · Mixxx 1"
+const fmtDay=d=>d?new Date(d+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'';
+const playedTip=x=>x.plays||x.last_played?[x.last_played?'Last played '+fmtDay(x.last_played):'',x.plays_by].filter(Boolean).join(' · '):'';
 const highs=x=>x.suspect?`<span class="tag guess" title="${esc(x.suspect)}">suspect</span>${x.cut?' '+kHz(x.cut):''}`:x.cut?kHz(x.cut):x.cut===0?'<span title="No sharp cut: the sound goes on to the top, or fades out gently">no cut</span>':'';
-function drawLibTable(){const r=LIB,hy=r.hyped>0||!!$('#hypef').value,col=(k,t,c)=>`<th data-sort="${k}" class="${LIBQ.sort===k?'on':''} ${c||''}">${t}${LIBQ.sort===k?(LIBQ.desc?' ↓':' ↑'):''}</th>`;
- $('#libres').innerHTML=LIBROWS.length?`<table class="plain libt"><thead><tr><th class="c-play"></th>${col('title','Song','c-song')}${col('bpm','BPM','c-bpm')}${col('key','Key','c-key')}${hy?col('hype','Hype','c-hype'):''}${col('lufs','Loudness','c-lufs full-only')}${col('cut','<span title="Where the sound stops. An MP3 encoder cuts the highs off: a sharp stop below 19 kHz is suspect.">Highs</span>','c-highs full-only')}${col('secs','Length','c-len')}</tr></thead><tbody>`+
+function drawLibTable(){const r=LIB,hy=r.hyped>0||!!$('#hypef').value,pl=r.played>0||LIBQ.sort==='plays',col=(k,t,c)=>`<th data-sort="${k}" class="${LIBQ.sort===k?'on':''} ${c||''}">${t}${LIBQ.sort===k?(LIBQ.desc?' ↓':' ↑'):''}</th>`;
+ $('#libres').innerHTML=LIBROWS.length?`<table class="plain libt"><thead><tr><th class="c-play"></th>${col('title','Song','c-song')}${col('bpm','BPM','c-bpm')}${col('key','Key','c-key')}${hy?col('hype','Hype','c-hype'):''}${col('lufs','Loudness','c-lufs full-only')}${col('cut','<span title="Where the sound stops. An MP3 encoder cuts the highs off: a sharp stop below 19 kHz is suspect.">Highs</span>','c-highs full-only')}${col('secs','Length','c-len')}${pl?col('plays','<span title="How often your DJ apps played it">Played</span>','c-plays'):''}</tr></thead><tbody>`+
   LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td class="c-song" title="${esc([x.artist,x.title].filter(Boolean).join(' – '))}">${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.genre_differs?` <span class="tag intk" title="${esc('Found online: '+x.online.genres.join(', '))}">genre differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
-   `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs full-only">${fmtLufs(x.lufs)}</td><td class="small c-highs full-only">${highs(x)}</td><td class="small c-len">${fmtSecs(x.secs)}</td></tr>`).join('')+'</tbody></table>'
+   `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs full-only">${fmtLufs(x.lufs)}</td><td class="small c-highs full-only">${highs(x)}</td><td class="small c-len">${fmtSecs(x.secs)}</td>${pl?`<td class="small c-plays" title="${esc(playedTip(x))}">${x.plays||(x.last_played?'·':'')}</td>`:''}</tr>`).join('')+'</tbody></table>'
   :`<p class="small emptymark">${r.total?'No songs match.':'Your library is empty, or still being read.'}</p>`;
  $('#libcount').textContent=r.matched?`${LIBROWS.length.toLocaleString()} of ${r.matched.toLocaleString()} songs`:'';
  // a filter narrows the list: its songs' tags can be changed together (not the whole library at once)
@@ -2083,7 +2095,7 @@ const buyTicked=()=>$$('#buyboxes [data-buy]').filter(b=>b.checked).map(b=>b.dat
 function traktorView(){const T=SET.traktor||{};$('#set_djmusic').value=SET.dj_music||'';$('#traktor_off').checked=!!T.off;$('#set_traktor').value=T.off?'':(T.folder||'');$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=!!T.off;
  $('#traktorinfo').innerHTML=T.off?'Not used.':T.error?`<span style="color:var(--bad)">${esc(T.error)}</span>`:T.file?`<span style="color:var(--ok)">✓ ${T.songs.toLocaleString()} songs</span> in ${esc(T.file)}${T.folder?'':' (found automatically)'}`:'No Traktor collection found on this computer. Choose its folder if you use Traktor.'}
 $('#traktor_off').onchange=e=>{$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=e.target.checked};
-function mixxxView(){const M=SET.mixxx||{};$('#mixxx_off').checked=!!M.off;$('#set_mixxx').value=M.off?'':(M.folder||'');$('#set_mixxx').disabled=$('[data-browse=set_mixxx]').disabled=!!M.off;
+function mixxxView(){mxSetsUI();const M=SET.mixxx||{};$('#mixxx_off').checked=!!M.off;$('#set_mixxx').value=M.off?'':(M.folder||'');$('#set_mixxx').disabled=$('[data-browse=set_mixxx]').disabled=!!M.off;
  $('#mixxxinfo').innerHTML=M.off?'Not used.':M.error?`<span style="color:var(--bad)">${esc(M.error)}</span>`:M.file?`<span style="color:var(--ok)">✓ ${M.songs.toLocaleString()} songs, ${plural(M.playlists||0,'playlist')} and crates with songs</span> in ${esc(M.file)}${M.folder?'':' (found automatically)'}`:'No Mixxx library found on this computer. Choose its folder if you use Mixxx.';
  }
 function seratoView(){const S=SET.serato||{};$('#serato_off').checked=!!S.off;$('#set_serato').value=S.off?'':(S.folder||'');$('#set_serato').disabled=$('[data-browse=set_serato]').disabled=!!S.off;
@@ -2316,6 +2328,7 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
   ${x.genre_shown?`<dt>Genre</dt><dd>${esc(x.genre_shown)}</dd>`:''}
   ${x.online?`<dt>Online</dt><dd>${x.online.genres.length?`${esc(x.online.genres.join(', '))} <span class="small">· ${esc(x.online.from.join(', '))}, for its ${x.online.level}</span>`:'<span class="small">nothing found</span>'}</dd>`:''}
   ${x.app&&(x.tk_color||x.tk_hype||x.tk_rating)?`<dt>${app}</dt><dd>${x.tk_color?cdot(x.tk_color)+COLORS[x.tk_color]+' ':''}${x.tk_hype?`${hypeChip(x.tk_hype)} hype `:''}${stars(x.tk_rating)}</dd>`:''}
+  ${x.plays||x.last_played?`<dt>Played</dt><dd>${x.plays?plural(x.plays,'time'):''}${x.last_played?`${x.plays?', last':'Last'} on ${fmtDay(x.last_played)}`:''}${x.plays_by?` <span class="small">· ${esc(x.plays_by)}</span>`:''}</dd>`:''}
   <dt>File</dt><dd class="n"><span class="fmt" style="margin:0">${esc(x.ext.toUpperCase())}</span> ${kb(x.size)}<div class="path">${esc(x.rel)}</div></dd>
   ${x.tk_cues?`<dt>Cues</dt><dd class="n">${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
  </dl>
@@ -2805,11 +2818,44 @@ function keyNav(e){if(e.ctrlKey||e.metaKey||e.altKey||PAL.open||RV.res||TE.open|
  if((e.key==='ArrowDown'||e.key==='ArrowUp')&&VIEW==='library'&&LIBROWS.length){e.preventDefault();
   if(LIBSEL&&LIBROWS.some(r=>r.path===LIBSEL.path))songMove(e.key==='ArrowDown'?1:-1);else{drawDrawer(LIBROWS[0]);drawLibTable()}}}
 
+// ---- Set: what Mixxx is playing (its history as it grows), asked every 8 s while Set is open.
+// Shown while a song came on in the last 12 hours; "now" while one did in the last 20 minutes.
+const LIVE={t:0,r:null,key:''},LIVE_NOW=20*60,LIVE_SHOW=12*3600;
+async function livePoll(){clearTimeout(LIVE.t);
+ if(VIEW==='set'&&!document.hidden){let r=null;try{r=await api('/api/mixxx/live')}catch(e){}if(r)LIVE.r=r;liveDraw()}
+ LIVE.t=setTimeout(livePoll,8000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&VIEW==='set')livePoll()});
+const hm=at=>at?new Date(at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
+// "0:00 Artist - Title", the time from the set's start (for Mixcloud, or your notes)
+function liveTracklist(songs){const t0=Date.parse(songs[0].at||'')||0,clock=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+ return songs.map(x=>{const at=Date.parse(x.at||'');return `${t0&&at?clock((at-t0)/1000)+' ':''}${x.artist?`${x.artist} - ${x.title}`:x.title}`}).join('\n')+'\n'}
+function liveDraw(){const el=$('#livecard'),r=LIVE.r||{},songs=r.songs||[],show=songs.length>0&&r.ago!=null&&r.ago<LIVE_SHOW;
+ el.classList.toggle('hidden',!show);if(!show){LIVE.key='';return}
+ const now=r.ago<LIVE_NOW,key=[r.name,songs.length,r.last,now].join('|');if(key===LIVE.key)return;LIVE.key=key;
+ const line=x=>x.artist?`${x.artist} - ${x.title}`:x.title;
+ el.innerHTML=`<div class="row"><h2>${now?'<span class="livedot" aria-hidden="true"></span>Playing in Mixxx now':'Your Mixxx set, earlier'}</h2><span class="small">${esc(r.name)} · ${plural(songs.length,'song')}${songs[0].at?` · from ${hm(songs[0].at)}`:''}</span><span class="sp"></span>
+  <button type="button" class="mini" data-live="copy" title="One song per line, with the time it came on from the start (for Mixcloud or your notes)">Copy tracklist</button><button type="button" class="mini" data-live="set" title="Look for these songs in your library, as a Set">Open as a Set</button><span class="small pmsg"></span></div>
+  <ol class="livelist">${songs.map((x,k)=>`<li class="${now&&k===songs.length-1?'now':''}"><span class="t small">${hm(x.at)}</span>${esc(line(x))}${now&&k===songs.length-1?' <span class="tag">on now</span>':''}</li>`).join('')}</ol>`;
+ const ol=el.querySelector('.livelist');ol.scrollTop=ol.scrollHeight;
+ el.querySelector('[data-live=copy]').onclick=async()=>{el.querySelector('.pmsg').textContent=await copyText(liveTracklist(songs))?`Copied ${plural(songs.length,'song')}, with times.`:'Your browser won\'t copy from here: copy the songs by hand.'};
+ el.querySelector('[data-live=set]').onclick=()=>{LISTNAME=r.name;match({songs:songs.map(x=>({artist:x.artist,title:x.title,album:x.album,path:x.path}))})};
+ fitApply()}
+// Settings → DJ apps → Mixxx: your sets, in one list file Mixxx shows under iTunes
+async function mxSetsUI(){const el=$('#mxsets');if(!el)return;
+ let r;try{r=await api('/api/mixxx/sets')}catch(e){r={error:'dubplate didn\'t answer.'}}
+ const sets=r.sets||[],day=t=>t?new Date(t*1000).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'earlier';
+ el.innerHTML=`<label class="fieldlabel">Your sets in Mixxx<button type="button" class="tip" data-tip="Mixxx then plays your own files, with the cues and beat grids it already has for them, also when the stick a set went on is unplugged. dubplate writes only this file; nothing goes into Mixxx's library.">?</button></label>
+  <p class="small" style="margin:0 0 6px">Every set you copy to a folder or put on a stick goes into one list file, newest first. In Mixxx, right-click <b>iTunes</b> in the sidebar, choose <b>Choose Library…</b> and pick this file (once). Mixxx reads it again each time it starts.</p>
+  ${r.error?`<p class="err">${esc(r.error)}</p>`:''}${r.file?`<div class="row"><span class="path small" style="word-break:break-all">${esc(r.file)}</span><button type="button" class="mini" id="mxcopy">Copy the path</button><span class="small" id="mxmsg"></span></div>`:''}
+  ${sets.length?`<table class="plain" style="margin-top:8px"><thead><tr><th>Set</th><th>Songs</th><th>Copied</th><th></th></tr></thead><tbody>${sets.map((x,k)=>`<tr><td title="${esc(x.dest)}">${esc(x.name)}</td><td class="small">${x.songs}${x.gone?` <span class="tag missing" title="These files aren't there any more: Mixxx shows them as missing">${x.gone} gone</span>`:''}</td><td class="small">${day(x.at)}</td><td><button type="button" class="mini" data-mxforget="${k}" title="Take this set out of the list (the songs and the copies stay)">Take out</button></td></tr>`).join('')}</tbody></table>`:'<p class="small emptymark">No sets yet: copy one to a folder or put one on a stick, from Set.</p>'}`;
+ const c=$('#mxcopy');if(c)c.onclick=async()=>{$('#mxmsg').textContent=await copyText(r.file)?'Copied.':'Copy it by hand.'};
+ el.querySelectorAll('[data-mxforget]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/api/mixxx/sets',{forget:sets[+b.dataset.mxforget].dest})}catch(e){}mxSetsUI()})}
+
 // ---- Simple: the rarely used cards wait under Details, at the bottom of the page
 for(const [v,what] of [['set','songs that fit this set'],['library','genres online, your folders'],['sticks','what the decks played']]){const b=document.createElement('button');b.type='button';b.className='detailsbtn';b.dataset.details=v;b.textContent=`Details: ${what} ▸`;$('#v_'+v).appendChild(b)}
 
 uiApply();drawViews();libSync();dockApply();
 
 // ---- start
-$('#dest').value=DEST;wtShow(WT);show(location.hash.slice(1)||'set');info();upd(false);jobsPoll();
+$('#dest').value=DEST;wtShow(WT);show(location.hash.slice(1)||'set');info();upd(false);jobsPoll();livePoll();
 </script></body></html>
