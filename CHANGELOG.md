@@ -4,6 +4,19 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **Set is a set builder.** Every list you load or paste is a set of its own under **Your sets ▾**
+  (open, rename, copy or delete one, or start an empty one), saved as you change it and opened
+  again when you come back. Add songs with the **＋ Add a song** box, with **＋ Add to the set** in
+  a song's panel (in the Library too) or with the ＋ beside the songs that mix well with it. Drag
+  songs into order (or Alt+↑ ↓), take them out with ✕, and undo with Ctrl+Z. A **Mix** column
+  shows how each song comes in from the one before (tempo and key: green, amber or red), and
+  **Starts** shows when each one begins, with the set's length at the top.
+- **The song panel in Set:** click a song for the same panel as in the Library, docked beside the
+  list if you like. ‹ › go through the set, and **Between this and the next song** lists songs
+  that fit both.
+- **Your sets in Mixxx** now include the sets you build in Set, newest first.
+- **Ctrl+K** opens with only the tabs; your sets, things to do and what's waiting for you come up
+  as you type.
 - **Your sets in Mixxx.** Every set you copy to a folder or put on a stick goes into one list
   file that Mixxx shows in its sidebar: right-click **iTunes** → **Choose Library…** and pick the
   file shown in Settings → DJ apps → Mixxx (once). The playlists use your own files, so Mixxx

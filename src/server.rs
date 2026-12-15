@@ -593,6 +593,8 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
         "/api/mixxx/live" => crate::mixxx::live(),
         // Settings → DJ apps → Mixxx: your sets, as a list Mixxx shows
         "/api/mixxx/sets" => crate::sets::view(lib, None),
+        // Set → Your sets
+        "/api/sets" => crate::sets::mine_view(lib),
         "/api/stick/history" => {
             let raw = q.get("stick").map(String::as_str).unwrap_or("").trim();
             if raw.is_empty() {
@@ -1066,6 +1068,25 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
     let lib = &ctx.lib;
     let v = match path {
         "/api/mixxx/sets" => crate::sets::view(lib, b.get("forget").and_then(Value::as_str)),
+        "/api/sets/get" => crate::sets::mine_get(lib, s(b, "id"), s(b, "dest")),
+        "/api/sets/delete" => crate::sets::mine_delete(s(b, "id")),
+        "/api/sets/save" => {
+            // dubplate open to the network: a file is kept only when it's in the library (the set
+            // goes into the file Mixxx reads), as for copies
+            let songs = b
+                .get("songs")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|x| {
+                    let g = |k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+                    let p = g("path");
+                    let path = if p.is_empty() || ctx.local_only { p } else { library_file(ctx, &p).unwrap_or_default() };
+                    crate::sets::SetSong { guess: !path.is_empty() && x.get("guess").and_then(Value::as_bool).unwrap_or(false), path, artist: g("artist"), title: g("title"), album: g("album"), label: g("label") }
+                })
+                .collect();
+            crate::sets::mine_save(s(b, "id"), s(b, "name"), songs)
+        }
         "/api/settings" => match save_settings(lib, b) {
             Ok(()) => settings_view(ctx),
             Err(e) => json!({"error": e}),
@@ -1135,6 +1156,12 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         }
         "/api/match" => {
             let source = s(b, "source");
+            // a set built in Set marks the files that are a best guess for their line
+            let guessed: Vec<bool> = if matches!(source, "mixxx" | "serato" | "rekordbox" | "virtualdj" | "engine") {
+                Vec::new()
+            } else {
+                b.get("songs").and_then(Value::as_array).map(|l| l.iter().map(|x| x.get("guess").and_then(Value::as_bool).unwrap_or(false)).collect()).unwrap_or_default()
+            };
             let reqs = if matches!(source, "mixxx" | "serato" | "rekordbox" | "virtualdj" | "engine") {
                 // a playlist or crate from the Mixxx, Serato, rekordbox, VirtualDJ or Engine DJ library (Settings → DJ apps)
                 let (app, what, lists) = match source {
@@ -1163,10 +1190,18 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     .enumerate()
                     .map(|(i, x)| {
                         let g = |k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-                        let (artist, title) = (g("artist"), g("title"));
-                        let label = if artist.is_empty() { title.clone() } else { format!("{artist} - {title}") };
-                        // the file, when the list knows it (Mixxx's history does)
-                        library::Request { row: json!(i + 1), label: Some(label), artist, title, album: g("album"), path: g("path"), ..Default::default() }
+                        let (artist, title, given) = (g("artist"), g("title"), g("label"));
+                        let label = if !given.is_empty() {
+                            given.clone()
+                        } else if artist.is_empty() {
+                            title.clone()
+                        } else {
+                            format!("{artist} - {title}")
+                        };
+                        // a line that had no artist and title (a set built in Set keeps it as it was)
+                        let raw = if title.is_empty() { given } else { String::new() };
+                        // the file, when the list knows it (Mixxx's history and sets built in Set do)
+                        library::Request { row: json!(i + 1), label: Some(label), artist, title, album: g("album"), path: g("path"), raw }
                     })
                     .collect())
             } else if let Some(t) = b.get("text").and_then(Value::as_str) {
@@ -1215,6 +1250,12 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     let view = lib.view();
                     let mut results: Vec<_> = reqs.iter().map(|r| view.match_one(r, prefer)).collect();
                     drop(view);
+                    // found by the file the set names, which was a best guess for its line: still one
+                    for ((r, q), _) in results.iter_mut().zip(&reqs).zip(&guessed).filter(|(_, g)| **g) {
+                        if r.status == "found" && r.file.as_ref().is_some_and(|f| crate::paths::normcase(&f.path) == crate::paths::normcase(q.path.trim())) {
+                            r.status = "guess".into();
+                        }
+                    }
                     // which ones a DJ app already has (a broken collection only loses this mark)
                     let (apps, _) = crate::mixxx::dj_collections();
                     for r in &mut results {
@@ -2923,7 +2964,7 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             .into_iter()
             .map(|(src, _)| {
                 let [artist, title, album] = meta.get(src).cloned().unwrap_or_default();
-                crate::sets::SetSong { path: src.clone(), artist, title, album }
+                crate::sets::SetSong { path: src.clone(), artist, title, album, ..Default::default() }
             })
             .collect();
         crate::sets::remember(&lib, &list_name, &target, set_songs);
@@ -3077,7 +3118,7 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         // Recent changes, and Undo: the backup made just before (a stick that had no library has none)
         if let Ok(rep) = &r {
             // Your sets in Mixxx: this playlist, with your own files
-            let set_songs = songs.iter().map(|x| crate::sets::SetSong { path: x.path.clone(), artist: x.artist.clone(), title: x.title.clone(), album: x.album.clone() }).collect();
+            let set_songs = songs.iter().map(|x| crate::sets::SetSong { path: x.path.clone(), artist: x.artist.clone(), title: x.title.clone(), album: x.album.clone(), ..Default::default() }).collect();
             crate::sets::remember(&lib, &name, &join(&stick, &name), set_songs);
             if rep.copied > 0 || rep.backup.is_some() {
                 crate::changes::add(crate::changes::Change {

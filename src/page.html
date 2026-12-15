@@ -279,7 +279,35 @@ button.mini{padding:3px 10px;font-size:13px}
 .opts .stack input[type=text]{width:100%}
 .indent{margin-left:24px;display:flex;align-items:center}
 #restable{table-layout:fixed;min-width:560px}
-#restable th:nth-child(1){width:34px}#restable th:nth-child(2){width:40px}#restable th:nth-child(3){width:28%}
+#restable th:nth-child(1){width:34px}#restable th:nth-child(2){width:52px}#restable th:nth-child(3){width:19%}#restable th:nth-child(5){width:106px}#restable th:nth-child(6){width:54px}#restable th:nth-child(7){width:30px}
+#restable td.num{white-space:nowrap}#restable td:nth-child(4){overflow:hidden}
+/* the song panel docked beside Set: the list takes the room, Where to waits behind a button */
+body.docked #v_set .setgrid{grid-template-columns:minmax(0,1fr)}body.docked #v_set .sendpanel{display:none}
+.dockonly{display:none}body.docked #v_set .dockonly{display:inline-flex}
+.grip{cursor:grab;color:var(--mute);opacity:0;margin-right:4px;user-select:none;letter-spacing:-2px}
+#restable tr:hover .grip,#restable tr.sel .grip{opacity:1}
+#restable tbody tr.sel td{background:color-mix(in srgb,var(--acc) 13%,transparent)}
+#restable tr.dragging{opacity:.45}
+#restable tr.dropb td{box-shadow:inset 0 2px 0 var(--acc)}#restable tr.dropa td{box-shadow:inset 0 -2px 0 var(--acc)}
+#restable button.rm{border:0;background:none;color:var(--mute);padding:0 4px;opacity:0;font-size:13px}
+#restable tr:hover button.rm,#restable tr.sel button.rm,#restable button.rm:focus{opacity:1}#restable button.rm:hover{color:var(--bad)}
+.mix{white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}.mix .mk{color:var(--mute)}
+#restable tr.emptyrow td{padding:22px 12px;color:var(--mute)}
+.addbox{position:relative;flex:0 1 300px;min-width:200px}.addbox input{width:100%}
+.addres{position:absolute;left:0;top:calc(100% + 4px);z-index:40;width:min(580px,80vw);max-height:440px;overflow:auto;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-menu);padding:4px}
+.addi{display:flex;gap:8px;align-items:center;padding:5px 6px;cursor:pointer}
+.addi.on,.addi:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.addi .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.addi .addhint{flex:none}
+.addfoot{margin:4px 6px 2px}
+#mysets{left:0;right:auto;width:390px;max-height:72vh;overflow:auto}
+.msrow{display:flex;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:2px;padding:6px 8px;font-size:14px}
+.msrow:hover,.msrow.on{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.msrow span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.msrow.on span{font-weight:600}
+.msrow small{margin-left:auto;flex:none;color:var(--mute);font-size:12px}
+.mscard{max-width:640px}.mssep{border:0;border-top:1px solid var(--line);margin:12px 0}
+#mysetscard:empty{display:none}
+#v_set.haslist #setname{cursor:text}
+.renamebox{font-size:20px;font-weight:600;width:min(420px,60vw)}
 tr.there td{opacity:.62}
 .tag.there{background:var(--bg);color:var(--mute);border:1px solid var(--line)}
 .tag.intk{background:var(--bg);color:var(--alt);border:1px solid var(--alt)}
@@ -551,7 +579,8 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
 <!-- ============================================================ Set -->
 <div class="view" id="v_set">
   <div class="vhead">
-    <div class="vtitle"><h1 id="setname">Your set</h1><span class="small" id="setsub">Load a list of songs: dubplate finds them in your library.</span></div>
+    <div class="vtitle"><h1 id="setname" title="Click to rename it">Your set</h1><span class="small" id="setsub">Load a list of songs: dubplate finds them in your library.</span></div>
+    <span class="viewmenu" id="mysetswrap"><button type="button" id="mysetsbtn" aria-haspopup="true" aria-expanded="false" title="Your saved sets: open one, start a new one, rename, copy or delete">Your sets ▾</button><div class="vmenu hidden" id="mysets"></div></span>
     <ol class="steps" id="setsteps" aria-label="The steps"></ol>
     <span class="sp"></span>
     <span class="preferbox"><label class="preferlabel">Prefer <select id="prefer"><option value="flac">FLAC</option><option value="mp3">MP3</option><option value="any">Either one</option></select></label><button type="button" class="tip" data-tip="When your library has the same song in more than one format, which copy to use. FLAC sounds best but is bigger. MP3 plays on everything. (For a USB stick, FLAC is converted for the decks anyway.) The original album version is always preferred over live recordings and compilations.">?</button></span><button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button><button id="mixxxbtn" class="hidden">From Mixxx…</button><button id="seratobtn" class="hidden">From Serato…</button><button id="rekordboxbtn" class="hidden">From rekordbox…</button><button id="virtualdjbtn" class="hidden">From VirtualDJ…</button><button id="enginebtn" class="hidden">From Engine DJ…</button>
@@ -561,6 +590,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
   <div id="nomusic" class="hidden"></div>
   <section class="card hidden" id="livecard" aria-label="Playing in Mixxx"></section>
   <section class="card" id="listcard">
+    <div id="mysetscard"></div>
     <div class="drop" id="drop"><strong>Drop a file here</strong> or click to choose<br>
     <span class="small">Spreadsheet (.csv, .xlsx), text file (one song per line), playlist (.m3u, .pls), or Traktor playlist (.nml)</span></div>
     <div id="pastebox" class="hidden">
@@ -606,13 +636,13 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
 
   <div class="setgrid fitbody hidden" id="results">
     <div class="setmain" id="setmain">
-      <div class="setbar"><div class="fchips" id="fchips"></div><span class="sp"></span><button id="lookagain" title="Read your library folders again (new songs, finished downloads) and look for every song of the list once more. Your choices are kept.">↻ Check again</button><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes; the Soulseek view shows the queue. Nothing downloads until you click Download.">?</button>
+      <div class="setbar"><div class="addbox"><input type="text" id="addq" placeholder="＋ Add a song: artist or title" aria-label="Add a song: type its artist or title" autocomplete="off" spellcheck="false"><div class="addres hidden" id="addres" role="listbox"></div></div><button type="button" id="setundo" class="hidden">↶ Undo</button><button type="button" id="wtopen" class="dockonly" title="Close the song panel to see Where to (stick, folder or playlist) beside the list">Where to…</button><div class="fchips" id="fchips"></div><span class="sp"></span><button id="lookagain" title="Read your library folders again (new songs, finished downloads) and look for every song of the list once more. Your choices are kept.">↻ Check again</button><button id="soulall" class="hidden"></button><button type="button" class="tip hidden" id="soultip" data-tip="Look for the missing (red) and other-version (purple) songs on Soulseek, through your own slskd. dubplate picks the best file for each - the right version, good quality, someone who can send it soon - and shows it under the song. Songs are searched one at a time, as slskd allows, so a long list takes a few minutes; the Soulseek view shows the queue. Nothing downloads until you click Download.">?</button>
         <button id="dlmissing" class="hidden">⬇ Missing songs (CSV)</button>
         <button type="button" class="tip" id="dltip" data-tip="A spreadsheet of the red (not found) and purple (other version only) songs, with the closest thing your library has. A shopping list for what to get next.">?</button>
         </div>
       <div class="small" id="filterinfo"></div>
       <div id="soulbar" class="hidden"><button class="primary" id="souldl"></button><span class="small" id="soulmsg"></span></div>
-      <div class="tablewrap"><table id="restable"><thead><tr><th><input type="checkbox" id="all" checked title="select all"></th><th>#</th><th>On your list</th><th>File that will be copied <button type="button" class="tip" data-tip="▶ plays the file. +2 at the end of a line lists the other versions you own; pick one to use it instead. Untick a song to leave it out.">?</button></th></tr></thead>
+      <div class="tablewrap"><table id="restable"><thead><tr><th><input type="checkbox" id="all" checked title="select all"></th><th>#</th><th>On your list</th><th>File that will be copied <button type="button" class="tip" data-tip="▶ plays the file. +2 at the end of a line lists the other versions you own; pick one to use it instead. Untick a song to leave it out.">?</button></th><th>Mix <button type="button" class="tip" data-tip="How each song mixes in from the one before. Green: an easy blend (tempo within 3%, the same key or next to it on the Camelot wheel). Amber: a stretch. Red: a big tempo jump or keys that may clash. Hover one for the details.">?</button></th><th title="When each song starts, the lengths before it added up (a + means some songs before it have no length yet)">Starts</th><th aria-label="Take out"></th></tr></thead>
       <tbody id="tbody"></tbody></table></div>
     </div>
 
@@ -646,7 +676,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       </div>
     </aside>
     <section class="card rare" id="fitsbox">
-      <h2 class="panelh">Songs that fit this set <button type="button" class="tip" data-tip="From your analysed library: songs at a BPM close to the set's, in keys next to the set's on the Camelot wheel, and about as loud. Add one to put it at the end of the list.">?</button></h2>
+      <h2 class="panelh">Songs that fit this set <button type="button" class="tip" data-tip="From your analysed library: songs at a BPM close to the set's, in keys next to the set's on the Camelot wheel, and about as loud. Add one to put it after the song you picked in the list, or at the end.">?</button></h2>
         <div id="fitslist" class="small"><button id="fitsgo">Find songs that fit</button></div>
       <div id="outbox" class="small"></div>
     </section>
@@ -952,7 +982,7 @@ function show(v){if(!VIEWS.includes(v))v='set';if(VIEW===v)return;VIEW=v;
 addEventListener('hashchange',()=>show(location.hash.slice(1)));
 // on a wide enough window the tab's header stays put and each column scrolls on its own (CSS body.fit):
 // the Library, Duplicates, and Set once a list is loaded (not while its drop area or paste box shows)
-function fitApply(){const set=VIEW==='set'&&RESULTS.length>0&&$('#listcard').classList.contains('hidden');
+function fitApply(){const set=VIEW==='set'&&setOpen()&&$('#listcard').classList.contains('hidden');
  document.body.classList.toggle('fit',VIEW==='library'||VIEW==='duplicates'||set)}
 let SETMSG='';
 // open Settings at one section, with a message
@@ -1272,14 +1302,20 @@ $('#rekordboxbtn').onclick=()=>{LISTNAME='rekordbox';match({source:'rekordbox'})
 $('#virtualdjbtn').onclick=()=>{LISTNAME='VirtualDJ';match({source:'virtualdj'})};
 $('#enginebtn').onclick=()=>{LISTNAME='Engine DJ';match({source:'engine'})};
 $('#pastego').onclick=()=>{LISTNAME='pasted list';match({filename:'pasted.txt',text:$('#paste').value})};
-$('#prefer').onchange=()=>{remember();if(window.LAST)match(window.LAST)};
+$('#prefer').onchange=()=>{remember();if(!window.LAST)return;
+ // a set changed here: the songs not picked by hand are chosen again with the new preference
+ if(window.LAST.songs&&MS.id){const q={songs:setList(true)};window.LAST=q;match(q)}else match(window.LAST)};
 function loadFile(f){LISTNAME=f.name.replace(/\.[^.]+$/,'');const r=new FileReader();r.onload=()=>{const b=new Uint8Array(r.result);let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));match({filename:f.name,data:btoa(s)})};r.readAsArrayBuffer(f)}
 // the head of the Set view, and which parts show: the empty start, or the set and its panel
-function setHead(){const n=RESULTS.length;$('#setname').textContent=n?LISTNAME:'Your set';
- if(n)$('#setsub').textContent=`${plural(n,'song')} on your list`;
- $('#listcard').classList.toggle('hidden',!!n&&!PASTEOPEN);$('#v_set').classList.toggle('haslist',!!n);const fo=!n&&WT==='stick'&&!!ADD.src;$('#results').classList.toggle('hidden',!n&&!fo);$('#results').classList.toggle('nolist',!n);$('#setmain').classList.toggle('hidden',!n);
+function setHead(){const open=setOpen(),h=$('#setname');if(h)h.textContent=open?LISTNAME:'Your set';
+ if(open)$('#setsub').textContent=setSub();
+ $('#listcard').classList.toggle('hidden',open&&!PASTEOPEN);$('#v_set').classList.toggle('haslist',open);const fo=!open&&WT==='stick'&&!!ADD.src;$('#results').classList.toggle('hidden',!open&&!fo);$('#results').classList.toggle('nolist',!open);$('#setmain').classList.toggle('hidden',!open);
+ const u=MS.undo[MS.undo.length-1];$('#setundo').classList.toggle('hidden',!u);if(u)$('#setundo').title=`Undo: ${u.what} (Ctrl+Z)`;if(!open)mySetsCard();
  $('#pastebtn').textContent=PASTEOPEN&&!$('#pastebox').classList.contains('hidden')?'Hide the paste box':'Paste songs';drawSteps();fitApply()}
-async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';if(location.hash!=='#set'&&VIEW!=='set')location.hash='#set';
+async function match(req,keep){const fresh=req!==window.LAST,selAt=RESULTS.indexOf(MS.sel),was=window.LAST;if(fresh&&MS.t)setSave(true);
+ // a list that doesn't load (or asks which playlist first) leaves the open set as it was
+ const keepOpen=()=>{if(fresh){window.LAST=was;if(setOpen())LISTNAME=MS.lname||LISTNAME;setHead()}};
+ window.LAST=req;$('#loaderr').textContent='';if(!req._quiet&&location.hash!=='#set'&&VIEW!=='set')location.hash='#set';
  const first=$('#libinfo').textContent.includes('first time');
  $('#setsub').textContent='Looking for your songs…'+(first?' (waiting for the library to finish reading - only slow the very first time)':'');
  drop.innerHTML='<strong>Looking for your songs…</strong>';
@@ -1289,8 +1325,8 @@ async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';if(l
   $('#setsub').textContent=RESULTS.length?`${plural(RESULTS.length,'song')} on your list`:'Choose a playlist.';
   $('#loaderr').innerHTML=`<span style="color:var(--ink)">${res.app==='Mixxx'?`Mixxx has ${res.choose.length} playlists and crates`:res.app==='Serato'?`Serato has ${res.choose.length} crates`:res.app==='rekordbox'?`rekordbox has ${res.choose.length} playlists`:res.app==='VirtualDJ'?`VirtualDJ has ${res.choose.length} lists`:res.app==='Engine DJ'?`Engine DJ has ${res.choose.length} playlists`:`That file has ${res.choose.length} playlists`}. Which one? </span><select id="nmlpick"><option value="">Choose a playlist…</option>`+
    res.choose.map((p,k)=>`<option value="${k}">${esc(p.name)} (${p.songs} song${p.songs===1?'':'s'})</option>`).join('')+'</select>';
-  $('#nmlpick').onchange=e=>{const p=res.choose[+e.target.value];if(!p)return;LISTNAME=p.name.split(' / ').pop();match({...req,playlist:p.name},keep)};return}
- if(res.error){$('#loaderr').textContent=res.error;setHead();if(!RESULTS.length)$('#setsub').textContent='Load a list of songs: dubplate finds them in your library.';return}
+  $('#nmlpick').onchange=e=>{const p=res.choose[+e.target.value];if(!p)return;LISTNAME=p.name.split(' / ').pop();match({...req,playlist:p.name},keep)};keepOpen();return}
+ if(res.error){$('#loaderr').textContent=res.error;keepOpen();if(!RESULTS.length)$('#setsub').textContent='Load a list of songs: dubplate finds them in your library.';return}
  if(!keep&&req!==window.PREV){for(const k in SOUL)delete SOUL[k];for(const k in WORDS)delete WORDS[k]}
  // the same list looked for again (Look again, downloads, a choice forgotten): ticks stay where the
  // file is the same, and songs added to the set stay
@@ -1307,8 +1343,12 @@ async function match(req,keep){window.LAST=req;$('#loaderr').textContent='';if(l
   // Soulseek searches and typed words follow their rows (added rows move up when one before them is on the list now)
   for(const M of [SOUL,WORDS]){const was={...M};for(const k in M)if(+k>=res.results.length)delete M[k];for(const [oi,ni] of Object.entries(moved))if(was[oi])M[ni]=was[oi]}}
  else{FILTER=null;resetFits()}
+ // a list loaded is a set of its own (saved at once); the same set looked for again keeps its place
+ if(fresh){setSwitch();setId(req.setid);MS.gone=null}else{MS.undo=[];MS.sel=RESULTS[selAt]||null}
+ MS.lname=LISTNAME;
  PASTEOPEN=false;$('#pastebox').classList.add('hidden');if(!again)skipTraktor();setHead();render();
- if(!again){$('#done').innerHTML='';$('#progress').classList.add('hidden')}render();checkCopied()}
+ if(!again){$('#done').innerHTML='';$('#progress').classList.add('hidden')}render();checkCopied();
+ if(fresh&&!req.setid)setSave(true);else if(fresh)store.set('openset',req.setid);else setSave()}
 
 // ---- Set: the song list
 // a choice can be remembered for rows dubplate read an artist and a title from
@@ -1318,6 +1358,7 @@ let PICKQ=Promise.resolve();
 const savePick=(ask,path)=>PICKQ=PICKQ.catch(()=>{}).then(()=>api('/api/pick',{ask,path})).catch(()=>({error:'dubplate didn\'t answer.'}));
 // the user chose this file for the row: use it now, and remember it for every later match
 async function choose(r,f){r.file=f;r.alternatives=r.alternatives.filter(a=>a.path!==f.path);r.status='found';r.checked=true;r.picked=canPick(r);r.note=r.picked?'your choice':'you picked this';render();
+ if(setOpen()){window.LAST=window.PREV={songs:setList()};setSave()}
  if(!r.picked)return;const res=await savePick(r.ask,f.path);
  if(res.error&&r.file===f){r.picked=false;r.note='you picked this (not remembered: '+res.error+')';render()}}
 function fileCell(r,i){
@@ -1346,9 +1387,7 @@ $('#fitslist').addEventListener('click',async e=>{const t=e.target;
   $('#fitslist').innerHTML=FITS.length?`<p style="margin:0 0 6px">${r.bpm?`${Math.round(r.bpm[0])}–${Math.round(r.bpm[1])} BPM, `:''}keys next to the set's, about as loud${g?`, in its genres (${g})`:''}:</p>`+FITS.map(f=>fitRow(f,true)).join('')+fitsNote(r)+'<p style="margin:6px 0 0"><button type="button" id="fitsgo">Look again</button></p>'
    :`<p style="margin:0 0 6px">${r.why==='none of these songs is analysed yet'?'None of these songs is analysed yet: analyse your library in the <a href="#library">Library</a> view first.':r.why?esc(r.why):g?`Nothing in your analysed library is close enough in this set's genres (${g}).`:'Nothing in your analysed library is close enough.'}</p>${fitsNote(r)}<p style="margin:6px 0 0"><button type="button" id="fitsgo">Look again</button></p>`;syncPlay();return}
  if(t.dataset.play){playToggle(t);return}
- if(t.dataset.addfit){const f=FITS.find(x=>x.path===t.dataset.addfit);if(!f||RESULTS.some(r=>r.file&&r.file.path===f.path))return;
-  RESULTS.push({row:'+',label:`${f.artist} - ${f.title}`,status:'found',file:{path:f.path,rel:f.rel,name:f.name,ext:f.ext,artist:f.artist,album:f.album,title:f.title,size:f.size,score:1},alternatives:[],suggestions:[],note:'added: fits the set',ask:{artist:f.artist,title:f.title,album:f.album},checked:true});
-  const R=RESULTS[RESULTS.length-1];FACTS[f.path]=R.fact={bpm:f.bpm,key:f.key,camelot:f.camelot,lufs:f.lufs,secs:f.secs};if(f.hype)DJ[f.path]=R.dj={hype:f.hype};t.textContent='Added';t.disabled=true;setHead();render();checkCopied()}});
+ if(t.dataset.addfit){t.disabled=true;const n=await setAdd([t.dataset.addfit]);t.textContent=n?'Added':'+ Add';t.disabled=!!n}});
 // ---- Set: songs that fit from outside the library (Settings → Genres → Songs you don't have)
 let OUT=null,OUTID=0,OUTPOLL=0;
 const outKey=o=>`${o.artist}|${o.title}`.toLowerCase();
@@ -1383,7 +1422,7 @@ async function outPoll(){clearTimeout(OUTPOLL);let j;try{j=await api('/api/outsi
 // 🔎 Find on Soulseek for a song found outside the library: it joins the set as a song that isn't
 // found (↗), so its search, download and green row work as for any other
 function outAdd(k){const o=OUT&&OUT.rows&&OUT.rows[k];if(!o)return;let i=RESULTS.findIndex(r=>r.ask&&outKey(r.ask)===outKey(o));
- if(i<0){RESULTS.push({row:'s',label:`${o.artist} - ${o.title}`,status:'missing',file:null,alternatives:[],suggestions:[],note:'',ask:{artist:o.artist,title:o.title,album:o.album||''},checked:false});i=RESULTS.length-1;setHead();render()}
+ if(i<0){const R={row:'s',outside:true,label:`${o.artist} - ${o.title}`,status:'missing',file:null,alternatives:[],suggestions:[],note:'',ask:{artist:o.artist,title:o.title,album:o.album||''},checked:false};setEdit(`add “${R.label}”`,()=>RESULTS.push(R));i=RESULTS.indexOf(R)}
  if(!soulOn()){goSettings('soul','Connect your slskd below to look for songs on Soulseek.');return}
  findOnSoulseek([i]);const tr=$(`#tbody tr[data-i="${i}"]`);if(tr)tr.scrollIntoView({behavior:'smooth',block:'center'})}
 $('#outbox').addEventListener('click',e=>{const t=e.target;
@@ -1411,9 +1450,11 @@ function render(){outDraw();
  const hiddenNow=HIDE&&!FILTER?c.copied+c.traktor:0;
  $('#filterinfo').textContent=FILTER==='copied'?`These are already in this folder. Tick one to copy it again.`:FILTER==='traktor'?`${appsTxt} already has these. Tick one to copy it anyway.`:FILTER?'Showing only one group. Click it again to show all.':
   (hiddenNow?` ${plural(hiddenNow,'song')} already there ${hiddenNow===1?'is':'are'} hidden.`:'');
- const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>shown(r));
+ const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>shown(r)),T=setTimes();
  if(!rows.length&&!FILTER&&hiddenNow)$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already in this folder or in ${appsTxt}. 🎉`:`${appsTxt} already has everything found. 🎉`):`Everything found is already in this folder. 🎉`;
- patchRows($('#tbody'),rows.map(([r,i])=>[String(i),`<tr data-i="${i}" class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small">${r.row==='s'?'<span title="Suggested: not in your library">↗</span> ':''}${i+1}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td></tr>`]));
+ patchRows($('#tbody'),rows.map(([r,i])=>[String(i),`<tr data-i="${i}" class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small num"><span class="grip" draggable="true" title="Drag to move it (or pick it and press Alt+↑ ↓)">⋮⋮</span>${r.row==='s'||r.outside?'<span title="Suggested: not in your library">↗</span> ':''}${i+1}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td><td>${mixCell(i)}</td><td class="small">${startCell(T.at[i])}</td><td><button type="button" class="rm" data-rm="${i}" title="Take it out of the set (Ctrl+Z puts it back)" aria-label="Take it out of the set">✕</button></td></tr>`]));
+ if(!RESULTS.length&&MS.id)$('#tbody').innerHTML=`<tr class="emptyrow"><td colspan="7">This set is empty. Add songs with the box above, with <b>＋ Add to the set</b> in a song's panel (in the Library too), or paste a list.</td></tr>`;
+ setSelDraw();
  const sel=RESULTS.filter(r=>r.checked&&r.file);const bytes=sel.reduce((a,r)=>a+(r.file.size||0),0);
  const keep=keepForPlaylist();
  $('#go').textContent=!sel.length&&keep.length?`Make the playlist (${plural(keep.length,'song')} already there)`:`Copy ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length&&!keep.length;
@@ -1426,7 +1467,7 @@ function render(){outDraw();
 let REDRAW=false,PDOWN=0;
 const pressing=()=>PDOWN>0&&Date.now()-PDOWN<3000; // (a press that never ended, e.g. in a menu's popup, stops counting)
 const busyIn=el=>{const a=document.activeElement;return !!a&&a!==document.body&&el.contains(a)&&a.matches('select,textarea,input[type=text],input:not([type])')};
-function patchRows(tb,rows){if(pressing()){REDRAW=true;return}
+function patchRows(tb,rows){if(pressing()||MS.drag!=null){REDRAW=true;return}
  const cur=[...tb.children];
  if(cur.length!==rows.length||cur.some((tr,k)=>tr.dataset.i!==rows[k][0])){
   if(cur.length&&busyIn(tb)){REDRAW=true;return}
@@ -1484,18 +1525,221 @@ $('#tbody').onclick=async e=>{const t=e.target,d=t.dataset;
  if(d.s!=null){const r=RESULTS[d.i];r.alternatives=r.suggestions.filter((_,k)=>k!=d.s);choose(r,r.suggestions[d.s]);return}
  if(d.keep!=null){const r=RESULTS[d.keep];if(r&&r.file)choose(r,r.file);return}
  if(d.forget!=null){const r=RESULTS[d.forget];if(!r)return;t.textContent='Forgetting…';
-  const res=await savePick(r.ask,'');if(res.error){t.textContent=res.error;return}await match(window.LAST,true);return}
+  const res=await savePick(r.ask,'');if(res.error){t.textContent=res.error;return}
+  // a set names the file: this song is looked for by its name again
+  if(setOpen()&&window.LAST&&window.LAST.songs){const k=+d.forget,q={songs:setList().map((x,j)=>j===k?{...x,path:'',guess:false}:x)};window.LAST=window.PREV=q;await match(q,true)}else await match(window.LAST,true);return}
  if(d.search!=null){const r=RESULTS[d.search];
   const cell=t.closest('td');cell.insertAdjacentHTML('beforeend',`<div class="row" style="margin-top:6px"><input type="text" placeholder="type artist or song words" value="${esc(r.label)}"><button>Search</button></div><div class="sugg"></div>`);
   t.remove();const inp=cell.querySelector('input[type=text]'),out=cell.querySelector('.sugg:last-child');
   const go=async()=>{const res=await api('/api/search',{q:inp.value,prefer:$('#prefer').value});r.suggestions=res.files;
    out.innerHTML=res.files.length?res.files.map((s,k)=>`<a data-i="${d.search}" data-s="${k}">${esc(s.rel)}</a>`).join(''):'<span class="small">Nothing found.</span>'};
-  cell.querySelector('button').onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};inp.focus();go()}};
+  cell.querySelector('button').onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};inp.focus();go();return}
+ if(d.rm!=null){setRemove(+d.rm);return}
+ if(t.closest('input,button,select,a,textarea,label,.grip,.sugg'))return;
+ const tr=t.closest('tr[data-i]');if(tr)setPick(+tr.dataset.i,true)};
 // a CSV file's text; a text cell a spreadsheet would run as a formula (= + - @ tab CR first) gets a ' in front
 function csvText(rows){return rows.map(r=>r.map(c=>{let t=String(c);if(typeof c==='string'&&/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'}).join(',')).join('\r\n')}
 $('#dlmissing').onclick=()=>{const rows=[['Row','Song','Problem','What your library has instead']];RESULTS.filter(r=>r.status==='missing'||r.status==='version').forEach(r=>rows.push([r.row??'',r.label,r.status==='missing'?'not found':'only a different version',r.status==='missing'?(r.suggestions[0]?.rel||''):r.file.rel]));
  const csv=csvText(rows);
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download=LISTNAME+' - missing songs.csv';a.click()};
+
+// ---- Set as a set builder: Your sets (saved as you go, and in the file Mixxx reads), songs added
+// from the box, a song's panel or the songs that fit, moved by dragging or Alt+↑ ↓, taken out with ✕,
+// Ctrl+Z. Each song shows how it mixes from the one before and when it starts.
+const MS={id:null,ids:new Map(),lname:'',key:0,list:null,listing:null,sel:null,undo:[],t:0,p:Promise.resolve(),drag:null,gone:null,addrows:[],addk:0,addn:0,addt:0,confirm:false};
+const setOpen=()=>RESULTS.length>0||MS.id!=null;
+// the set as saved: each song's file when it's found (or a best guess, ticked like one), else its name
+// to look for (an other version only isn't taken for the song). byName: only
+// the files picked by hand or added as files (Prefer then chooses the others again)
+function setList(byName){return RESULTS.map(r=>{const a=r.ask||{},f=r.file,artist=a.artist||(f&&f.artist)||'',title=a.title||(f&&f.title)||'';
+ const keep=!!f&&(r.status==='found'||r.status==='guess')&&(!byName||r.picked||r.added);
+ return {path:keep?f.path:'',guess:keep&&r.status==='guess',artist,title,album:a.album||(f&&f.album)||'',label:r.label&&r.label!==[artist,title].filter(Boolean).join(' - ')?r.label:''}})}
+// saves go one after another; one for a set opened since goes to that set's id
+function setSave(now){clearTimeout(MS.t);MS.t=0;if(!setOpen())return;
+ const go=()=>{MS.t=0;const b={key:MS.key,name:MS.lname||LISTNAME,songs:setList()};MS.p=MS.p.then(()=>saveOne(b))};if(now)go();else MS.t=setTimeout(go,600)}
+async function saveOne(b){const id=MS.ids.get(b.key)||'';let r;
+ try{r=await api('/api/sets/save',{id,name:b.name,songs:b.songs})}catch(e){r={error:'dubplate didn\'t answer, so your last change to the set isn\'t saved.'}}
+ if(r.id)MS.ids.set(b.key,r.id);if(b.key===MS.key&&r.id){MS.id=r.id;store.set('openset',r.id)}
+ if(r.error)$('#loaderr').textContent=r.error;MS.list=null}
+// a different set from now on (its own undo, no song picked)
+function setSwitch(){MS.key++;MS.undo=[];MS.sel=null;MS.confirm=false}
+// the open set's id (kept per set, so a save still on its way goes to the set it was made for) and name
+function setId(id){MS.id=id||null;if(id)MS.ids.set(MS.key,id)}
+function setName(n){LISTNAME=n;MS.lname=n}
+function setClear(){setSwitch();setId(null);RESULTS=[];FACTS={};DJ={};FILTER=null;window.LAST=window.PREV=null;for(const k in SOUL)delete SOUL[k];for(const k in WORDS)delete WORDS[k];
+ resetFits();$('#done').innerHTML='';$('#progress').classList.add('hidden');PASTEOPEN=false;$('#pastebox').classList.add('hidden')}
+// every change to the set's songs: undo keeps the list before it, and Soulseek searches and typed
+// words follow their songs
+const SOULBY=new WeakMap(),WORDSBY=new WeakMap();
+function soulHold(){RESULTS.forEach((r,i)=>{SOULBY.delete(r);WORDSBY.delete(r);if(SOUL[i])SOULBY.set(r,SOUL[i]);if(WORDS[i])WORDSBY.set(r,WORDS[i])})}
+function soulBack(){for(const k in SOUL)delete SOUL[k];for(const k in WORDS)delete WORDS[k];RESULTS.forEach((r,i)=>{if(SOULBY.has(r))SOUL[i]=SOULBY.get(r);if(WORDSBY.has(r))WORDS[i]=WORDSBY.get(r)})}
+function setEdit(what,fn){soulHold();MS.undo.push({rows:RESULTS.slice(),what});if(MS.undo.length>100)MS.undo.shift();fn();setEdited()}
+function setEdited(){soulBack();RESULTS.forEach((r,i)=>{r.row=i+1});LASTTICK=null;if(MS.sel&&!RESULTS.includes(MS.sel))MS.sel=null;
+ window.LAST=window.PREV={songs:setList()};setHead();render();setSave()}
+function setUndo(){const u=MS.undo.pop();if(!u)return;soulHold();RESULTS=u.rows;setEdited()}
+// songs into the set by their files: at `at`, else after the song picked in the set, else at the end.
+// No set open: a new one. Returns how many went in
+async function setAdd(paths,at){paths=[...new Set(paths)].filter(p=>p&&!RESULTS.some(r=>r.file&&r.file.path===p));if(!paths.length)return 0;
+ let res;try{res=await api('/api/match',{songs:paths.map(p=>({path:p})),prefer:$('#prefer').value})}catch(e){res={error:'dubplate didn\'t answer.'}}
+ if(res.error){$('#loaderr').textContent=res.error;return 0}
+ const rows=(res.results||[]).filter(r=>r.file&&!RESULTS.some(x=>x.file&&x.file.path===r.file.path)).map(r=>{const f=r.file;
+  return {...r,label:[f.artist,f.title].filter(Boolean).join(' - ')||f.name,ask:{artist:f.artist||'',title:f.title||'',album:f.album||''},note:'',checked:true,added:true}});
+ if(!rows.length)return 0;
+ Object.assign(FACTS,res.facts||{});Object.assign(DJ,res.dj||{});
+ if(!setOpen()){setClear();setName('New set')}
+ const si=RESULTS.indexOf(MS.sel),k=at!=null?Math.min(at,RESULTS.length):si>=0?si+1:RESULTS.length;
+ setEdit(rows.length===1?`add “${rows[0].label}”`:`add ${rows.length} songs`,()=>RESULTS.splice(k,0,...rows));
+ MS.sel=rows[rows.length-1];render();checkCopied();setScroll();return rows.length}
+function setRemove(i){const r=RESULTS[i];if(!r)return;const next=RESULTS[i+1]||RESULTS[i-1]||null;
+ setEdit(`take out “${r.label}”`,()=>RESULTS.splice(i,1));if(MS.sel===r||!MS.sel){MS.sel=next;render()}}
+// `to`: where it goes, counted in the list as it is before the move
+function setMove(from,to){const r=RESULTS[from];if(!r||to===from||to===from+1||to<0||to>RESULTS.length)return;
+ setEdit(`move “${r.label}”`,()=>{RESULTS.splice(from,1);RESULTS.splice(to>from?to-1:to,0,r)});MS.sel=r;render();setScroll()}
+function setScroll(){const i=RESULTS.indexOf(MS.sel),tr=i>=0&&$(`#tbody tr[data-i="${i}"]`);if(tr)tr.scrollIntoView({block:'nearest'})}
+// pick a song in the set: marked, and its panel opens (a song not found: the panel closes)
+function setPick(i,open){const r=RESULTS[i];if(!r)return;MS.sel=r;setSelDraw();setScroll();
+ if(open){if(r.file)openSongByPath(r.file.path);else if(LIBSEL)drawDrawer(null)}}
+function setSelDraw(){const i=RESULTS.indexOf(MS.sel);$$('#tbody tr.sel').forEach(x=>x.classList.remove('sel'));const tr=i>=0&&$(`#tbody tr[data-i="${i}"]`);if(tr)tr.classList.add('sel')}
+// how two songs mix: tempo (an easy blend within 3%, a stretch to 6%, else a jump; double or half
+// time counts) and key on the Camelot wheel (the same, next to it, two steps, far)
+function camStep(a,b){const A=/^(1[0-2]|[1-9])([AB])$/.exec(a||''),B=/^(1[0-2]|[1-9])([AB])$/.exec(b||'');if(!A||!B)return null;
+ const d=Math.min((+A[1]-+B[1]+12)%12,(+B[1]-+A[1]+12)%12);return A[2]===B[2]?(d===0?0:d===1?1:d===2?2:3):(d===0?1:d===1?2:3)}
+function mixCell(i){if(!i)return '';const A=RESULTS[i-1],B=RESULTS[i],fa=A.file&&FACTS[A.file.path],fb=B.file&&FACTS[B.file.path];
+ if(!fa||!fb||!fa.bpm||!fb.bpm)return `<span class="small mixna" title="${!A.file||!B.file?'A song that isn\'t found has no BPM or key':'Not analysed yet: analyse your library in the Library view to see how they mix'}">–</span>`;
+ let pct=(fb.bpm-fa.bpm)/fa.bpm*100,half='';
+ if(Math.abs(pct)>25)for(const [m,t] of [[2,'×2 '],[.5,'½ ']]){const p=(fb.bpm-fa.bpm*m)/(fa.bpm*m)*100;if(Math.abs(p)<=6){pct=p;half=t}}
+ const ap=Math.abs(pct),tl=ap<=3?0:ap<=6?1:2,ks=camStep(fa.camelot,fb.camelot),kl=ks==null?0:ks<=1?0:ks===2?1:2,cls=['ok','warn','bad'][Math.max(tl,kl)];
+ const pt=`${half}${pct>=0?'+':'−'}${ap.toFixed(ap<10?1:0)}%`;
+ const tip=`From the song before: ${fmtBpm(fa.bpm)} → ${fmtBpm(fb.bpm)} BPM (${pt.trim()}${half?', double or half time':''}): ${['an easy blend','a stretch: bring the tempo over in a longer mix','a big jump: a cut, a break or an echo out works better'][tl]}.`+
+  (ks==null?' Key: not known for both.':` Key ${keyText(fa.camelot)} → ${keyText(fb.camelot)}: ${['the same key','next to it on the wheel, mixes smoothly','two steps on the wheel: a stretch','far apart on the wheel: they may clash'][ks]}.`);
+ return `<span class="mix" title="${esc(tip)}"><i class="dot ${cls}"></i>${pt}${ks==null?'':` <span class="mk">${esc(keyText(fa.camelot))}→${esc(keyText(fb.camelot))}</span>`}</span>`}
+// when each song starts (the lengths before it added up; a song with no length yet makes it "at least")
+const hms=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+function setTimes(){let t=0,u=0;const at=RESULTS.map(r=>{const o={t,u},f=r.file&&FACTS[r.file.path];if(f&&f.secs)t+=f.secs;else u++;return o});return {at,t,u}}
+const startCell=o=>`<span class="n" ${o.u?`title="At least: ${plural(o.u,'song')} before it ${o.u===1?'has':'have'} no length yet (not found, or not analysed)"`:''}>${hms(o.t)}${o.u?'+':''}</span>`;
+function setSub(){const n=RESULTS.length;if(!n)return 'No songs yet: add some with the box below.';const T=setTimes(),m=Math.round(T.t/60);
+ return `${plural(n,'song')}${T.t?` · ${m>=60?`${Math.floor(m/60)} h ${m%60} min`:`${m} min`}${T.u?` + ${plural(T.u,'song')} with no length yet`:''}`:''}`}
+
+// ---- Your sets: the menu at the top of Set, and the list on the empty Set
+async function mySetsLoad(){if(MS.list)return MS.list;if(!MS.listing)MS.listing=api('/api/sets').catch(()=>({sets:[],copied:[],error:'dubplate didn\'t answer.'})).then(r=>{MS.listing=null;MS.list=r;return r});return MS.listing}
+const dayOf=t=>t?new Date(t*1000).toLocaleDateString(undefined,{day:'numeric',month:'short'}):'';
+const msRow=(s,on)=>`<button type="button" class="msrow ${on?'on':''}" ${s.id?`data-msopen="${esc(s.id)}"`:`data-mscopied="${esc(s.dest)}"`} title="${esc(s.dest?'Copied to '+s.dest+'. Open it as a set of its own':s.name)}"><span>${esc(s.name)}</span><small>${plural(s.songs,'song')}${s.missing?` (${s.missing} still missing)`:''} · ${dayOf(s.at)}</small></button>`;
+async function mySetsDraw(){const el=$('#mysets');if(el.classList.contains('hidden'))return;const r=await mySetsLoad();if(el.classList.contains('hidden'))return;
+ const open=setOpen();let h=`<div class="row" style="gap:6px"><button type="button" class="primary mini" data-msnew>＋ New empty set</button></div>`;
+ if(open)h+=`<h4>This set</h4><div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="mini" data-msrename>Rename</button><button type="button" class="mini" data-mscopy title="A copy of this set, to change without losing this one">Make a copy</button><button type="button" class="mini" data-msdel>Delete…</button></div>`+
+  (MS.confirm?`<p class="small" style="margin:8px 0 0">Delete “${esc(LISTNAME)}”? Its songs stay in your library and on any stick or folder it went to. <button type="button" class="mini" data-msdelyes>Delete it</button> <button type="button" class="mini" data-msdelno>Keep it</button></p>`:'');
+ if(MS.gone)h+=`<p class="small" style="margin:8px 0 0">“${esc(MS.gone.name)}” is deleted. <button type="button" class="mini" data-msback>Put it back</button></p>`;
+ if(r.error)h+=`<p class="err">${esc(r.error)}</p>`;
+ h+=`<h4>Your sets</h4>`+(r.sets.length?r.sets.map(s=>msRow(s,s.id===MS.id)).join(''):'<p class="small" style="margin:0">None yet: a list you load or paste, or a new empty set, is saved here as you go.</p>');
+ if(r.copied&&r.copied.length)h+=`<h4>Copied before</h4>`+r.copied.map(s=>msRow(s,false)).join('');
+ h+=`<p class="small" style="margin:10px 0 0">Your sets are also in the list file Mixxx shows (Settings → DJ apps → Mixxx).</p>`;el.innerHTML=h}
+function mySetsOpen(){const el=$('#mysets');el.classList.remove('hidden');$('#mysetsbtn').setAttribute('aria-expanded','true');MS.list=null;el.innerHTML='<p class="small" style="margin:0">Looking…</p>';mySetsDraw()}
+function mySetsClose(){$('#mysets').classList.add('hidden');$('#mysetsbtn').setAttribute('aria-expanded','false');MS.confirm=false}
+// the empty Set: your sets to open, above the list to load
+async function mySetsCard(){const el=$('#mysetscard');if(!el)return;const r=await mySetsLoad();if(setOpen()){el.innerHTML='';return}
+ const sets=r.sets||[];el.innerHTML=`<div class="row" style="align-items:baseline;gap:10px;margin-bottom:6px"><h2 class="panelh" style="margin:0">Your sets</h2><span class="sp"></span><button type="button" class="mini" data-msnew>＋ New empty set</button></div>`+
+  (sets.length?`<div class="mscard">${sets.slice(0,8).map(s=>msRow(s,false)).join('')}</div>${sets.length>8?`<p class="small" style="margin:4px 0 0">${sets.length-8} more under <b>Your sets ▾</b> at the top.</p>`:''}`:'<p class="small" style="margin:0">None yet. Load or paste a list below, or start an empty set and add songs to it: it\'s saved as you go.</p>')+'<hr class="mssep">'}
+async function setOpenSaved(id,quiet){if(MS.t)setSave(true);let r;try{r=await api('/api/sets/get',{id})}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(r.error){if(quiet){store.set('openset','');return}$('#loaderr').textContent=r.error;return}
+ const s=r.set;mySetsClose();MS.gone=null;
+ if(!s.songs.length){setClear();setId(s.id);setName(s.name);store.set('openset',s.id);setHead();render();if(!quiet&&location.hash!=='#set')location.hash='#set';return}
+ LISTNAME=s.name;match({songs:s.songs,setid:s.id,_quiet:!!quiet})}
+async function setOpenCopied(dest){let r;try{r=await api('/api/sets/get',{dest})}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(r.error){$('#loaderr').textContent=r.error;return}mySetsClose();if(MS.t)setSave(true);LISTNAME=r.set.name;match({songs:r.set.songs})}
+async function setNew(){if(MS.t)setSave(true);let r;try{r=await api('/api/sets/save',{id:'',name:'New set',songs:[]})}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(r.error&&!r.id){$('#loaderr').textContent=r.error;return}
+ mySetsClose();setClear();setId(r.id);MS.gone=null;setName('New set');MS.list=null;store.set('openset',r.id);if(location.hash!=='#set')location.hash='#set';setHead();render();setTimeout(()=>$('#addq').focus(),50)}
+async function setCopy(){if(MS.t)setSave(true);const name=LISTNAME+' (copy)';let r;try{r=await api('/api/sets/save',{id:'',name,songs:setList()})}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(r.error&&!r.id){$('#loaderr').textContent=r.error;return}setSwitch();setId(r.id);setName(name);MS.list=null;store.set('openset',r.id);setHead();render();mySetsDraw()}
+async function setDelete(){if(MS.t)setSave(true);await MS.p;const id=MS.id,gone={name:MS.lname||LISTNAME,songs:setList()};let r={ok:true};
+ if(id){try{r=await api('/api/sets/delete',{id})}catch(e){r={error:'dubplate didn\'t answer.'}}}
+ if(r.error){$('#loaderr').textContent=r.error;return}
+ MS.gone=gone;setClear();LISTNAME='list';store.set('openset','');MS.list=null;setHead();render();mySetsDraw()}
+async function setBack(){const g=MS.gone;if(!g)return;let r;try{r=await api('/api/sets/save',{id:'',name:g.name,songs:g.songs})}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(r.error&&!r.id){$('#loaderr').textContent=r.error;return}MS.gone=null;MS.list=null;setOpenSaved(r.id)}
+function setRename(){if(!setOpen())return;const h=$('#setname');if(!h)return;const inp=document.createElement('input');inp.type='text';inp.value=LISTNAME;inp.className='renamebox';inp.setAttribute('aria-label','The set\'s name');h.replaceWith(inp);inp.focus();inp.select();
+ let fin=false;const done=ok=>{if(fin)return;fin=true;const v=inp.value.trim();inp.replaceWith(h);if(ok&&v&&v!==LISTNAME){setName(v);MS.list=null;setSave(true)}setHead()};
+ inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();done(true)}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done(false)}};inp.onblur=()=>done(true)}
+$('#setname').onclick=()=>{if(setOpen())setRename()};
+$('#mysetsbtn').onclick=e=>{e.stopPropagation();$('#mysets').classList.contains('hidden')?mySetsOpen():mySetsClose()};
+const msClick=async e=>{const t=e.target;
+ const o=t.closest('[data-msopen]');if(o){setOpenSaved(o.dataset.msopen);return}
+ const c=t.closest('[data-mscopied]');if(c){setOpenCopied(c.dataset.mscopied);return}
+ if(t.closest('[data-msnew]')){setNew();return}
+ if(t.closest('[data-msrename]')){mySetsClose();setRename();return}
+ if(t.closest('[data-mscopy]')){setCopy();return}
+ if(t.closest('[data-msdel]')){MS.confirm=true;mySetsDraw();return}
+ if(t.closest('[data-msdelno]')){MS.confirm=false;mySetsDraw();return}
+ if(t.closest('[data-msdelyes]')){MS.confirm=false;setDelete();return}
+ if(t.closest('[data-msback]')){setBack();return}};
+$('#mysets').addEventListener('click',e=>{e.stopPropagation();msClick(e)});
+$('#mysetscard').addEventListener('click',msClick);
+document.addEventListener('click',e=>{if(!$('#mysets').classList.contains('hidden')&&!e.target.closest('#mysetswrap'))mySetsClose();
+ if(!e.target.closest('.addbox'))$('#addres').classList.add('hidden')});
+
+// ---- the box that adds songs: words, or filters as in the Library's search (bpm:150-155 key:9A~)
+function qBody(P,limit){const F=P.F,b={q:P.words,limit};if(F.bpm){if(F.bpm[0]!=null)b.bpm_min=F.bpm[0];if(F.bpm[1]!=null)b.bpm_max=F.bpm[1]}if(F.key)b.keys=F.near?keyNear(F.key):[F.key];if(F.genre)b.genre=F.genre;if(F.formats)b.formats=F.formats;if(F.color)b.color=F.color;if(F.hype)b.hype_min=F.hype;return b}
+function addDraw(){const el=$('#addres'),rows=MS.addrows;if(!rows.length){el.classList.add('hidden');el.innerHTML='';return}
+ if(MS.addk>=rows.length)MS.addk=rows.length-1;
+ el.innerHTML=rows.map((x,k)=>{const there=RESULTS.some(r=>r.file&&r.file.path===x.path);
+  return `<div class="addi ${k===MS.addk?'on':''}" data-ak="${k}" role="option"><button type="button" class="play" data-play="${esc(x.path)}" title="Listen">▶</button><span class="t" title="${esc(x.rel)}">${esc(x.title||x.rel)} <span class="small">${esc(x.artist||'')}</span></span><span class="bpm">${x.bpm?Math.round(x.bpm):''}</span>${x.camelot?keyChip(x.camelot):''}${there?'<span class="small">✓ in the set</span>':'<span class="small addhint">＋ Add</span>'}</div>`}).join('')+
+  `<p class="small addfoot">Enter or a click adds it ${MS.sel&&RESULTS.includes(MS.sel)?'after the song picked in the set':'at the end'} · ↑ ↓ choose · Esc closes</p>`;
+ el.classList.remove('hidden');const on=el.querySelector('.addi.on');if(on)on.scrollIntoView({block:'nearest'});syncPlay()}
+$('#addq').oninput=()=>{clearTimeout(MS.addt);MS.addenter=false;const P=parseQ($('#addq').value);
+ if(P.words.trim().length<2&&!Object.keys(P.F).length){MS.addn++;MS.addrows=[];MS.addq=null;MS.addenter=false;addDraw();return}
+ MS.addt=setTimeout(async()=>{const my=++MS.addn,q=$('#addq').value;let r;try{r=await api('/api/analysis/library',qBody(P,12))}catch(e){return}if(my!==MS.addn)return;MS.addrows=r.rows||[];MS.addq=q;MS.addk=0;addDraw();
+  // Enter pressed before these came: the first one
+  if(MS.addenter){MS.addenter=false;if(MS.addrows.length)addPick(0)}},250)};
+$('#addq').onfocus=()=>{if(MS.addrows.length)addDraw()};
+async function addPick(k){const x=MS.addrows[k];if(!x||RESULTS.some(r=>r.file&&r.file.path===x.path))return;await setAdd([x.path]);
+ MS.addk=Math.min(k+1,MS.addrows.length-1);addDraw()}
+$('#addq').onkeydown=e=>{const n=MS.addrows.length;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(!n)return;e.preventDefault();MS.addk=(MS.addk+(e.key==='ArrowDown'?1:n-1))%n;addDraw()}
+ else if(e.key==='Enter'){e.preventDefault();if(MS.addq!==$('#addq').value){if($('#addq').value.trim().length>1)MS.addenter=true}else addPick(MS.addk)}
+ else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!$('#addres').classList.contains('hidden'))$('#addres').classList.add('hidden');else $('#addq').blur()}};
+$('#addres').addEventListener('mousedown',e=>e.preventDefault()); // the box keeps the keyboard
+$('#addres').onclick=e=>{const t=e.target;if(t.dataset.play){playToggle(t);return}const a=t.closest('[data-ak]');if(a)addPick(+a.dataset.ak)};
+$('#setundo').onclick=()=>setUndo();
+$('#wtopen').onclick=()=>{drawDrawer(null);$('#copycard').scrollIntoView({block:'nearest'})};
+
+// ---- moving songs: drag the ⋮⋮ (a line shows where it goes)
+const dropClear=()=>$$('#tbody tr.dropb,#tbody tr.dropa,#tbody tr.dragging').forEach(x=>x.classList.remove('dropb','dropa','dragging'));
+$('#tbody').addEventListener('dragstart',e=>{const g=e.target.closest&&e.target.closest('.grip');if(!g){return}const tr=g.closest('tr[data-i]');if(!tr)return;
+ MS.drag=+tr.dataset.i;tr.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',RESULTS[MS.drag]?.label||'');try{e.dataTransfer.setDragImage(tr,20,12)}catch(_){}});
+$('#tbody').addEventListener('dragover',e=>{if(MS.drag==null)return;const tr=e.target.closest('tr[data-i]');if(!tr)return;e.preventDefault();e.dataTransfer.dropEffect='move';
+ const r=tr.getBoundingClientRect(),after=e.clientY>r.top+r.height/2;$$('#tbody tr.dropb,#tbody tr.dropa').forEach(x=>{if(x!==tr)x.classList.remove('dropb','dropa')});tr.classList.toggle('dropa',after);tr.classList.toggle('dropb',!after)});
+$('#tbody').addEventListener('drop',e=>{if(MS.drag==null)return;const tr=e.target.closest('tr[data-i]');e.preventDefault();const from=MS.drag;MS.drag=null;
+ if(tr){const r=tr.getBoundingClientRect(),to=+tr.dataset.i+(e.clientY>r.top+r.height/2?1:0);dropClear();setMove(from,to)}else dropClear();redrawLater()});
+$('#tbody').addEventListener('dragend',()=>{MS.drag=null;dropClear();redrawLater()});
+
+// ---- the keyboard in Set: ↑ ↓ go through the songs (their panel follows), Alt+↑ ↓ move the song
+// picked, Delete takes it out, Ctrl+Z puts back the last change
+function setKeyNav(e){if(VIEW!=='set'||PAL.open||RV.res||TE.open||!$('#changes').classList.contains('hidden'))return false;
+ const a=document.activeElement||document.body,tag=a.tagName||'';if(/^(INPUT|TEXTAREA|SELECT)$/.test(tag)||a.isContentEditable)return false;
+ const k=e.key,i=RESULTS.indexOf(MS.sel);
+ if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&k.toLowerCase()==='z'){if(!MS.undo.length)return false;e.preventDefault();setUndo();return true}
+ if(e.ctrlKey||e.metaKey||e.shiftKey)return false;
+ if(e.altKey&&(k==='ArrowUp'||k==='ArrowDown')){if(i<0)return false;e.preventDefault();setMove(i,k==='ArrowUp'?i-1:i+2);return true}
+ if(e.altKey)return false;
+ if(k==='ArrowUp'||k==='ArrowDown'){const vis=RESULTS.map((r,j)=>[r,j]).filter(([r])=>shown(r)).map(([,j])=>j);if(!vis.length)return false;e.preventDefault();
+  const p=vis.indexOf(i),j=p<0?vis[0]:vis[Math.min(vis.length-1,Math.max(0,p+(k==='ArrowDown'?1:-1)))];setPick(j,true);return true}
+ if(k==='Delete'&&i>=0){e.preventDefault();setRemove(i);return true}
+ return false}
+// the song panel, opened from Set: its ‹ › go through the set's songs
+function setNav(){return VIEW==='set'?RESULTS.map((r,i)=>[r,i]).filter(([r])=>r.file&&shown(r)):null}
+// the panel's button: into the set (after the song picked in Set, else at the end)
+function addSetBtn(x){if(RESULTS.some(r=>r.file&&r.file.path===x.path))return `<button type="button" disabled title="This song is in your set “${esc(LISTNAME)}”">✓ In the set</button>`;
+ return setOpen()?`<button type="button" data-addset="${esc(x.path)}" title="Add it to “${esc(LISTNAME)}”${VIEW==='set'&&MS.sel?', after the song picked in it':', at the end'}">＋ Add to the set</button>`:`<button type="button" data-addset="${esc(x.path)}" title="Start a new set with it (see Set)">＋ Start a set with it</button>`}
+const addSetMini=p=>RESULTS.some(r=>r.file&&r.file.path===p)?'<span class="small" title="In your set">✓</span>':`<button type="button" class="mini" data-addset="${esc(p)}" title="Add it to the set${VIEW==='set'&&MS.sel?', after the song picked in it':''}">＋</button>`;
+// what could come after a song of the set: songs that fit it and the song after it (a key next to both
+// on the wheel where there's one; else next to one of them)
+function setBetween(x){if(VIEW!=='set')return null;const i=RESULTS.findIndex(r=>r.file&&r.file.path===x.path),n=i>=0&&RESULTS[i+1];if(!n||!n.file)return null;
+ const fa=FACTS[x.path],fb=FACTS[n.file.path];if(!fa||!fb||!fa.bpm||!fb.bpm)return null;return {i,next:n,fa,fb}}
+function betweenDraw(x,B){const el=$('#drbetween');if(!el)return;
+ api('/api/analysis/fits',{paths:[x.path,B.next.file.path],limit:40}).then(r=>{if(!LIBSEL||LIBSEL.path!==x.path)return;
+  const rows=(r.rows||[]).filter(f=>!RESULTS.some(q=>q.file&&q.file.path===f.path));
+  const na=keyNear(B.fa.camelot),nb=keyNear(B.fb.camelot),both=rows.filter(f=>na.includes(f.camelot)&&nb.includes(f.camelot)),show=(both.length?both:rows).slice(0,8);
+  el.innerHTML=show.length?(both.length?'':`<p style="margin:0 0 6px">No key sits next to both, so these fit one of them:</p>`)+show.map(f=>fitRow(f,false).replace('<span class="t" ',`<span class="t" data-open="${esc(f.path)}" `).replace(/<\/div>$/,`<button type="button" class="mini" data-addset="${esc(f.path)}" data-at="${B.i+1}" title="Put it between the two">＋</button></div>`)).join(''):`<p class="small">${esc(r.why||'Nothing in your analysed library fits between them.')}</p>`;syncPlay()}).catch(()=>{})}
 
 // ---- Set: sending it
 let BR=null; // what the browser shows
@@ -2298,14 +2542,15 @@ $('#libres').addEventListener('scroll',()=>{const e=$('#libres');if(LIB&&LIBROWS
 // moves left, and only then gets narrower)
 function dockApply(){const can=innerWidth>=1200,open=$('#drawer').classList.contains('open');
  DOCK.w=Math.round(Math.min(Math.max(DOCK.w,380),Math.max(380,innerWidth-700)));document.documentElement.style.setProperty('--dock-w',DOCK.w+'px');
- document.body.classList.toggle('docked',DOCK.on&&can&&open&&(VIEW==='library'||innerWidth>=1440));
+ document.body.classList.toggle('docked',DOCK.on&&can&&open&&(VIEW==='library'||VIEW==='set'||innerWidth>=1440));
  const b=$('#drdock');if(b){b.classList.toggle('hidden',!can);b.textContent=DOCK.on?'Undock':'Dock';b.title=DOCK.on?'Let the panel slide over the page again':'Keep the panel beside the page'}}
 addEventListener('resize',dockApply);
 new ResizeObserver(()=>document.documentElement.style.setProperty('--toph',$('header.top').offsetHeight+'px')).observe($('header.top'));
 function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  if(!x){d.classList.remove('open');d.setAttribute('aria-hidden','true');dockApply();return}
  d.classList.add('open');d.removeAttribute('aria-hidden');
- const tkc=camelotOf(x.tk_key),app=esc(x.app||'Traktor'),ki=keyInfo(x.camelot),k=LIBROWS.findIndex(r=>r.path===x.path),more=!!LIB&&LIBROWS.length<LIB.matched;
+ const tkc=camelotOf(x.tk_key),app=esc(x.app||'Traktor'),ki=keyInfo(x.camelot),sv=setNav(),sk=sv?sv.findIndex(([r])=>r.file.path===x.path):-1,k=LIBROWS.findIndex(r=>r.path===x.path),more=!!LIB&&LIBROWS.length<LIB.matched,BT=setBetween(x);
+ const canPrev=sv?sk>0:k>0,canNext=sv?sk>=0&&sk<sv.length-1:k>=0&&(k<LIBROWS.length-1||more);
  // what's for the user to decide about this song: shown only when there's something
  const needs=[];
  if(x.error)needs.push(`dubplate couldn't read it: ${esc(x.error)}`);
@@ -2314,7 +2559,7 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  if(x.differs)needs.push(`${app} has another BPM or key${x.tk_bpm?` (${fmtBpm(x.tk_bpm)}${x.tk_key?', '+esc(x.tk_key):''})`:''}. Rekordbox sticks get ${app}'s, with its beat grid and cue points.`);
  if(x.genre_differs)needs.push(`Its genre${x.app&&x.genre_shown?` (from ${app})`:''} says something else than the genres found online${x.online?` (${esc(x.online.genres.join(', '))})`:''}.`);
  d.innerHTML=`<div id="dock-handle" title="Drag to make the panel wider or narrower"></div><div class="din">
- <div class="dhead"><button type="button" data-dmove="-1" ${k>0?'':'disabled'} title="The song before, in the list" aria-label="The song before">‹</button><button type="button" data-dmove="1" ${k>=0&&(k<LIBROWS.length-1||more)?'':'disabled'} title="The next song, in the list" aria-label="The next song">›</button>
+ <div class="dhead"><button type="button" data-dmove="-1" ${canPrev?'':'disabled'} title="The song before, in the ${sv?'set':'list'}" aria-label="The song before">‹</button><button type="button" data-dmove="1" ${canNext?'':'disabled'} title="The next song, in the ${sv?'set':'list'}" aria-label="The next song">›</button>
   <h2 id="drtitle">${cdot(x.tk_color)}${esc(x.title||x.rel)}</h2><button type="button" id="drdock" class="hidden"></button><button type="button" id="drclose" aria-label="Close" title="Close (Esc)">✕</button></div>
  <div class="dfull hidden" id="drfull">${esc(x.title||x.rel)}</div>
  <div class="drwho">${UI.covers?`<img class="cover" src="/api/cover?path=${encodeURIComponent(x.path)}${COVERV?'&v='+COVERV:''}" alt="" onerror="this.remove()">`:''}<div class="small">${[x.artist,x.album].filter(Boolean).map(esc).join(' · ')}</div></div>
@@ -2333,7 +2578,8 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
   ${x.tk_cues?`<dt>Cues</dt><dd class="n">${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
  </dl>
  ${x.app&&(x.tk_color||x.tk_rating||x.genre_shown)?`<p class="small">${app}'s colour, stars, genre and comment go on rekordbox sticks too.</p>`:''}
- <div class="row" style="margin-top:10px"><button type="button" class="play big" data-play="${esc(x.path)}" data-label="Listen">▶ Listen</button>${TAGEXT.test(x.path)?'<button type="button" data-tagedit title="Change its title, artist, album, genre, year, track, comment or label in the file">Edit tags…</button>':''}</div>
+ <div class="row" style="margin-top:10px"><button type="button" class="play big" data-play="${esc(x.path)}" data-label="Listen">▶ Listen</button>${addSetBtn(x)}${TAGEXT.test(x.path)?'<button type="button" data-tagedit title="Change its title, artist, album, genre, year, track, comment or label in the file">Edit tags…</button>':''}</div>
+ ${BT?`<div class="dsec"><h3>Between this and the next song</h3><p class="small" style="margin:0 0 6px">Songs that fit both this one and “${esc(BT.next.file.title||BT.next.label)}”. ＋ puts one between them.</p><div id="drbetween" class="small">Looking…</div></div>`:''}
  ${x.camelot?'<div class="dsec"><h3>Mixes well with</h3><div id="drwheel"></div><div id="drfitslist" class="small">Looking…</div></div>':''}
  <div class="dsec"><h3>Other versions</h3><div id="drversions" class="small">Looking…</div></div>
  <div class="dsec"><h3>Where it is</h3><div id="drwhere" class="small">Looking…</div></div>
@@ -2342,7 +2588,7 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
   const err=await genCheck({paths:[x.path],again:true},x.path);if(err){dg.textContent='check its genre online';dg.title=err}};
  // one line for the name; the whole name under it when it's cut
  const h=$('#drtitle');$('#drfull').classList.toggle('hidden',h.scrollWidth<=h.clientWidth);
- dockApply();syncPlay();songExtras(x)}
+ dockApply();syncPlay();songExtras(x);if(BT)betweenDraw(x,BT)}
 // the panel's parts that ask dubplate: songs that mix with it (and the wheel), its other versions, its copies
 function songExtras(x){const p=x.path,still=()=>LIBSEL&&LIBSEL.path===p;
  api('/api/song',{path:p}).then(r=>{if(!still())return;const v=r.versions||[],c=r.copies||[],dir=q=>q.replace(/[\\/][^\\/]*$/,'');
@@ -2350,7 +2596,7 @@ function songExtras(x){const p=x.path,still=()=>LIBSEL&&LIBSEL.path===p;
   $('#drwhere').innerHTML=`<div>In your library: <span class="path">${esc(x.rel)}</span></div>`+(c.length?c.map(q=>{const s=STICKS.find(s=>q.startsWith(s.path));
    return `<div>${s?`🎛 On the stick <b>${esc(s.name)}</b>:`:'📁 Copied to'} <span class="path">${esc(dir(q))}</span></div>`}).join(''):'<div>dubplate hasn\'t copied it anywhere yet.</div>');syncPlay()}).catch(()=>{});
  if(x.camelot)api('/api/analysis/fits',{paths:[p],limit:12}).then(r=>{if(!still())return;const w=$('#drwheel');w.innerHTML=wheelSvg(x.camelot,r.wheel||{});w.dataset.bpm=JSON.stringify(r.bpm||[]);
-  const g=fitsGenres(r);$('#drfitslist').innerHTML=(r.rows&&r.rows.length?(g?`<p style="margin:0 0 6px">In its genres (${g}):</p>`:'')+r.rows.map(f=>fitRow(f,false).replace('<span class="t" ',`<span class="t" data-open="${esc(f.path)}" `)).join(''):`<p class="small">${esc(r.why||'Nothing close enough in your analysed library.')}</p>`)+fitsNote(r);syncPlay()}).catch(()=>{})}
+  const g=fitsGenres(r);$('#drfitslist').innerHTML=(r.rows&&r.rows.length?(g?`<p style="margin:0 0 6px">In its genres (${g}):</p>`:'')+r.rows.map(f=>fitRow(f,false).replace('<span class="t" ',`<span class="t" data-open="${esc(f.path)}" `).replace(/<\/div>$/,addSetMini(f.path)+'</div>')).join(''):`<p class="small">${esc(r.why||'Nothing close enough in your analysed library.')}</p>`)+fitsNote(r);syncPlay()}).catch(()=>{})}
 // the Camelot wheel round a song's key: solid outline = mixes smoothly, dashed = a bigger change,
 // shade = how many of your songs at its BPM are in that key (one click lists them)
 function wheelSvg(c,counts,lib){const m=/^(1[0-2]|[1-9])([AB])$/.exec(c||'');if(!m&&!lib)return '';const n0=m?+m[1]:0,l0=m?m[2]:'A',o0=l0==='A'?'B':'A',w=k=>((k-1+12)%12)+1;
@@ -2360,7 +2606,8 @@ function wheelSvg(c,counts,lib){const m=/^(1[0-2]|[1-9])([AB])$/.exec(c||'');if(
   const [x0,y0]=pt(ro,a0),[x1,y1]=pt(ro,a1),[x2,y2]=pt(ri,a1),[x3,y3]=pt(ri,a0),[tx,ty]=pt((ro+ri)/2,n*30*Math.PI/180);
   h+=`<path d="M${x0} ${y0}A${ro} ${ro} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 0 0 ${x3} ${y3}Z" ${lib?'data-key':'data-wkey'}="${code}" fill="var(--acc)" fill-opacity="${cnt?(0.1+0.6*Math.sqrt(cnt/max)).toFixed(2):0}" stroke="${me?'var(--ink)':sm||bg?'var(--acc)':'var(--line)'}" stroke-width="${me?2.6:sm||bg?1.6:1}"${bg?' stroke-dasharray="4 3"':''}><title>${esc(keyTip(code))}: ${plural(cnt,'song')}${lib?'':' at its BPM'}${me?' (its own key)':sm?', mixes smoothly':bg?', a bigger change':''}</title></path><text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central">${esc(keyText(code))}</text>`}
  return `<svg class="wheel" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="${lib?'Camelot wheel of your library':`Camelot wheel round ${esc(keyText(c))}`}">${h}</svg><p class="small" style="margin:0 0 8px;text-align:center">${lib?'Darker: more of your songs in that key. Click a key to list them.':'Solid: mixes smoothly · dashed: a bigger change · darker: more of your songs at its BPM. Click a key to list them.'}</p>`}
-async function songMove(dir){const k=LIBROWS.findIndex(r=>r.path===(LIBSEL&&LIBSEL.path));if(k<0)return;const j=k+dir;
+async function songMove(dir){const sv=setNav();if(sv){const k=sv.findIndex(([r])=>r.file.path===(LIBSEL&&LIBSEL.path)),n=k>=0&&sv[k+dir];if(n)setPick(n[1],true);return}
+ const k=LIBROWS.findIndex(r=>r.path===(LIBSEL&&LIBSEL.path));if(k<0)return;const j=k+dir;
  if(j>=LIBROWS.length&&LIB&&LIBROWS.length<LIB.matched)await libLoad(true);
  const x=LIBROWS[j];if(!x)return;drawDrawer(x);if(LIB)drawLibTable();const tr=$(`#libres tr[data-k="${j}"]`);if(tr)tr.scrollIntoView({block:'nearest'})}
 // a song from anywhere (Ctrl+K, a version, a song that mixes with it) into the panel
@@ -2373,6 +2620,10 @@ $('#drawer').addEventListener('click',async e=>{const t=e.target;if(t.dataset.pl
  const wk=t.closest('[data-wkey]');if(wk){const b=JSON.parse($('#drwheel').dataset.bpm||'[]');Object.assign(LIBF,{key:wk.dataset.wkey,near:false,bpm:b.length===2?[Math.floor(b[0]),Math.ceil(b[1])]:null});
   $('#libq').value='';LIBQ.in=null;LIBQ.show='';libSync();if(location.hash!=='#library')location.hash='#library';libLoad(false);return}
  if(t.closest('[data-tagedit]')){teOpen([LIBSEL.path],LIBSEL.rel);return}
+ const as=t.closest('[data-addset]');if(as){as.disabled=true;const n=await setAdd([as.dataset.addset],as.dataset.at!=null?+as.dataset.at:VIEW==='set'?undefined:RESULTS.length);
+  if(!n){as.disabled=false;return}
+  if(as.classList.contains('mini'))as.outerHTML='<span class="small" title="In your set">✓</span>';else as.outerHTML=`<button type="button" disabled>✓ Added to “${esc(LISTNAME)}”</button>`;
+  return}
  const ra=t.closest('[data-reana]');if(ra){ra.disabled=true;ra.textContent='Starting…';let s;try{s=await api('/api/analysis/start',{paths:[LIBSEL.path],scope:'one song'})}catch(er){s={error:'dubplate didn\'t answer.'}}
   ra.outerHTML=s.error?`<span style="color:var(--bad)">${esc(s.error)}</span>`:'<span class="small">Analysing… (see the bar at the top)</span>'}});
 // docked: drag the panel's left edge to make it wider or narrower (remembered)
@@ -2469,6 +2720,8 @@ function palTodo(){const c={guess:0,version:0,missing:0},L=NEXTLIB||LIB||{},bad=
   {label:`Set-up steps: ${plural(left,'step')} left`,off:!left||!$('#nextstrip').classList.contains('hidden')&&VIEW==='set',run:()=>{NEXTOPEN=true;store.set('nexthide','0');store.set('nextskip','[]');if(VIEW!=='set'&&VIEW!=='library')location.hash='#set';nextDraw(true)}}]}
 function palActions(){return [
  {label:'Load a list…',hint:'Set',run:()=>{location.hash='#set';$('#file').click()}},
+ {label:'Start a new empty set',hint:'Set',run:()=>setNew()},
+ {label:'Undo the last change to the set',hint:'Set',off:!MS.undo.length,run:()=>{location.hash='#set';setUndo()}},
  {label:'Paste songs',hint:'Set',run:()=>{location.hash='#set';if($('#pastebox').classList.contains('hidden'))$('#pastebtn').click()}},
  {label:'Check your music folders again for new songs',hint:'Library',run:()=>$('#rescan').click()},
  {label:'Analyse the library',hint:'Library',run:toLib(()=>$('#anacard').scrollIntoView({behavior:'smooth'}))},
@@ -2483,15 +2736,18 @@ function palActions(){return [
  ...[['','Night theme'],['light','Day theme'],['auto','Automatic theme']].map(([v,l])=>({label:l,hint:'View',off:(store.get('theme')||'')===v,run:()=>setTheme(v)})),
  ...[['camelot','Keys as Camelot (8A)'],['open','Keys as Open Key (1m)'],['musical','Keys as musical names (Am)']].map(([v,l])=>({label:l,hint:'View',off:KEYNOTE===v,run:()=>setKeys(v)})),
  {label:DOCK.on?'Undock the song panel':'Dock the song panel',hint:'View',off:innerWidth<1200,run:()=>{DOCK.on=!DOCK.on;store.set('docked',DOCK.on?'1':'0');dockApply()}}]}
-function palOpen(){PAL.open=true;PAL.q='';PAL.k=0;PAL.songs=[];$('#palq').value='';$('#palette').classList.remove('hidden');palDraw();$('#palq').focus()}
+function palOpen(){PAL.open=true;PAL.q='';PAL.k=0;PAL.songs=[];$('#palq').value='';$('#palette').classList.remove('hidden');palDraw();$('#palq').focus();if(!MS.list)mySetsLoad().then(()=>{if(PAL.open&&PAL.q)palDraw()})}
 function palClose(){PAL.open=false;$('#palette').classList.add('hidden')}
 function palDraw(){const q=PAL.q.trim().toLowerCase(),words=q.split(/\s+/).filter(Boolean),hit=i=>words.every(w=>(i.label+' '+(i.hint||'')).toLowerCase().includes(w));
- const groups=[['Saved views',SAVED.map(v=>({label:v.name,hint:'Library view',run:()=>applyView(v)}))],['Tabs',VIEWS.map(v=>({label:TABNAME[v],hint:'Tab',run:()=>{location.hash='#'+v}}))],
-  ['To decide',palTodo()],['Actions',palActions()]].map(([g,l])=>[g,l.filter(i=>!i.off&&(!q||hit(i)))]);
+ const tabs=['Tabs',VIEWS.map(v=>({label:TABNAME[v],hint:'Tab',run:()=>{location.hash='#'+v}}))];
+ // before anything is typed: only the tabs (the rest comes with the words)
+ const groups=(q?[['Saved views',SAVED.map(v=>({label:v.name,hint:'Library view',run:()=>applyView(v)}))],tabs,
+  ['Your sets',((MS.list||{}).sets||[]).map(x=>({label:x.name,hint:`Set · ${plural(x.songs,'song')}`,run:()=>setOpenSaved(x.id)}))],
+  ['To decide',palTodo()],['Actions',palActions()]]:[tabs]).map(([g,l])=>[g,l.filter(i=>!i.off&&(!q||hit(i)))]);
  groups.push(['Songs',PAL.songs.map(x=>({label:[x.artist,x.title].filter(Boolean).join(' – '),hint:[fmtBpm(x.bpm),x.camelot?keyText(x.camelot):'',(x.ext||'').toUpperCase()].filter(Boolean).join(' · '),run:()=>drawDrawer(x)}))]);
  PAL.items=[];let h='';for(const [g,l] of groups){if(!l.length)continue;h+=`<div class="palg">${g}</div>`;for(const i of l){const k=PAL.items.push(i)-1;h+=`<button type="button" class="pali ${k===PAL.k?'on':''}" data-pk="${k}" role="option"><span>${esc(i.label)}</span>${i.hint?`<small>${esc(i.hint)}</small>`:''}</button>`}}
  if(PAL.k>=PAL.items.length)PAL.k=Math.max(0,PAL.items.length-1);
- $('#pallist').innerHTML=h||`<p class="small" style="margin:10px">${q.length<2?'Type to search.':'Nothing matches.'}</p>`;const on=$('#pallist .pali.on');if(on)on.scrollIntoView({block:'nearest'})}
+ $('#pallist').innerHTML=(h||`<p class="small" style="margin:10px">${q.length<2?'Type to search.':'Nothing matches.'}</p>`)+(q?'':'<p class="small" style="margin:8px 10px 4px">Type to find songs, your sets, things to do and what\'s waiting for you.</p>');const on=$('#pallist .pali.on');if(on)on.scrollIntoView({block:'nearest'})}
 function palRun(k){const i=PAL.items[k];if(!i)return;palClose();i.run()}
 $('#palq').oninput=()=>{PAL.q=$('#palq').value;PAL.k=0;palDraw();clearTimeout(PAL.t);const P=parseQ(PAL.q);
  if(P.words.trim().length<2&&!Object.keys(P.F).length){PAL.songs=[];return}
@@ -2504,7 +2760,7 @@ $('#palbtn').onclick=palOpen;
 if(/Mac|iPhone|iPad/.test(navigator.platform||'')){$('#palbtn kbd').textContent='⌘K';$('#palbtn').title='Search songs, or do anything on the page (⌘K)'}
 document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){e.preventDefault();PAL.open?palClose():palOpen();return}
- if(e.key!=='Escape'){keyNav(e);return}
+ if(e.key!=='Escape'){if(!setKeyNav(e))keyNav(e);return}
  if(!$('#changes').classList.contains('hidden')){e.preventDefault();changesClose();return}
  if(TE.open){e.preventDefault();teClose();return}
  if(FMT.path){e.preventDefault();fmtClose();return}
@@ -2814,7 +3070,7 @@ try{const s=JSON.parse(store.get('libstate')||'null');if(s)libApply(s)}catch(e){
 function keyNav(e){if(e.ctrlKey||e.metaKey||e.altKey||PAL.open||RV.res||TE.open||!$('#changes').classList.contains('hidden'))return;
  const a=document.activeElement||document.body,tag=a.tagName||'';if(/^(INPUT|TEXTAREA|SELECT)$/.test(tag)||a.isContentEditable)return;
  if(e.key==='/'){e.preventDefault();if(VIEW==='library'){$('#libq').focus();$('#libq').select()}else palOpen();return}
- if(e.key===' '&&!/^(BUTTON|A|SUMMARY)$/.test(tag)){const b=$('#drawer.open [data-play]')||$('#libres tr.sel [data-play]');if(b){e.preventDefault();playToggle(b)}else if(!$('#audio').paused){e.preventDefault();$('#audio').pause()}return}
+ if(e.key===' '&&!/^(BUTTON|A|SUMMARY)$/.test(tag)){const b=$('#drawer.open [data-play]')||$('#libres tr.sel [data-play]')||VIEW==='set'&&$('#tbody tr.sel [data-play]');if(b){e.preventDefault();playToggle(b)}else if(!$('#audio').paused){e.preventDefault();$('#audio').pause()}return}
  if((e.key==='ArrowDown'||e.key==='ArrowUp')&&VIEW==='library'&&LIBROWS.length){e.preventDefault();
   if(LIBSEL&&LIBROWS.some(r=>r.path===LIBSEL.path))songMove(e.key==='ArrowDown'?1:-1);else{drawDrawer(LIBROWS[0]);drawLibTable()}}}
 
@@ -2843,12 +3099,13 @@ function liveDraw(){const el=$('#livecard'),r=LIVE.r||{},songs=r.songs||[],show=
 // Settings → DJ apps → Mixxx: your sets, in one list file Mixxx shows under iTunes
 async function mxSetsUI(){const el=$('#mxsets');if(!el)return;
  let r;try{r=await api('/api/mixxx/sets')}catch(e){r={error:'dubplate didn\'t answer.'}}
- const sets=r.sets||[],day=t=>t?new Date(t*1000).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'earlier';
+ const sets=r.sets||[],mine=r.mine||[],day=t=>t?new Date(t*1000).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'earlier';
  el.innerHTML=`<label class="fieldlabel">Your sets in Mixxx<button type="button" class="tip" data-tip="Mixxx then plays your own files, with the cues and beat grids it already has for them, also when the stick a set went on is unplugged. dubplate writes only this file; nothing goes into Mixxx's library.">?</button></label>
-  <p class="small" style="margin:0 0 6px">Every set you copy to a folder or put on a stick goes into one list file, newest first. In Mixxx, right-click <b>iTunes</b> in the sidebar, choose <b>Choose Library…</b> and pick this file (once). Mixxx reads it again each time it starts.</p>
+  <p class="small" style="margin:0 0 6px">Your sets in Set, and every set you copy to a folder or put on a stick, go into one list file, newest first. In Mixxx, right-click <b>iTunes</b> in the sidebar, choose <b>Choose Library…</b> and pick this file (once). Mixxx reads it again each time it starts.</p>
   ${r.error?`<p class="err">${esc(r.error)}</p>`:''}${r.file?`<div class="row"><span class="path small" style="word-break:break-all">${esc(r.file)}</span><button type="button" class="mini" id="mxcopy">Copy the path</button><span class="small" id="mxmsg"></span></div>`:''}
-  ${sets.length?`<table class="plain" style="margin-top:8px"><thead><tr><th>Set</th><th>Songs</th><th>Copied</th><th></th></tr></thead><tbody>${sets.map((x,k)=>`<tr><td title="${esc(x.dest)}">${esc(x.name)}</td><td class="small">${x.songs}${x.gone?` <span class="tag missing" title="These files aren't there any more: Mixxx shows them as missing">${x.gone} gone</span>`:''}</td><td class="small">${day(x.at)}</td><td><button type="button" class="mini" data-mxforget="${k}" title="Take this set out of the list (the songs and the copies stay)">Take out</button></td></tr>`).join('')}</tbody></table>`:'<p class="small emptymark">No sets yet: copy one to a folder or put one on a stick, from Set.</p>'}`;
+  ${sets.length||mine.length?`<table class="plain" style="margin-top:8px"><thead><tr><th>Set</th><th>Songs</th><th>Copied</th><th></th></tr></thead><tbody>${mine.map(x=>`<tr><td>${esc(x.name)}</td><td class="small">${x.songs}${x.missing?` <span class="small" title="Not in your library, or only as another version: left out of Mixxx's list">(+${x.missing} still missing)</span>`:''}${x.gone?` <span class="tag missing" title="These files aren't there any more: Mixxx shows them as missing">${x.gone} gone</span>`:''}</td><td class="small">in Set · ${day(x.at)}</td><td><button type="button" class="mini" data-mxopen="${esc(x.id)}" title="Open it in Set (delete it there to take it out)">Open</button></td></tr>`).join('')}${sets.map((x,k)=>x.shadowed?'':`<tr><td title="${esc(x.dest)}">${esc(x.name)}</td><td class="small">${x.songs}${x.gone?` <span class="tag missing" title="These files aren't there any more: Mixxx shows them as missing">${x.gone} gone</span>`:''}</td><td class="small">${day(x.at)}</td><td><button type="button" class="mini" data-mxforget="${k}" title="Take this set out of the list (the songs and the copies stay)">Take out</button></td></tr>`).join('')}</tbody></table>`:'<p class="small emptymark">No sets yet: copy one to a folder or put one on a stick, from Set.</p>'}`;
  const c=$('#mxcopy');if(c)c.onclick=async()=>{$('#mxmsg').textContent=await copyText(r.file)?'Copied.':'Copy it by hand.'};
+ el.querySelectorAll('[data-mxopen]').forEach(b=>b.onclick=()=>setOpenSaved(b.dataset.mxopen));
  el.querySelectorAll('[data-mxforget]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/api/mixxx/sets',{forget:sets[+b.dataset.mxforget].dest})}catch(e){}mxSetsUI()})}
 
 // ---- Simple: the rarely used cards wait under Details, at the bottom of the page
@@ -2858,4 +3115,5 @@ uiApply();drawViews();libSync();dockApply();
 
 // ---- start
 $('#dest').value=DEST;wtShow(WT);show(location.hash.slice(1)||'set');info();upd(false);jobsPoll();livePoll();
+if(store.get('openset'))setOpenSaved(store.get('openset'),true);else setHead();
 </script></body></html>

@@ -844,7 +844,13 @@ impl View<'_> {
     /// the file for one song of a list: the one the user chose for it, else the best match
     pub fn match_one(&self, req: &Request, prefer: &str) -> MatchResult {
         let mut res = self.best_match(req, prefer);
-        self.apply_pick(&mut res);
+        // a list that names the very file (a set built in Set, Mixxx's history) gets that file, over a
+        // choice made for the song's name
+        let want = req.path.trim();
+        let exact = !want.is_empty() && res.file.as_ref().is_some_and(|f| paths::normcase(&f.path) == paths::normcase(&abspath(&expanduser(&want.replace('\\', "/")))));
+        if !exact {
+            self.apply_pick(&mut res);
+        }
         res
     }
 

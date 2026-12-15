@@ -2,6 +2,9 @@
 //! iTunes-style XML file that Mixxx shows in its sidebar (right-click iTunes → Choose Library…,
 //! once). Its playlists name your own files, not the copies, so Mixxx plays them with the cues
 //! and grids it already has, also when the stick is unplugged. Nothing is written into Mixxx.
+//!
+//! The sets built in Set ("Your sets", my-sets.json) go into the same file, before the copied ones;
+//! a copied set with the name of one built in Set is that set, so it's listed once.
 
 use crate::paths::{self, join};
 use serde::{Deserialize, Serialize};
@@ -18,6 +21,12 @@ pub struct SetSong {
     pub title: String,
     #[serde(default)]
     pub album: String,
+    /// the line as the list had it, when it was more than artist and title (sets built in Set)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// the file is a best guess for the line (opened again, it says so)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guess: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -71,7 +80,36 @@ fn names_from_library(lib: &crate::library::Library, songs: &mut [SetSong]) {
 
 fn save(sets: &[Set]) -> std::io::Result<()> {
     paths::write_atomic(&file(), &serde_json::to_vec(sets).unwrap_or_default())?;
-    paths::write_atomic(&xml_file(), itunes_xml(sets).as_bytes())
+    // the sets built in Set can't be read: Mixxx's file stays as it was, never without them
+    match load_mine() {
+        Ok(mine) => write_xml(&mine, sets),
+        Err(_) => Ok(()),
+    }
+}
+
+/// the names of the sets built in Set that Mixxx gets (those with a song in the library): a copied
+/// set with one of these names is that set
+fn built_names(mine: &[MySet]) -> std::collections::HashSet<String> {
+    mine.iter().filter(|m| m.songs.iter().any(|x| !x.path.is_empty())).map(|m| m.name.trim().to_lowercase()).collect()
+}
+
+/// the file Mixxx reads: the sets built in Set (their songs found in the library), then the copied
+/// ones that aren't one of them by name
+fn write_xml(mine: &[MySet], copied: &[Set]) -> std::io::Result<()> {
+    paths::write_atomic(&xml_file(), itunes_xml(&for_mixxx(mine, copied)).as_bytes())
+}
+
+fn for_mixxx(mine: &[MySet], copied: &[Set]) -> Vec<Set> {
+    let names = built_names(mine);
+    let mut mine: Vec<&MySet> = mine.iter().collect();
+    mine.sort_by_key(|m| std::cmp::Reverse(m.at)); // newest change first
+    let built = mine.into_iter().map(|m| Set {
+        name: m.name.clone(),
+        dest: String::new(),
+        at: m.at,
+        songs: m.songs.iter().filter(|x| !x.path.is_empty()).cloned().collect(),
+    });
+    built.filter(|s| !s.songs.is_empty()).chain(copied.iter().filter(|s| !names.contains(&s.name.trim().to_lowercase())).cloned()).collect()
 }
 
 /// the sets so far; the first time, the folders dubplate copied to before it kept its sets (from
@@ -129,14 +167,174 @@ pub fn view(lib: &crate::library::Library, forget: Option<&str>) -> Value {
     } else if !paths::isfile(&xml_file()) {
         let _ = save(&sets);
     }
+    let mut mine = load_mine().unwrap_or_else(|e| {
+        error.get_or_insert(e);
+        Vec::new()
+    });
+    mine.sort_by_key(|m| std::cmp::Reverse(m.at));
+    let names = built_names(&mine);
     let rows: Vec<Value> = sets
         .iter()
         .map(|s| {
             let gone = s.songs.iter().filter(|x| !paths::isfile(&x.path)).count();
-            json!({"name": s.name, "dest": s.dest, "at": s.at, "songs": s.songs.len(), "gone": gone})
+            let shadowed = names.contains(&s.name.trim().to_lowercase());
+            json!({"name": s.name, "dest": s.dest, "at": s.at, "songs": s.songs.len(), "gone": gone, "shadowed": shadowed})
         })
         .collect();
-    json!({"file": xml_file(), "sets": rows, "error": error})
+    let mine: Vec<Value> = mine
+        .iter()
+        .map(|m| {
+            let found: Vec<&SetSong> = m.songs.iter().filter(|x| !x.path.is_empty()).collect();
+            let gone = found.iter().filter(|x| !paths::isfile(&x.path)).count();
+            json!({"id": m.id, "name": m.name, "at": m.at, "songs": found.len(), "gone": gone, "missing": m.songs.len() - found.len()})
+        })
+        .collect();
+    json!({"file": xml_file(), "sets": rows, "mine": mine, "error": error})
+}
+
+// ---- the sets built in Set: "Your sets"
+
+/// a set built in Set: its songs in order; a song not in the library (yet) has no path
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct MySet {
+    pub id: String,
+    pub name: String,
+    /// last changed, in seconds since 1970
+    #[serde(default)]
+    pub at: u64,
+    #[serde(default)]
+    pub songs: Vec<SetSong>,
+}
+
+/// at most this many songs in one set, and this long a name
+const MAX_SONGS: usize = 5000;
+const MAX_NAME: usize = 200;
+
+fn mine_file() -> String {
+    join(&paths::app_dir(), "my-sets.json")
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// the sets built in Set (none yet: empty). A file that can't be read is an error, never "none"
+fn load_mine() -> Result<Vec<MySet>, String> {
+    let f = mine_file();
+    if !paths::exists(&f) {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(&f).map_err(|e| format!("Couldn't read {f} ({e})."))?;
+    serde_json::from_str(&text).map_err(|e| format!("{f} is damaged ({e}): dubplate leaves it as it is."))
+}
+
+fn save_mine(mine: &[MySet]) -> Result<(), String> {
+    paths::write_atomic(&mine_file(), &serde_json::to_vec(mine).unwrap_or_default()).map_err(|e| format!("Couldn't save your sets ({e})."))?;
+    // the copied sets as they are (unreadable: left out of Mixxx's file until they can be read)
+    let copied = load().ok().flatten().unwrap_or_default();
+    write_xml(mine, &copied).map_err(|e| format!("Your sets are saved, but the file for Mixxx couldn't be written ({e})."))
+}
+
+fn new_id(mine: &[MySet]) -> String {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let mut k = 0u32;
+    loop {
+        let id = format!("{:x}{k:x}", t / 1000);
+        if !mine.iter().any(|m| m.id == id) {
+            return id;
+        }
+        k += 1;
+    }
+}
+
+/// a name as the user typed it, cut to MAX_NAME characters; none: "New set"
+fn clean_name(name: &str) -> String {
+    let n: String = name.trim().chars().filter(|c| !c.is_control()).take(MAX_NAME).collect();
+    if n.trim().is_empty() { "New set".into() } else { n.trim().to_string() }
+}
+
+/// Set → Your sets: the ones built in Set, newest change first, and the ones copied before (to
+/// open one as a set of its own)
+pub fn mine_view(lib: &crate::library::Library) -> Value {
+    let _g = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (mut mine, error) = match load_mine() {
+        Ok(v) => (v, None),
+        Err(e) => (Vec::new(), Some(e)),
+    };
+    mine.sort_by_key(|m| std::cmp::Reverse(m.at));
+    let copied = current(lib).unwrap_or_default();
+    let names = built_names(&mine);
+    json!({
+        "sets": mine.iter().map(|m| json!({"id": m.id, "name": m.name, "at": m.at, "songs": m.songs.len(), "missing": m.songs.iter().filter(|x| x.path.is_empty()).count()})).collect::<Vec<_>>(),
+        "copied": copied.iter().filter(|s| !names.contains(&s.name.trim().to_lowercase())).map(|s| json!({"name": s.name, "dest": s.dest, "at": s.at, "songs": s.songs.len()})).collect::<Vec<_>>(),
+        "error": error,
+    })
+}
+
+/// one set's songs: a set built in Set (`id`), or one copied before (`dest`)
+pub fn mine_get(lib: &crate::library::Library, id: &str, dest: &str) -> Value {
+    let _g = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !id.is_empty() {
+        return match load_mine() {
+            Err(e) => json!({"error": e}),
+            Ok(mine) => match mine.into_iter().find(|m| m.id == id) {
+                Some(m) => json!({"set": m}),
+                None => json!({"error": "That set isn't there any more (deleted in another window?)."}),
+            },
+        };
+    }
+    match current(lib) {
+        Err(e) => json!({"error": e}),
+        Ok(sets) => match sets.into_iter().find(|s| s.dest == dest) {
+            Some(s) => json!({"set": {"id": "", "name": s.name, "at": s.at, "songs": s.songs}}),
+            None => json!({"error": "That set isn't there any more."}),
+        },
+    }
+}
+
+/// save a set built in Set: `id` empty (or a set deleted since) makes a new one. Returns its id
+pub fn mine_save(id: &str, name: &str, songs: Vec<SetSong>) -> Value {
+    let _g = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut mine = match load_mine() {
+        Ok(v) => v,
+        Err(e) => return json!({"error": e}),
+    };
+    let mut songs = songs;
+    songs.truncate(MAX_SONGS);
+    let (name, at) = (clean_name(name), now());
+    let id = match mine.iter_mut().find(|m| !id.is_empty() && m.id == id) {
+        Some(m) => {
+            (m.name, m.at, m.songs) = (name, at, songs);
+            m.id.clone()
+        }
+        None => {
+            let id = new_id(&mine);
+            mine.push(MySet { id: id.clone(), name, at, songs });
+            id
+        }
+    };
+    match save_mine(&mine) {
+        Ok(()) => json!({"id": id, "at": at}),
+        Err(e) => json!({"error": e, "id": id}),
+    }
+}
+
+/// take a set built in Set out of Your sets (and Mixxx's file); its songs stay where they are
+pub fn mine_delete(id: &str) -> Value {
+    let _g = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut mine = match load_mine() {
+        Ok(v) => v,
+        Err(e) => return json!({"error": e}),
+    };
+    let n = mine.len();
+    mine.retain(|m| m.id != id);
+    if mine.len() == n {
+        return json!({"ok": true});
+    }
+    match save_mine(&mine) {
+        Ok(()) => json!({"ok": true}),
+        Err(e) => json!({"error": e}),
+    }
 }
 
 fn esc(s: &str) -> String {
@@ -202,8 +400,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mixxx_gets_built_sets_first_and_a_copied_one_of_the_same_name_once() {
+        let song = |p: &str| SetSong { path: p.into(), title: "T".into(), ..Default::default() };
+        let mine = vec![
+            MySet { id: "a".into(), name: "Friday".into(), at: 2, songs: vec![song("/m/1.mp3"), song(""), song("/m/2.mp3")] },
+            MySet { id: "b".into(), name: "Nothing found".into(), at: 1, songs: vec![song("")] },
+        ];
+        let copied = vec![
+            Set { name: "friday ".into(), dest: "/stick/Friday".into(), at: 3, songs: vec![song("/m/1.mp3")] },
+            Set { name: "Nothing found".into(), dest: "/y".into(), at: 1, songs: vec![song("/m/4.mp3")] },
+            Set { name: "Old gig".into(), dest: "/x".into(), at: 1, songs: vec![song("/m/3.mp3")] },
+        ];
+        let v = for_mixxx(&mine, &copied);
+        let names: Vec<&str> = v.iter().map(|s| s.name.as_str()).collect();
+        // no empty playlist; the copied Friday is the built one; a built set with nothing in the library
+        // doesn't hide the copied one of its name
+        assert_eq!(names, ["Friday", "Nothing found", "Old gig"]);
+        assert_eq!(v[0].songs.len(), 2, "songs not in the library are left out");
+    }
+
+    #[test]
+    fn set_names_are_trimmed_cut_and_never_empty() {
+        assert_eq!(clean_name("  Friday\n late "), "Friday late");
+        assert_eq!(clean_name("   "), "New set");
+        assert_eq!(clean_name(&"x".repeat(500)).chars().count(), MAX_NAME);
+    }
+
+    #[test]
     fn itunes_xml_lists_each_file_once_and_escapes() {
-        let song = |p: &str, t: &str| SetSong { path: p.into(), artist: "A & B".into(), title: t.into(), album: String::new() };
+        let song = |p: &str, t: &str| SetSong { path: p.into(), artist: "A & B".into(), title: t.into(), ..Default::default() };
         let sets = vec![
             Set { name: "Friday <late>".into(), dest: "/x".into(), at: 1, songs: vec![song("/m/one song.mp3", "One"), song("/m/two.flac", "")] },
             Set { name: "Other".into(), dest: "/y".into(), at: 0, songs: vec![song("/m/two.flac", ""), song("/m/one song.mp3", "One")] },
