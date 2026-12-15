@@ -513,7 +513,7 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 .wv .lo{fill:var(--wlo)}.wv .mi{fill:var(--wmid)}.wv .hi{fill:var(--whi)}
 .wv .bar{stroke:var(--ink);stroke-opacity:.22;stroke-width:1}
 .wv i{position:absolute;top:0;bottom:0;pointer-events:none;font-style:normal}
-.wv .played{left:0;background:color-mix(in srgb,var(--bg) 50%,transparent)}
+.wv .wplayed{left:0;background:color-mix(in srgb,var(--bg) 50%,transparent)}
 .wv .ph{width:2px;margin-left:-1px;background:var(--ink);top:-4px;bottom:-4px}
 .wv .cue{width:0;border-left:2px solid var(--c,var(--ok))}
 .wv .cue b{position:absolute;top:0;left:-2px;font:700 10px/14px var(--mono);padding:0 4px;background:var(--c,var(--ok));color:var(--ci,var(--cueink))}
@@ -2707,7 +2707,7 @@ function waveDraw(r,p){const el=$('#drwave'),cap=$('#drcues'),app=esc(r.app||'yo
  el.innerHTML=`<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${bars}${layer(0,'lo',1)}${layer(1,'mi',.9)}${layer(2,'hi',.75)}</svg>`+
   cues.map(c=>{const k=c.kind,col=cueCol(c);return c.kind==='loop'?`<i class="loop" style="left:${pct(c.at)};width:${pct(Math.min(c.len,S-c.at))};${col}">${c.hot?`<b>${c.hot}</b>`:''}</i>`:
    `<i class="cue ${k==='cue'?'mem':k==='load'?'load':''}" style="left:${pct(c.at)};${col}">${c.hot?`<b>${c.hot}</b>`:''}</i>`}).join('')+
-  '<i class="played hidden"></i><i class="ph hidden"></i><i class="hov hidden"></i>';
+  '<i class="wplayed hidden"></i><i class="ph hidden"></i><i class="hov hidden"></i>';
  el.dataset.secs=S;el.dataset.path=p;el.setAttribute('aria-label',`The song's waveform${cues.length?`, with ${plural(cues.length,'cue')} from ${r.app}`:''}. Click to listen from there.`);waveTick()}
 // listen to a song from a time (seconds): the song playing jumps there, another one starts there
 function playAt(p,t){const au=$('#audio');t=Math.max(0,t);
@@ -2716,7 +2716,7 @@ function playAt(p,t){const au=$('#audio');t=Math.max(0,t);
  au.play().catch(e=>{if(PLAY.path===p&&PLAY.state==='loading'&&e.name!=='AbortError'){PLAY.state='';syncPlay()}})}
 // where the panel's song is playing: a line on its waveform, and the part played dimmed
 function waveTick(){const el=$('#drwave');if(!el||!el.dataset.secs)return;const au=$('#audio'),S=+el.dataset.secs,on=!!PLAY.state&&PLAY.path===el.dataset.path&&isFinite(au.currentTime);
- const ph=el.querySelector('.ph'),pl=el.querySelector('.played');if(!ph)return;ph.classList.toggle('hidden',!on);pl.classList.toggle('hidden',!on);
+ const ph=el.querySelector('.ph'),pl=el.querySelector('.wplayed');if(!ph)return;ph.classList.toggle('hidden',!on);pl.classList.toggle('hidden',!on);
  if(on){const x=Math.max(0,Math.min(100,au.currentTime/S*100))+'%';ph.style.left=x;pl.style.width=x}}
 {const au=$('#audio');for(const ev of ['timeupdate','seeked','playing','pause','ended','emptied'])au.addEventListener(ev,waveTick)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-cueat]');if(b&&LIBSEL){e.preventDefault();playAt(LIBSEL.path,+b.dataset.cueat);return}
@@ -3215,7 +3215,9 @@ function keyNav(e){if(e.ctrlKey||e.metaKey||e.altKey||PAL.open||RV.res||TE.open|
 // Shown while a song came on in the last 12 hours; "now" while one did in the last 20 minutes.
 const LIVE={t:0,r:null,key:''},LIVE_NOW=20*60,LIVE_SHOW=12*3600;
 async function livePoll(){clearTimeout(LIVE.t);
- if(VIEW==='set'&&!document.hidden){let r=null;try{r=await api('/api/mixxx/live')}catch(e){}if(r)LIVE.r=r;liveDraw()}
+ if(VIEW==='set'&&!document.hidden){let r=null;try{r=await api('/api/mixxx/live')}catch(e){}
+  // (a read that failed, Mixxx busy writing, keeps the songs read before)
+  if(r&&!(r.mixxx&&r.error))LIVE.r=r;liveDraw()}
  LIVE.t=setTimeout(livePoll,8000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&VIEW==='set')livePoll()});
 const hm=at=>at?new Date(at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
