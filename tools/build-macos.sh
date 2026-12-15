@@ -69,8 +69,10 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$BUILD/checkout/Cargo.toml" | hea
 # Contents/MacOS/launch, the app's own program
 NEW="$OUT.new"
 rm -rf "$NEW"
-mkdir -p "$NEW/Contents/MacOS"
+mkdir -p "$NEW/Contents/MacOS" "$NEW/Contents/Resources"
 cp "$BIN" "$NEW/Contents/MacOS/dubplate"
+# the app icon: the Vesper Null crescent (made by tools/make-icons.py)
+cp "$BUILD/checkout/assets/icons/dubplate.icns" "$NEW/Contents/Resources/dubplate.icns"
 cat > "$NEW/Contents/MacOS/launch" <<'EOF'
 #!/bin/sh
 # dubplate.app, double-clicked: dubplate runs in a Terminal window, so there's a window to stop it
@@ -95,6 +97,8 @@ cat > "$NEW/Contents/Info.plist" <<EOF
 	<string>io.github.vesper-null.dubplate</string>
 	<key>CFBundleExecutable</key>
 	<string>launch</string>
+	<key>CFBundleIconFile</key>
+	<string>dubplate</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key>

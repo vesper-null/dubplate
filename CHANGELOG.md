@@ -4,6 +4,15 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **A new look, by Vesper Null.** Night (dark) is the new default, with **Day** (light) and
+  **Automatic** (follows your computer) under View and in Settings → Display. Inter for text,
+  Space Grotesk for headings and IBM Plex Mono for numbers (BPM, keys, loudness, lengths, file
+  sizes, in the library and the song panel); the fonts come with dubplate, so nothing is
+  fetched from the internet. Square corners, quieter colours, and the playing button lights up.
+- **App icons:** the Vesper Null crescent on a dark tile, for the Windows program and the Mac
+  app (and the browser tab). The crescent also marks the top bar and the empty screens (no
+  sticks, nothing searched on Soulseek, nothing written yet), and Settings → Updates says who
+  made dubplate, beside its version.
 - **Cover art.** Look up online shows each MusicBrainz release's cover from the Cover Art
   Archive, with **Use this cover** (ticked for songs that have none, so a song's own cover is
   only replaced when you tick it). In Edit tags, **Use a picture file…** puts a JPEG or PNG on

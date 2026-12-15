@@ -17,6 +17,15 @@ use std::sync::{Arc, LazyLock, Mutex};
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 
 const PAGE: &str = include_str!("page.html");
+/// the page's type, built in so nothing is fetched from the internet: Vesper Null's Space Grotesk
+/// (titles), Inter (text) and IBM Plex Mono (BPM, keys, sizes); SIL Open Font License, see assets/fonts
+const FONTS: &[(&str, &[u8])] = &[
+    ("SpaceGrotesk-VF.woff2", include_bytes!("../assets/fonts/SpaceGrotesk-VF.woff2")),
+    ("Inter-VF.woff2", include_bytes!("../assets/fonts/Inter-VF.woff2")),
+    ("IBMPlexMono-Regular.woff2", include_bytes!("../assets/fonts/IBMPlexMono-Regular.woff2")),
+    ("IBMPlexMono-Medium.woff2", include_bytes!("../assets/fonts/IBMPlexMono-Medium.woff2")),
+    ("IBMPlexMono-SemiBold.woff2", include_bytes!("../assets/fonts/IBMPlexMono-SemiBold.woff2")),
+];
 
 pub struct Options {
     pub music: String,
@@ -291,6 +300,16 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
                     Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap(),
                 )
                 .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+            let _ = req.respond(r);
+            return;
+        }
+        if let Some(name) = path.strip_prefix("/fonts/") {
+            let r = match FONTS.iter().find(|(n, _)| *n == name) {
+                Some((_, d)) => Response::from_data(d.to_vec())
+                    .with_header(Header::from_bytes("Content-Type", "font/woff2").unwrap())
+                    .with_header(Header::from_bytes("Cache-Control", "private, max-age=86400").unwrap()),
+                None => Response::from_data(Vec::new()).with_status_code(StatusCode(404)),
+            };
             let _ = req.respond(r);
             return;
         }

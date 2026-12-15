@@ -1,41 +1,69 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>dubplate</title>
-<script>try{var th=localStorage.getItem('sc_theme');if(th==='light'||th==='dark')document.documentElement.dataset.theme=th}catch(e){}</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23121218'/%3E%3Cg transform='translate(15.7 8) scale(.4138)'%3E%3Cpath fill='%23e8e9ef' d='M71.97 103.06 73.44 104.7C65.64 111.72 55.32 116 44 116C19.7 116 0 96.3 0 72C0 48 19.21 28.49 43.1 28.01V0H44.9V28.01C58.62 28.28 70.79 34.84 78.67 44.91L77.02 46.2C69.47 36.81 57.89 30.8 44.9 30.8V72H43.1V30.84C21.18 31.78 3.7 49.85 3.7 72C3.7 94.75 22.15 113.2 44.9 113.2C55.26 113.2 64.73 109.38 71.97 103.06ZM45.7 81C45.7 81.94 44.94 82.7 44 82.7C43.06 82.7 42.3 81.94 42.3 81C42.3 80.06 43.06 79.3 44 79.3C44.94 79.3 45.7 80.06 45.7 81ZM45.7 89C45.7 89.94 44.94 90.7 44 90.7C43.06 90.7 42.3 89.94 42.3 89C42.3 88.06 43.06 87.3 44 87.3C44.94 87.3 45.7 88.06 45.7 89Z'/%3E%3C/g%3E%3C/svg%3E">
+<script>try{var th=localStorage.getItem('sc_theme');if(th==='dark'){localStorage.removeItem('sc_theme');th=''}if(th==='light'||th==='auto')document.documentElement.dataset.theme=th}catch(e){}</script>
 <style>
-:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--mute:#6b6b70;--line:#e3e1dc;--acc:#2f6fdf;--acc-ink:#fff;
---alt:#7b4bc4;--alt-bg:#f1eafb;--ok:#1f8a4c;--ok-bg:#e6f4ec;--warn:#a26300;--warn-bg:#fdf1dc;--bad:#c0392b;--bad-bg:#fbe7e4;--shadow:0 1px 2px rgba(0,0,0,.05),0 4px 16px rgba(0,0,0,.04);
---ok-ink:#fff;--bad-ink:#fff;--tag1:#e5484d;--tag2:#f08c2e;--tag3:#e2bd1f;--tag4:#35a853;--tag5:#3b82f6;--tag6:#8b5cf6;--tag7:#d946ef;
---scrim:rgba(0,0,0,.45);--scrim-palette:rgba(0,0,0,.35);--shadow-tip:0 6px 24px rgba(0,0,0,.25);--shadow-modal:0 20px 60px rgba(0,0,0,.35);
---shadow-bar:0 -4px 14px rgba(0,0,0,.08);--shadow-menu:0 12px 32px rgba(0,0,0,.2);--shadow-palette:0 24px 64px rgba(0,0,0,.32);--shadow-drawer:-12px 0 32px rgba(0,0,0,.16)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141416;--card:#1e1e21;--ink:#ececee;--mute:#9a9aa2;--line:#303036;--acc:#5b8ff0;
---alt:#b996f2;--alt-bg:#2a2140;--ok:#4cc27e;--ok-bg:#16301f;--warn:#e6a845;--warn-bg:#33270f;--bad:#f07060;--bad-bg:#3a1a17;--shadow:none;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#141416;--card:#1e1e21;--ink:#ececee;--mute:#9a9aa2;--line:#303036;--acc:#5b8ff0;
---alt:#b996f2;--alt-bg:#2a2140;--ok:#4cc27e;--ok-bg:#16301f;--warn:#e6a845;--warn-bg:#33270f;--bad:#f07060;--bad-bg:#3a1a17;--shadow:none;color-scheme:dark}
+@font-face{font-family:"Space Grotesk";src:url(/fonts/SpaceGrotesk-VF.woff2) format("woff2");font-weight:300 700;font-display:swap}
+@font-face{font-family:"Inter";src:url(/fonts/Inter-VF.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url(/fonts/IBMPlexMono-Regular.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url(/fonts/IBMPlexMono-Medium.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url(/fonts/IBMPlexMono-SemiBold.woff2) format("woff2");font-weight:600 700;font-display:swap}
+:root{--bg:#08080b;--card:#121218;--ink:#e8e9ef;--mute:#8b83a3;--line:#282435;--acc:#8171d9;--acc-ink:#08080b;
+--alt:#7b9fc8;--alt-bg:#161b26;--ok:#6ccb9f;--ok-bg:#12221b;--warn:#e2b66c;--warn-bg:#1b1812;--bad:#ee6e7c;--bad-bg:#1a1116;--shadow:none;
+--ok-ink:#08080b;--bad-ink:#08080b;--tag1:#e5484d;--tag2:#f08c2e;--tag3:#e2bd1f;--tag4:#35a853;--tag5:#3b82f6;--tag6:#8b5cf6;--tag7:#d946ef;
+--scrim:rgba(4,4,6,.72);--scrim-palette:rgba(4,4,6,.6);--shadow-tip:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.6);--shadow-modal:0 0 0 1px var(--line),0 24px 64px rgba(0,0,0,.7);
+--shadow-bar:none;--shadow-menu:0 0 0 1px var(--line),0 12px 32px rgba(0,0,0,.6);--shadow-palette:0 0 0 1px var(--line),0 24px 64px rgba(0,0,0,.7);--shadow-drawer:-1px 0 0 var(--line);
+--neon:#ff2d9e;--focus:#7b9fc8;--font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--display:"Space Grotesk","Inter",system-ui,sans-serif;
+--mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;color-scheme:dark}
+/* Day: the light theme (View → Day), or the computer's light mode with View → Automatic */
+:root[data-theme=light]{--bg:#f3f3f6;--card:#e8e9ef;--ink:#08080b;--mute:#59526f;--line:#cfccd9;--acc:#5847c2;--acc-ink:#fff;
+--alt:#3d6695;--alt-bg:#dce3ec;--ok:#1c7550;--ok-bg:#d9ebe2;--warn:#875800;--warn-bg:#f1e6cf;--bad:#b0223e;--bad-bg:#f4dce1;--ok-ink:#fff;--bad-ink:#fff;
+--scrim:rgba(8,8,11,.4);--scrim-palette:rgba(8,8,11,.3);--shadow-tip:0 0 0 1px var(--line),0 6px 20px rgba(8,8,11,.12);--shadow-modal:0 0 0 1px var(--line),0 20px 50px rgba(8,8,11,.18);
+--shadow-menu:0 0 0 1px var(--line),0 12px 32px rgba(8,8,11,.14);--shadow-palette:0 0 0 1px var(--line),0 20px 50px rgba(8,8,11,.18);--neon:#c4137a;--focus:#3d6695;color-scheme:light}
+@media (prefers-color-scheme:light){:root[data-theme=auto]{--bg:#f3f3f6;--card:#e8e9ef;--ink:#08080b;--mute:#59526f;--line:#cfccd9;--acc:#5847c2;--acc-ink:#fff;
+--alt:#3d6695;--alt-bg:#dce3ec;--ok:#1c7550;--ok-bg:#d9ebe2;--warn:#875800;--warn-bg:#f1e6cf;--bad:#b0223e;--bad-bg:#f4dce1;--ok-ink:#fff;--bad-ink:#fff;
+--scrim:rgba(8,8,11,.4);--scrim-palette:rgba(8,8,11,.3);--shadow-tip:0 0 0 1px var(--line),0 6px 20px rgba(8,8,11,.12);--shadow-modal:0 0 0 1px var(--line),0 20px 50px rgba(8,8,11,.18);
+--shadow-menu:0 0 0 1px var(--line),0 12px 32px rgba(8,8,11,.14);--shadow-palette:0 0 0 1px var(--line),0 20px 50px rgba(8,8,11,.18);--neon:#c4137a;--focus:#3d6695;color-scheme:light}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--font);font-feature-settings:"cv11","ss01"}
+h1,h2,h3,.panelh,.brand,.tile b{font-family:var(--display)}
+h1{font-weight:500}h2,h3,.panelh{font-weight:500}
+.bpm,.cam,.stat b,table.libt td:not(.c-song),kbd,code{font-family:var(--mono)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.play.on{color:var(--neon);border-color:var(--neon)}
+.vnmark{height:26px;width:auto;flex:none;color:var(--ink)}
+/* the crescent as a mask, in the text's colour: the made-by line (Settings → Updates) and empty screens */
+:root{--vn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 78.67 116'%3E%3Cpath d='M71.97 103.06 73.44 104.7C65.64 111.72 55.32 116 44 116C19.7 116 0 96.3 0 72C0 48 19.21 28.49 43.1 28.01V0H44.9V28.01C58.62 28.28 70.79 34.84 78.67 44.91L77.02 46.2C69.47 36.81 57.89 30.8 44.9 30.8V72H43.1V30.84C21.18 31.78 3.7 49.85 3.7 72C3.7 94.75 22.15 113.2 44.9 113.2C55.26 113.2 64.73 109.38 71.97 103.06ZM45.7 81C45.7 81.94 44.94 82.7 44 82.7C43.06 82.7 42.3 81.94 42.3 81C42.3 80.06 43.06 79.3 44 79.3C44.94 79.3 45.7 80.06 45.7 81ZM45.7 89C45.7 89.94 44.94 90.7 44 90.7C43.06 90.7 42.3 89.94 42.3 89C42.3 88.06 43.06 87.3 44 87.3C44.94 87.3 45.7 88.06 45.7 89Z'/%3E%3C/svg%3E")}
+.vnglyph,.emptymark::before{background:currentColor;-webkit-mask:var(--vn) center/contain no-repeat;mask:var(--vn) center/contain no-repeat}
+.vnglyph{display:block;width:22px;height:32px;flex:none}
+.madeby{display:flex;gap:14px;align-items:center;margin:0 0 14px;padding:0 0 14px;border-bottom:1px solid var(--line)}
+.madeby b{display:block;font:500 17px/1.3 var(--display)}.madeby span{display:block;color:var(--mute);font-size:13px;letter-spacing:.02em}
+.emptymark{text-align:center;max-width:62ch;margin:0 auto;padding:26px 16px}
+.emptymark::before{content:"";display:block;width:36px;height:53px;margin:0 auto 14px;opacity:.28}
+.kv dd.n{font-family:var(--mono);font-size:13px}
 h1{font-size:26px;margin:0 0 2px;letter-spacing:-.01em}
 .sub{color:var(--mute);margin:0 0 22px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:0;padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow)}
 .step{display:flex;gap:10px;align-items:baseline;margin:0 0 12px}
 .step b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--acc);color:var(--acc-ink);font-size:13px;flex:none}
 .step h2{font-size:17px;margin:0}
-.drop{border:2px dashed var(--line);border-radius:12px;padding:26px;text-align:center;color:var(--mute);cursor:pointer;transition:.15s}
+.drop{border:2px dashed var(--line);border-radius:0;padding:26px;text-align:center;color:var(--mute);cursor:pointer;transition:.15s}
 .drop.over,.drop:hover{border-color:var(--acc);color:var(--ink)}
 .drop strong{color:var(--ink)}
-textarea{width:100%;min-height:110px;margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.4 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink);resize:vertical}
-input[type=text],input[type=password]{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font:inherit;background:var(--bg);color:var(--ink)}
-input[type=number]{border:1px solid var(--line);border-radius:8px;padding:4px 6px;font:inherit;background:var(--bg);color:var(--ink)}
+textarea{width:100%;min-height:110px;margin-top:10px;border:1px solid var(--line);border-radius:0;padding:10px;font:13px/1.4 var(--mono);background:var(--bg);color:var(--ink);resize:vertical}
+input[type=text],input[type=password]{flex:1;min-width:0;border:1px solid var(--line);border-radius:2px;padding:9px 11px;font:inherit;background:var(--bg);color:var(--ink)}
+input[type=number]{border:1px solid var(--line);border-radius:2px;padding:4px 6px;font:inherit;background:var(--bg);color:var(--ink)}
 a{color:var(--acc)}
-button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;padding:8px 14px;cursor:pointer}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:2px;padding:8px 14px;cursor:pointer}
 button:hover{border-color:var(--acc)}
 button.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600;padding:10px 18px}
 button:disabled{opacity:.45;cursor:default}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .opts{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;color:var(--mute);font-size:14px}
 .opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
-select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--bg);color:var(--ink);max-width:100%}
-.browser{margin-top:8px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;display:none}
+select{font:inherit;border:1px solid var(--line);border-radius:2px;padding:4px 6px;background:var(--bg);color:var(--ink);max-width:100%}
+.browser{margin-top:8px;border:1px solid var(--line);border-radius:0;max-height:220px;overflow:auto;display:none}
 .browser div{padding:6px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-size:14px}
 .browser div:hover{background:var(--bg)}
 .browser div.brtools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;cursor:default}
@@ -46,7 +74,7 @@ select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:4px 6
 .brtools .brmsg{margin:2px 0 0;width:100%}
 .small{font-size:13px;color:var(--mute)}
 .summary{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.pill{border-radius:999px;padding:6px 14px;font-weight:600;font-size:14px;cursor:pointer;border:2px solid transparent}
+.pill{border-radius:2px;padding:6px 14px;font-weight:600;font-size:14px;cursor:pointer;border:2px solid transparent}
 .pill.alt{background:var(--alt-bg);color:var(--alt)}.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.bad{background:var(--bad-bg);color:var(--bad)}
 .pill.active{border-color:currentColor}
 .tablewrap{overflow-x:auto}
@@ -58,25 +86,25 @@ tr.guess td{background:var(--warn-bg)}
 tr.version td{background:var(--alt-bg)}
 .tag.version{background:var(--alt);color:var(--card)}
 tr.version .note{color:var(--alt)}
-.tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;white-space:nowrap}
+.tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:2px;white-space:nowrap}
 .tag.found{background:var(--ok-bg);color:var(--ok)}.tag.guess{background:var(--warn);color:var(--card)}.tag.missing{background:var(--bad);color:var(--bad-ink)}
 .path{font-size:12.5px;color:var(--mute);overflow-wrap:anywhere}
 td{overflow-wrap:break-word}
 td select{width:100%}
-.fmt{font-size:11px;border:1px solid var(--line);border-radius:5px;padding:0 5px;color:var(--mute);margin-left:4px}
+.fmt{font-size:11px;border:1px solid var(--line);border-radius:2px;padding:0 5px;color:var(--mute);margin-left:4px}
 .note{font-size:12.5px;color:var(--warn)}
 .note.mine{color:var(--mute)}
 .note a.act{color:var(--acc);cursor:pointer;text-decoration:underline;margin-left:10px;white-space:nowrap}
 .sugg{font-size:12.5px;margin-top:4px}
 .sugg a{color:var(--acc);cursor:pointer;text-decoration:underline;display:block}
 .play{border:none;background:none;padding:0 4px;color:var(--acc);font-size:15px;cursor:pointer}
-.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:10px 0}
+.bar{height:10px;background:var(--line);border-radius:2px;overflow:hidden;margin:10px 0}
 .bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
 /* working, with no way to tell how far: a moving bar */
 .bar.busy i{width:30%;transition:none;animation:barslide 1.3s ease-in-out infinite alternate}
 @keyframes barslide{from{transform:translateX(0)}to{transform:translateX(233%)}}
 @media (prefers-reduced-motion:reduce){.bar.busy i{animation:none;width:100%;opacity:.45}}
-.banner{border-radius:10px;padding:12px 14px;margin-top:12px}
+.banner{border-radius:0;padding:12px 14px;margin-top:12px}
 .banner.ok{background:var(--ok-bg);color:var(--ok)}.banner.bad{background:var(--bad-bg);color:var(--bad)}.banner.warn{background:var(--warn-bg);color:var(--warn)}
 .deckgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 16px;margin:8px 0 4px}
 .deckgrid label{display:flex;gap:7px;align-items:baseline;cursor:pointer;font-size:14.5px}
@@ -86,19 +114,19 @@ td select{width:100%}
 .tip{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);color:var(--mute);background:var(--card);
  font:700 11px/1 system-ui,sans-serif;cursor:help;margin-left:5px;vertical-align:1px;padding:0;flex:none}
 .tip:hover,.tip:focus-visible,.tip.on{border-color:var(--acc);color:var(--acc);outline:none}
-#tipbox{position:fixed;z-index:50;max-width:min(340px,calc(100vw - 24px));background:var(--ink);color:var(--bg);padding:9px 11px;border-radius:9px;
+#tipbox{position:fixed;z-index:50;max-width:min(340px,calc(100vw - 24px));background:var(--ink);color:var(--bg);padding:9px 11px;border-radius:2px;
  font:400 13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:var(--shadow-tip);pointer-events:none}
-details.help{margin:0 0 18px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 16px}
+details.help{margin:0 0 18px;border:1px solid var(--line);border-radius:0;background:var(--card);padding:10px 16px}
 details.help summary{cursor:pointer;font-weight:600}
 details.help h3{font-size:14.5px;margin:14px 0 4px}
 details.help p,details.help li{font-size:14px;color:var(--ink);margin:4px 0}
 details.help ul{padding-left:20px;margin:4px 0}
 .sethead{font-size:15px;margin:18px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
 .sethead:first-of-type{border-top:none;padding-top:0}
-.extra{display:flex;gap:8px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:9px;margin-bottom:6px;font-size:14px;overflow-wrap:anywhere}
+.extra{display:flex;gap:8px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:2px;margin-bottom:6px;font-size:14px;overflow-wrap:anywhere}
 .extra span{flex:1}.extra.missing{border-color:var(--bad);color:var(--bad)}
-pre.yaml{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px;font:13px/1.45 ui-monospace,Menlo,monospace;overflow-x:auto;margin:8px 0}
-.soul{margin-top:8px;padding:8px 10px;border:1px dashed var(--line);border-radius:9px;font-size:13px;background:var(--card)}
+pre.yaml{background:var(--bg);border:1px solid var(--line);border-radius:2px;padding:10px;font:13px/1.45 var(--mono);overflow-x:auto;margin:8px 0}
+.soul{margin-top:8px;padding:8px 10px;border:1px dashed var(--line);border-radius:2px;font-size:13px;background:var(--card)}
 .soul a{color:var(--acc);cursor:pointer;text-decoration:underline}
 .soul .pickline{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
 .soul select{width:100%;margin-top:6px}
@@ -114,12 +142,12 @@ pre.yaml{background:var(--bg);border:1px solid var(--line);border-radius:9px;pad
 .dline{margin-bottom:4px}
 .nonote{color:var(--mute);margin-bottom:6px}
 .soul .words{margin-top:8px}
-.badge{font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;border:1px solid var(--line);color:var(--mute);margin-right:4px;white-space:nowrap}
+.badge{font-size:11px;font-weight:700;padding:1px 6px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;white-space:nowrap}
 .badge.good{border-color:var(--ok);color:var(--ok)}.badge.warn{border-color:var(--warn);color:var(--warn)}.badge.bad{border-color:var(--bad);color:var(--bad)}
-#soulbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;padding:10px 12px;border-radius:10px;background:var(--bg)}
-.legend{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:0}
+#soulbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;padding:10px 12px;border-radius:0;background:var(--bg)}
+.legend{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:0}
 .err{color:var(--bad);margin-top:8px}
-#nomusic{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--warn-bg);border:1px solid var(--line);font-size:14px}
+#nomusic{margin:0 0 14px;padding:12px 14px;border-radius:0;background:var(--warn-bg);border:1px solid var(--line);font-size:14px}
 
 main{margin:0 auto;padding:18px 18px 80px}
 /* ---- layout: a bar of views across the top, one view at a time; the layout and look are
@@ -128,15 +156,15 @@ body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--card);border-bottom:1px solid var(--line)}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:31;background:var(--card)}
 .topin{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:6px 10px;padding:8px 18px;flex-wrap:wrap}
-.brand{font-weight:700;font-size:17px;letter-spacing:-.01em;margin-right:8px}
+.brand{display:inline-flex;align-items:center;gap:9px;font-weight:500;font-size:18px;letter-spacing:.01em;margin-right:8px}
 #nav{display:flex;gap:2px;flex-wrap:wrap}
-#nav a{padding:7px 12px;border-radius:8px;color:var(--mute);text-decoration:none;font-weight:500;font-size:14.5px}
+#nav a{padding:7px 12px;border-radius:2px;color:var(--mute);text-decoration:none;font-weight:500;font-size:14.5px}
 #nav a:hover{color:var(--ink)}
 #nav a.on{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
 #nav a small{margin-left:4px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
 #nav a small.busy{color:var(--acc);font-weight:700}
 .chips{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
-.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--mute);font-size:12.5px;white-space:nowrap;text-decoration:none}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:2px;padding:2px 10px;color:var(--mute);font-size:12.5px;white-space:nowrap;text-decoration:none}
 .chip i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .chip i.w{background:var(--warn)}.chip i.off{background:var(--line)}
 main{max-width:1280px;padding-top:18px}
@@ -157,12 +185,12 @@ main{max-width:1280px;padding-top:18px}
 .strip .bar{margin:8px 0 4px}
 .strip.quiet{background:none;border:none;box-shadow:none;padding:0 2px}
 .strip.quiet .vtitle .small{white-space:normal}
-.tablewrap.hidden+#soulempty{margin-top:0!important}
+#soulempty{margin:0}#soulempty.emptymark{margin:0 auto}
 .subh{font-size:14.5px;margin:4px 0 8px}
 /* summary tiles: counts that are also filters */
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
 @media (max-width:700px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.tile{display:block;text-align:left;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--line);border-radius:12px;padding:9px 13px;font:inherit;color:var(--ink)}
+.tile{display:block;text-align:left;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--line);border-radius:0;padding:9px 13px;font:inherit;color:var(--ink)}
 button.tile{cursor:pointer}
 .tile b{display:block;font-size:23px;font-variant-numeric:tabular-nums;line-height:1.2}
 .tile span{color:var(--mute);font-size:13px}
@@ -179,14 +207,14 @@ button.tile{cursor:pointer}
 /* review before writing; Recent changes */
 .modal{position:fixed;inset:0;z-index:60;background:var(--scrim);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px}
 .modal.hidden{display:none}
-.modalbox{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-modal);width:min(880px,100%);max-height:86vh;display:flex;flex-direction:column}
+.modalbox{background:var(--card);border:1px solid var(--line);border-radius:0;box-shadow:var(--shadow-modal);width:min(880px,100%);max-height:86vh;display:flex;flex-direction:column}
 .modalbox>header{padding:14px 18px 10px;border-bottom:1px solid var(--line)}
 .modalbox>header h2{margin:0;font-size:18px}
 .modalbody{overflow:auto;padding:6px 18px 10px}
 .modalbox>footer{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .rvt td{vertical-align:middle}
 .rvt tr.off td:not(:first-child){opacity:.45}
-.act{font-size:12px;padding:1px 8px;border-radius:9px;border:1px solid var(--line);white-space:nowrap;color:var(--mute)}
+.act{font-size:12px;padding:1px 8px;border-radius:2px;border:1px solid var(--line);white-space:nowrap;color:var(--mute)}
 .act.copy,.act.add{border-color:var(--ok);color:var(--ok)}.act.convert{border-color:var(--warn);color:var(--warn)}
 .chg{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 14px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)}
 .chg:last-child{border-bottom:0}
@@ -210,13 +238,13 @@ body.simple .detailsbtn{display:inline-block}
 .savebar{margin-top:14px}
 /* the song panel's cover art; a stick's space */
 .drwho{display:flex;gap:12px;align-items:center}
-.cover{width:76px;height:76px;border-radius:8px;object-fit:cover;flex:none;border:1px solid var(--line)}
-.usebar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:2px 0 8px;max-width:420px}
+.cover{width:76px;height:76px;border-radius:2px;object-fit:cover;flex:none;border:1px solid var(--line)}
+.usebar{height:6px;border-radius:2px;background:var(--line);overflow:hidden;margin:2px 0 8px;max-width:420px}
 .usebar i{display:block;height:100%;background:var(--acc)}
 .tidy label{display:block;padding:5px 0}
 /* filter chips under the tiles */
 .fchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
-.fc{border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:13px;color:var(--mute);background:var(--card)}
+.fc{border:1px solid var(--line);border-radius:2px;padding:3px 11px;font-size:13px;color:var(--mute);background:var(--card)}
 .fc.on{border-color:var(--acc);color:var(--acc);font-weight:600}
 .fc.toggle{border-style:dashed}
 /* the set and where it goes, side by side */
@@ -230,8 +258,8 @@ body.simple .detailsbtn{display:inline-block}
 @media (max-width:980px){.copybar{position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);box-shadow:var(--shadow-bar);font-size:14px}
  .copybar.gone{display:none}}
 /* a small either/or toggle (Sticks: what goes on a stick, and how) */
-.seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
-.seg button{border:0;border-radius:7px;padding:5px 12px;font-size:13.5px;background:none;color:var(--mute)}
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--line);border-radius:0;background:var(--bg)}
+.seg button{border:0;border-radius:2px;padding:5px 12px;font-size:13.5px;background:none;color:var(--mute)}
 .seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--acc)}
 .seg button:disabled{cursor:not-allowed}
 button.mini{padding:3px 10px;font-size:13px}
@@ -257,7 +285,7 @@ table.plain{table-layout:auto}
 @media (min-width:761px){.browse{position:sticky;top:calc(var(--toph,56px) + 14px)}}
 .grouplist{margin-top:8px;max-height:calc(100vh - 230px);overflow:auto;display:flex;flex-direction:column;gap:1px}
 @media (max-width:760px){.grouplist{max-height:240px}}
-.grp{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;border:none;background:none;padding:5px 8px;border-radius:7px;font-size:13.5px;flex:none}
+.grp{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;border:none;background:none;padding:5px 8px;border-radius:2px;font-size:13.5px;flex:none}
 .grp:hover{background:var(--bg)}
 .grp span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .grp small{color:var(--mute);font-variant-numeric:tabular-nums;flex:none}
@@ -267,17 +295,17 @@ table.plain{table-layout:auto}
 /* colours, hype, genre, stars (from the DJ app) */
 .cdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0;flex:none}
 .cdot.c1{background:var(--tag1)}.cdot.c2{background:var(--tag2)}.cdot.c3{background:var(--tag3)}.cdot.c4{background:var(--tag4)}.cdot.c5{background:var(--tag5)}.cdot.c6{background:var(--tag6)}.cdot.c7{background:var(--tag7)}
-.hype{display:inline-block;min-width:1.8em;text-align:center;font:700 11.5px/1.6 system-ui,sans-serif;border-radius:5px;padding:0 4px;background:var(--warn-bg);color:var(--warn);margin:0 3px}
-.genre{display:inline-block;max-width:16em;overflow:hidden;text-overflow:ellipsis;vertical-align:-2px;font-size:11.5px;line-height:1.45;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:0 7px;white-space:nowrap}
+.hype{display:inline-block;min-width:1.8em;text-align:center;font:700 11.5px/1.6 system-ui,sans-serif;border-radius:2px;padding:0 4px;background:var(--warn-bg);color:var(--warn);margin:0 3px}
+.genre{display:inline-block;max-width:16em;overflow:hidden;text-overflow:ellipsis;vertical-align:-2px;font-size:11.5px;line-height:1.45;color:var(--mute);border:1px solid var(--line);border-radius:2px;padding:0 7px;white-space:nowrap}
 .stars{color:var(--warn);letter-spacing:1px}
 .keytip{cursor:help}
 button.keytip{cursor:pointer}
 .play.on{font-weight:700}
-.play.big{border:1px solid var(--line);border-radius:9px;padding:6px 12px}
+.play.big{border:1px solid var(--line);border-radius:2px;padding:6px 12px}
 /* sticks */
 .stickgrid{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:860px){.stickgrid{grid-template-columns:minmax(0,1fr)}}
-.stick{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px;background:var(--card)}
+.stick{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:0;padding:9px 12px;margin-bottom:8px;background:var(--card)}
 .stick.on{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 25%,transparent)}
 .stick b{display:block;font-size:14.5px;overflow-wrap:anywhere}.stick span{display:block;font-size:12.5px;color:var(--mute)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin:0}
@@ -287,11 +315,11 @@ button.keytip{cursor:pointer}
 @media (max-width:760px){.setlayout{grid-template-columns:minmax(0,1fr)}}
 .setnav{display:flex;flex-direction:column;gap:2px}
 @media (max-width:760px){.setnav{flex-direction:row;flex-wrap:wrap}}
-.setnav a{padding:7px 10px;border-radius:8px;color:var(--mute);text-decoration:none;font-size:14.5px}
+.setnav a{padding:7px 10px;border-radius:2px;color:var(--mute);text-decoration:none;font-size:14.5px}
 .setnav a.on{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
 .savebar{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .num{width:5.5em;flex:none}
-.cam{display:inline-block;min-width:2.6em;text-align:center;font:600 12px/1.6 ui-monospace,Menlo,monospace;padding:0 5px;border-radius:5px;background:var(--bg);border:1px solid var(--line);color:var(--ink)}
+.cam{display:inline-block;min-width:2.6em;text-align:center;font:600 12px/1.6 var(--mono);padding:0 5px;border-radius:2px;background:var(--bg);border:1px solid var(--line);color:var(--ink)}
 .cam.ok{border-color:var(--ok);color:var(--ok)}
 .bpm{font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--mute);margin-left:4px}
 .fitrow{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
@@ -305,10 +333,10 @@ button.keytip{cursor:pointer}
 #libres th[data-sort]{cursor:pointer}#libres th[data-sort].on{color:var(--acc)}
 #libres th,#libres td.small{white-space:nowrap}
 .hist{display:flex;align-items:flex-end;gap:3px;height:90px}
-.hist i{flex:1;background:var(--acc);border-radius:3px 3px 0 0;min-height:1px;opacity:.85}
+.hist i{flex:1;background:var(--acc);border-radius:0;min-height:1px;opacity:.85}
 .hlab{display:flex;justify-content:space-between;color:var(--mute);font-size:11.5px;margin-top:4px}
 .kbars{display:grid;grid-template-columns:3em 1fr 3.5em;gap:4px 8px;align-items:center;font-size:12.5px;margin-top:6px}
-.kbars i{display:block;height:9px;border-radius:3px;background:var(--acc);opacity:.85}
+.kbars i{display:block;height:9px;border-radius:2px;background:var(--acc);opacity:.85}
 .kbars span:last-child{color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
 .stackl{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .stackl input[type=text],.stackl select{width:100%}
@@ -334,17 +362,17 @@ button.keytip{cursor:pointer}
  .chips{display:none}main{padding-left:12px;padding-right:12px}}
 /* ---- the top bar: Search or do (Ctrl+K), the View menu, the job bar */
 .kbtn{display:inline-flex;align-items:center;gap:8px;padding:5px 10px;color:var(--mute);font-size:13.5px}
-.kbtn kbd,.palhint kbd{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--mute)}
+.kbtn kbd,.palhint kbd{font:11.5px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:2px;padding:0 5px;color:var(--mute)}
 .viewmenu{position:relative}
 #viewbtn{padding:5px 10px;font-size:13.5px}
-.vmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:45;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-menu);padding:12px 14px;width:290px}
+.vmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:45;background:var(--card);border:1px solid var(--line);border-radius:0;box-shadow:var(--shadow-menu);padding:12px 14px;width:290px}
 .vmenu h4{margin:12px 0 6px;font-size:11.5px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
 .vmenu h4:first-child{margin-top:0}
 .vmenu .seg{display:flex}.vmenu .seg button{flex:1;padding:5px 6px;font-size:13px}
 .jobbar{max-width:1280px;margin:0 auto;padding:0 18px 8px;display:flex;flex-direction:column;gap:4px}
-.job{display:flex;align-items:center;gap:10px;font-size:13px;border:1px solid var(--line);border-radius:9px;padding:3px 5px 3px 10px;background:var(--bg)}
+.job{display:flex;align-items:center;gap:10px;font-size:13px;border:1px solid var(--line);border-radius:2px;padding:3px 5px 3px 10px;background:var(--bg)}
 .job .jl{flex:0 1 auto;min-width:0;max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.job .jbar{flex:1;min-width:60px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.job .jbar{flex:1;min-width:60px;height:5px;border-radius:2px;background:var(--line);overflow:hidden}
 .job .jbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .4s}
 .job .jbar.busy i{width:35%;animation:jobbusy 1.3s ease-in-out infinite}
 @keyframes jobbusy{0%{margin-left:-35%}100%{margin-left:100%}}
@@ -354,25 +382,25 @@ button.keytip{cursor:pointer}
 .job button{padding:2px 10px;font-size:12.5px}
 /* ---- Ctrl+K */
 .palette{position:fixed;inset:0;z-index:60;background:var(--scrim-palette);display:flex;align-items:flex-start;justify-content:center;padding-top:12vh}
-.palbox{width:min(640px,92vw);background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-palette);overflow:hidden}
+.palbox{width:min(640px,92vw);background:var(--card);border:1px solid var(--line);border-radius:0;box-shadow:var(--shadow-palette);overflow:hidden}
 #palq{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 16px;font-size:16px;background:var(--card);outline:none}
 #pallist{max-height:56vh;overflow:auto;padding:6px}
 .palg{font-size:11.5px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.05em;padding:8px 10px 4px}
-.pali{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:8px;padding:7px 10px;font-size:14px}
+.pali{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:2px;padding:7px 10px;font-size:14px}
 .pali span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pali.on,.pali:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .pali small{margin-left:auto;flex:none;color:var(--mute);font-size:12px;white-space:nowrap}
 .palhint{display:flex;gap:16px;padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
 /* ---- What to do next */
-.nextstrip{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px 12px;margin-bottom:16px}
+.nextstrip{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:0;background:var(--card);padding:10px 12px;margin-bottom:16px}
 .nextstrip>b{margin-right:4px}.nextstrip .sp{flex:1}
-.nstep{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:5px 8px;font-size:13.5px;background:var(--bg);line-height:1.25}
+.nstep{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:0;padding:5px 8px;font-size:13.5px;background:var(--bg);line-height:1.25}
 .nstep>i{font-style:normal;flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;border:1.5px solid var(--line);color:var(--mute)}
 .nstep.done{opacity:.6}.nstep.done>i{background:var(--ok);border-color:var(--ok);color:var(--ok-ink)}
 .nstep button{padding:3px 10px;font-size:12.5px}
 /* ---- Set as steps, and its Where-to panel */
 .steps{list-style:none;margin:0 0 0 8px;padding:0;display:flex;gap:2px;align-items:center;flex-wrap:wrap;font-size:13.5px}
-.steps li{display:flex;gap:6px;align-items:center;cursor:pointer;padding:3px 9px 3px 4px;border-radius:999px;color:var(--mute);white-space:nowrap}
+.steps li{display:flex;gap:6px;align-items:center;cursor:pointer;padding:3px 9px 3px 4px;border-radius:2px;color:var(--mute);white-space:nowrap}
 .steps li:hover{background:var(--bg)}
 .steps li+li::before{content:"›";margin:0 4px 0 -2px;color:var(--mute)}
 .steps li>i{font-style:normal;flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;border:1.5px solid var(--line);color:var(--mute)}
@@ -383,10 +411,10 @@ button.keytip{cursor:pointer}
 #restable .path{display:none}
 #restable td:nth-child(3){max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* ---- Library: typed filter chips, saved views, a list that scrolls on its own, one line a song */
-.qchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--acc);color:var(--acc);border-radius:999px;padding:2px 3px 2px 10px;font-size:13px;background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.qchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--acc);color:var(--acc);border-radius:2px;padding:2px 3px 2px 10px;font-size:13px;background:color-mix(in srgb,var(--acc) 8%,transparent)}
 .qchip button{border:0;background:none;padding:0 5px;color:inherit;font-size:13px;line-height:1.2}
 .views{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
-.vchip{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.vchip{display:inline-flex;border:1px solid var(--line);border-radius:2px;overflow:hidden}
 .vchip button{border:0;border-radius:0;padding:2px 10px;font-size:13px;background:var(--card)}
 .vchip button+button{padding:2px 7px;color:var(--mute);border-left:1px solid var(--line)}
 .libscroll{max-height:calc(100vh - 230px);min-height:320px;overflow:auto}
@@ -398,7 +426,7 @@ main{container:main/inline-size}
 @container main (max-width:560px){.libgrid{grid-template-columns:minmax(0,1fr)}}
 table.libt td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 table.libt .c-play{width:40px}table.libt .c-bpm{width:56px}table.libt .c-key{width:64px}table.libt .c-hype{width:54px}
-table.libt .c-lufs{width:92px}table.libt .c-highs{width:96px}table.libt .c-len{width:58px}
+table.libt .c-lufs{width:104px}table.libt .c-highs{width:96px}table.libt .c-len{width:58px}
 table.libt tr[data-k]{cursor:pointer}
 .grp.fold span{color:var(--mute)}
 /* ---- View: Simple leaves the rarely used out; compact rows */
@@ -420,7 +448,7 @@ body.compact .tile{padding:5px 11px}body.compact .tile b{font-size:19px}
 body.docked #dock-handle{display:block}
 body.docked .drawer{box-shadow:none}
 body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - var(--dock-w,560px) - 1280px)));margin-right:max(var(--dock-w,560px),calc((100vw - 1280px)/2))}
-.needs{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:10px;padding:8px 12px;margin:10px 0;font-size:13.5px}
+.needs{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:0;padding:8px 12px;margin:10px 0;font-size:13.5px}
 .needs>b{display:block;margin-bottom:2px}.needs ul{margin:0;padding-left:18px}.needs li{margin:3px 0}
 .dsec{margin-top:18px}.dsec h3{font-size:14.5px;margin:0 0 6px}
 .dsec .path{display:inline}
@@ -446,7 +474,7 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 button.chip{background:none;cursor:pointer}button.chip:hover{border-color:var(--acc);color:var(--ink)}
 .libhead{gap:6px 8px}
 .stats{display:flex;gap:2px;align-items:center;flex-wrap:wrap}
-.stat{display:inline-flex;align-items:center;gap:5px;border:1px solid transparent;background:none;border-radius:999px;padding:3px 9px;font-size:13.5px;color:var(--mute);white-space:nowrap}
+.stat{display:inline-flex;align-items:center;gap:5px;border:1px solid transparent;background:none;border-radius:2px;padding:3px 9px;font-size:13.5px;color:var(--mute);white-space:nowrap}
 .stat b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .stat i{width:7px;height:7px;border-radius:50%;background:var(--line)}
 .stat.ok i{background:var(--ok)}.stat.warn i{background:var(--warn)}.stat.bad i{background:var(--bad)}.stat.acc i{background:var(--acc)}
@@ -483,7 +511,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
 }
 </style></head><body>
 <header class="top"><div class="topin">
-  <span class="brand">dubplate</span>
+  <span class="brand"><svg class="vnmark" viewBox="0 0 78.67 116" aria-hidden="true"><path fill="currentColor" d="M71.97 103.06 73.44 104.7C65.64 111.72 55.32 116 44 116C19.7 116 0 96.3 0 72C0 48 19.21 28.49 43.1 28.01V0H44.9V28.01C58.62 28.28 70.79 34.84 78.67 44.91L77.02 46.2C69.47 36.81 57.89 30.8 44.9 30.8V72H43.1V30.84C21.18 31.78 3.7 49.85 3.7 72C3.7 94.75 22.15 113.2 44.9 113.2C55.26 113.2 64.73 109.38 71.97 103.06ZM45.7 81C45.7 81.94 44.94 82.7 44 82.7C43.06 82.7 42.3 81.94 42.3 81C42.3 80.06 43.06 79.3 44 79.3C44.94 79.3 45.7 80.06 45.7 81ZM45.7 89C45.7 89.94 44.94 90.7 44 90.7C43.06 90.7 42.3 89.94 42.3 89C42.3 88.06 43.06 87.3 44 87.3C44.94 87.3 45.7 88.06 45.7 89Z"/></svg>dubplate</span>
   <nav id="nav" aria-label="Views">
     <a href="#set" data-view="set">Set</a>
     <a href="#library" data-view="library">Library <small id="navlib"></small></a>
@@ -671,7 +699,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       <button id="stickpick" style="margin-top:4px">Choose a folder as a stick…</button>
       <div class="browser" id="br_stick"></div>
     </div>
-    <div id="stickmain"><section class="card"><p class="small" style="margin:0">Plug in a USB stick and pick it on the left, or choose a folder to use as one.</p></section></div>
+    <div id="stickmain"><section class="card"><p class="small emptymark">Plug in a USB stick and pick it on the left, or choose a folder to use as one.</p></section></div>
   </div>
 </div>
 
@@ -683,7 +711,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
   </div>
   <div class="tiles" id="soultiles"></div>
   <section class="card" id="soulcard"><div class="tablewrap"><table class="plain"><thead><tr><th>Song</th><th>Status</th><th>File</th></tr></thead><tbody id="soulbody"></tbody></table></div>
-    <p class="small" id="soulempty" style="margin:8px 0 0"></p></section>
+    <p class="small" id="soulempty"></p></section>
 </div>
 
 <!-- ============================================================ Duplicates -->
@@ -840,17 +868,18 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       </div>
       <div class="setsec hidden" data-sec="display"><h2 class="panelh">Display</h2>
         <label class="fieldlabel" for="set_theme">Theme</label>
-        <select id="set_theme"><option value="">Automatic (as your computer is set)</option><option value="light">Light</option><option value="dark">Dark</option></select>
+        <select id="set_theme"><option value="">Night</option><option value="light">Day</option><option value="auto">As your computer is set</option></select>
         <label class="fieldlabel" for="set_keynote" style="margin-top:16px">Show keys as</label>
         <select id="set_keynote"><option value="camelot">Camelot: 8A (as Mixed In Key and dubplate's analysis)</option><option value="open">Open Key: 1m (as Traktor shows them)</option><option value="musical">Musical: Am</option></select>
         <p class="small" style="margin:6px 0 0">Hover over a key anywhere to see all three.</p>
         <p class="small" style="margin:14px 0 0">These are kept in this browser and change straight away (no need to save).</p>
       </div>
       <div class="setsec hidden" data-sec="updates"><h2 class="panelh">Updates</h2>
-        <p style="margin:0 0 8px"><span id="ver"></span> · <a href="#" id="updcheck">Check for updates</a><span id="updback"></span></p>
+        <div class="madeby"><i class="vnglyph" aria-hidden="true"></i><div><b id="ver"></b><span>made by Vesper Null · Montréal, QC</span></div></div>
+        <p style="margin:0 0 8px"><a href="#" id="updcheck">Check for updates</a><span id="updback"></span></p>
         <label style="cursor:pointer"><input type="checkbox" id="updauto"> Check automatically</label><button type="button" class="tip" data-tip="At most every 6 hours dubplate asks GitHub whether a new version is out, and shows what's new before you install it. Nothing else is sent. Updates are checked against the release's checksum, and “Go back” returns to the version you had.">?</button>
         <p class="small" id="updstatus" style="margin:8px 0 0"></p>
-        <p class="small" style="margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line)">Credits: the page's layout and look are modeled on <a href="https://github.com/puppi3-music/puppi3s-dj-tools" target="_blank" rel="noopener">puppi3's DJ tools</a> by DJ Puppi3. Rekordbox sticks are made with <a href="https://github.com/chrisle/rbxport" target="_blank" rel="noopener">rbxport</a> by Chris Le. dubplate is free software (AGPL-3.0).</p>
+        <p class="small" style="margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line)">Credits: the page's layout and look are modeled on <a href="https://github.com/puppi3-music/puppi3s-dj-tools" target="_blank" rel="noopener">puppi3's DJ tools</a> by DJ Puppi3. Rekordbox sticks are made with <a href="https://github.com/chrisle/rbxport" target="_blank" rel="noopener">rbxport</a> by Chris Le. Type: Inter, Space Grotesk and IBM Plex Mono (SIL Open Font License). dubplate is free software (AGPL-3.0).</p>
       </div>
       <div class="row savebar" id="savebar"><button class="primary" id="setsave">Save settings</button><span id="setmsg" class="small"></span></div>
     </section>
@@ -922,7 +951,7 @@ async function playedUI(s){const el=$('#st_played');if(!el)return;
  if(VIEW!=='sticks'||STICK!==s||!el.isConnected)return;
  if(r.error){el.innerHTML=`<p class="err">${esc(r.error)}</p>`;return}
  const h=r.history||[],line=x=>x.artist?`${x.artist} - ${x.title}`:x.title;
- if(!h.length){el.textContent='Nothing yet. Pioneer decks keep a history of what they play from a stick, on the stick: after a gig, each session shows up here, to copy as a tracklist, save as a playlist or open as a Set.';return}
+ if(!h.length){el.innerHTML='<p class="small emptymark">Nothing yet. Pioneer decks keep a history of what they play from a stick, on the stick: after a gig, each session shows up here, to copy as a tracklist, save as a playlist or open as a Set.</p>';return}
  el.innerHTML=h.map((p,k)=>`<div class="played" data-k="${k}"><div><b>${esc(p.name)}</b> · ${plural(p.songs.length,'song')}</div>
   <div class="row"><button type="button" class="mini" data-act="copy">Copy tracklist</button><button type="button" class="mini" data-act="set">Open as a Set</button><span>Save as</span><button type="button" class="mini" data-act="m3u8" title="For Mixxx (Import Playlist) or any app">.m3u8</button><button type="button" class="mini" data-act="nml">Traktor .nml</button><button type="button" class="mini" data-act="xml">rekordbox .xml</button></div>
   <details><summary>The songs</summary><ol>${p.songs.map(x=>`<li>${esc(line(x))}</li>`).join('')}</ol></details><div class="pmsg"></div></div>`).join('');
@@ -1119,7 +1148,7 @@ function drawLibTable(){const r=LIB,hy=r.hyped>0||!!$('#hypef').value,col=(k,t,c
  $('#libres').innerHTML=LIBROWS.length?`<table class="plain libt"><thead><tr><th class="c-play"></th>${col('title','Song','c-song')}${col('bpm','BPM','c-bpm')}${col('key','Key','c-key')}${hy?col('hype','Hype','c-hype'):''}${col('lufs','Loudness','c-lufs full-only')}${col('cut','<span title="Where the sound stops. An MP3 encoder cuts the highs off: a sharp stop below 19 kHz is suspect.">Highs</span>','c-highs full-only')}${col('secs','Length','c-len')}</tr></thead><tbody>`+
   LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td class="c-song" title="${esc([x.artist,x.title].filter(Boolean).join(' – '))}">${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.genre_differs?` <span class="tag intk" title="${esc('Found online: '+x.online.genres.join(', '))}">genre differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
    `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs full-only">${fmtLufs(x.lufs)}</td><td class="small c-highs full-only">${highs(x)}</td><td class="small c-len">${fmtSecs(x.secs)}</td></tr>`).join('')+'</tbody></table>'
-  :`<p class="small">${r.total?'No songs match.':'Your library is empty, or still being read.'}</p>`;
+  :`<p class="small emptymark">${r.total?'No songs match.':'Your library is empty, or still being read.'}</p>`;
  $('#libcount').textContent=r.matched?`${LIBROWS.length.toLocaleString()} of ${r.matched.toLocaleString()} songs`:'';
  // a filter narrows the list: its songs' tags can be changed together (not the whole library at once)
  const tg=$('#libtags');tg.classList.toggle('hidden',!(r.matched>1&&r.matched<=1000&&r.matched<r.total));tg.textContent=`Edit tags of these ${r.matched.toLocaleString()} songs…`;
@@ -1625,7 +1654,7 @@ async function stickQuality(again){if(!$('#st_quality'))return;
 // Sticks: what's on the chosen stick, what the decks played, its backups. Putting a set or a
 // folder on it is in Set → Where to → USB stick
 function drawStick(){const s=STICK,m=$('#stickmain');
- if(!s){m.innerHTML='<section class="card"><p class="small" style="margin:0">Plug in a USB stick and pick it on the left, or choose a folder to use as one.</p></section>';return}
+ if(!s){m.innerHTML='<section class="card"><p class="small emptymark">Plug in a USB stick and pick it on the left, or choose a folder to use as one.</p></section>';return}
  m.innerHTML=`<section class="card"><div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:8px"><h2 class="panelh" style="margin:0;overflow-wrap:anywhere">${esc(s.name)}</h2><span class="row"><button type="button" data-put="set" title="Set → Where to → USB stick, with this stick">Put a set on it…</button><button type="button" data-put="folder" title="A whole folder of songs, no list needed">Put a folder on it…</button></span></div>
    ${s.warning?`<div class="banner ${s.warning.bad?'bad':'warn'}" style="margin:0 0 12px">⚠ ${esc(s.warning.text)} <button type="button" class="tip" data-tip="${esc(FMTTIP)}">?</button>${s.format&&!(s.format.fs.startsWith('FAT')&&s.format.map!=='GPT')?' <button type="button" id="st_fmt">Format this stick as FAT32 (MBR)…</button>':''}</div>`:''}
    <p style="margin:0 0 6px">${[s.rekordbox?plural(s.playlists.length,'playlist'):'',s.rekordbox?plural(s.tracks,'song'):'',s.sets.length?plural(s.sets.length,'set folder'):''].filter(Boolean).join(' · ')||'Nothing from dubplate on it yet'}</p>
@@ -1804,7 +1833,7 @@ function renderSoul(){const rows=[];RESULTS.forEach((r,i)=>{const S=SOUL[i],Ds=d
  $('#soulsub').innerHTML=!on?'Not connected yet: set up slskd in <a href="#settings" data-goto="soul">Settings → Soulseek</a>.':rows.length?`${plural(rows.length,'song')} from ${esc(LISTNAME)}${c.waiting?' · searched one at a time, as slskd allows':''}`:'';
  $('#soultiles').innerHTML=`<div class="tile acc ${c.searching?'':'zero'}"><b>${c.searching}</b><span>searching now</span></div><div class="tile ${c.waiting?'':'zero'}"><b>${c.waiting}</b><span>waiting their turn</span></div>`+
   `<div class="tile ok ${c.down+c.found+c.done?'':'zero'}"><b>${c.down}</b><span>downloading${c.found?` · ${c.found} found, pick in Set`:''}${c.done?` · ${c.done} done`:''}</span></div><div class="tile warn ${c.none?'':'zero'}"><b>${c.none}</b><span>nothing (right) found</span></div>`;
- $('#soultiles').classList.toggle('hidden',!rows.length);$('#soulcard').classList.toggle('hidden',!rows.length&&!on);
+ $('#soultiles').classList.toggle('hidden',!rows.length);$('#soulcard').classList.remove('hidden');
  $('#soulbody').closest('.tablewrap').classList.toggle('hidden',!rows.length);
  $('#soulstop').classList.toggle('hidden',!c.waiting);
  $('#soulbody').innerHTML=rows.map(({r,i,S,Ds})=>{const st=[],file=[];
@@ -1817,7 +1846,7 @@ function renderSoul(){const rows=[];RESULTS.forEach((r,i)=>{const S=SOUL[i],Ds=d
    else if(S.sel.length||!busyDown(r)){const k=S.cands[S.sel[0]??0];s=S.sel.length?`${plural(S.sel.length,'file')} ticked to download (in Set)`:`${plural(S.cands.length,'file')} found: pick in Set`;f=`<span class="small">${esc(k.quality)} · ${esc(k.name)} · ${mb(k.size)}</span>`}
    if(s){st.push(s);file.push(f)}}
   return `<tr><td>${esc(r.label)}</td><td>${st.map(x=>`<div>${x}</div>`).join('')}</td><td>${file.map(x=>`<div>${x||'&nbsp;'}</div>`).join('')}</td></tr>`}).join('');
- $('#soulempty').innerHTML=rows.length?'':on?'Nothing searched yet. In <a href="#set">Set</a>, click <b>🔎 Find on Soulseek</b> for songs that weren\'t found.':''}
+ $('#soulempty').classList.toggle('emptymark',!rows.length);$('#soulempty').innerHTML=rows.length?'':on?'Nothing searched yet. In <a href="#set">Set</a>, click <b>🔎 Find on Soulseek</b> for songs that weren\'t found.':'Songs you look for on Soulseek show up here, with what was found and what downloaded.'}
 $('#soulstop').onclick=async()=>{$('#soulstop').disabled=true;try{await api('/api/slskd/search/stop',{})}finally{$('#soulstop').disabled=false}};
 // every ticked file of the set that isn't asked for yet: [row, file]
 function wanted(){const out=[];for(const [i,S] of Object.entries(SOUL)){const r=RESULTS[i];if(!r||S.none||S.state!=='done')continue;
@@ -2199,16 +2228,16 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  <div class="drwho">${UI.covers?`<img class="cover" src="/api/cover?path=${encodeURIComponent(x.path)}${COVERV?'&v='+COVERV:''}" alt="" onerror="this.remove()">`:''}<div class="small">${[x.artist,x.album].filter(Boolean).map(esc).join(' · ')}</div></div>
  ${needs.length?`<div class="needs"><b>Needs a look</b><ul>${needs.map(n=>`<li>${n}</li>`).join('')}</ul></div>`:''}
  <dl class="kv" style="margin-top:12px">
-  <dt>BPM</dt><dd>${fmtBpm(x.bpm)||'–'}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}</dd>
+  <dt>BPM</dt><dd class="n">${fmtBpm(x.bpm)||'–'}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}</dd>
   <dt>Key</dt><dd>${x.camelot?`${keyChip(x.camelot)} ${ki&&KEYNOTE!=='musical'?esc(ki.long):''}`:'–'}${x.tk_key?` <span class="small">· ${app} ${tkc?keyChip(tkc):esc(x.tk_key)}</span>`:''}</dd>
-  <dt>Loudness</dt><dd>${x.lufs!=null?fmtLufs(x.lufs)+(x.lra!=null?` <span class="small">· range ${x.lra.toFixed(1)} LU</span>`:''):'–'}</dd>
-  <dt>Length</dt><dd>${fmtSecs(x.secs)||'–'}</dd>
+  <dt>Loudness</dt><dd class="n">${x.lufs!=null?fmtLufs(x.lufs)+(x.lra!=null?` <span class="small">· range ${x.lra.toFixed(1)} LU</span>`:''):'–'}</dd>
+  <dt>Length</dt><dd class="n">${fmtSecs(x.secs)||'–'}</dd>
   ${x.suspect||x.cut!=null?`<dt>Highs</dt><dd>${x.suspect?`<span style="color:var(--warn)">⚠ Suspect: ${esc(x.suspect)}.</span>`:x.cut?`The sound stops at ${kHz(x.cut)}.`:'No sharp cut: the sound goes on to the top.'}${x.kbps?` <span class="small">· ${x.kbps} kbps</span>`:''}</dd>`:''}
   ${x.genre_shown?`<dt>Genre</dt><dd>${esc(x.genre_shown)}</dd>`:''}
   ${x.online?`<dt>Online</dt><dd>${x.online.genres.length?`${esc(x.online.genres.join(', '))} <span class="small">· ${esc(x.online.from.join(', '))}, for its ${x.online.level}</span>`:'<span class="small">nothing found</span>'}</dd>`:''}
   ${x.app&&(x.tk_color||x.tk_hype||x.tk_rating)?`<dt>${app}</dt><dd>${x.tk_color?cdot(x.tk_color)+COLORS[x.tk_color]+' ':''}${x.tk_hype?`${hypeChip(x.tk_hype)} hype `:''}${stars(x.tk_rating)}</dd>`:''}
-  <dt>File</dt><dd><span class="fmt" style="margin:0">${esc(x.ext.toUpperCase())}</span> ${kb(x.size)}<div class="path">${esc(x.rel)}</div></dd>
-  ${x.tk_cues?`<dt>Cues</dt><dd>${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
+  <dt>File</dt><dd class="n"><span class="fmt" style="margin:0">${esc(x.ext.toUpperCase())}</span> ${kb(x.size)}<div class="path">${esc(x.rel)}</div></dd>
+  ${x.tk_cues?`<dt>Cues</dt><dd class="n">${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
  </dl>
  ${x.app&&(x.tk_color||x.tk_rating||x.genre_shown)?`<p class="small">${app}'s colour, stars, genre and comment go on rekordbox sticks too.</p>`:''}
  <div class="row" style="margin-top:10px"><button type="button" class="play big" data-play="${esc(x.path)}" data-label="Listen">▶ Listen</button>${TAGEXT.test(x.path)?'<button type="button" data-tagedit title="Change its title, artist, album, genre, year, track, comment or label in the file">Edit tags…</button>':''}</div>
@@ -2323,7 +2352,7 @@ function setKeys(v){const s=$('#set_keynote');s.value=v;s.dispatchEvent(new Even
 function vmenuDraw(){const th=store.get('theme')||'',seg=(a,v,on,l)=>`<button type="button" data-${a}="${v}" class="${on?'on':''}" aria-pressed="${on}">${l}</button>`;
  $('#vmenu').innerHTML=`<h4>Show</h4><div class="seg">${seg('vsimple','1',UI.simple,'Simple')}${seg('vsimple','0',!UI.simple,'Full')}</div><p class="small" style="margin:6px 0 0">Simple leaves out the Duplicates tab and the Loudness and Highs columns, and folds rarely used cards (genres online, songs that fit, what the decks played) under Details at the bottom of the page.</p>
  <h4>Rows</h4><label class="small"><input type="checkbox" id="vcompact" ${UI.compact?'checked':''}> Compact rows</label><br><label class="small"><input type="checkbox" id="vcovers" ${UI.covers?'checked':''}> Cover art in the song panel</label>
- <h4>Theme</h4><div class="seg">${seg('vtheme','',!th,'Automatic')}${seg('vtheme','light',th==='light','Light')}${seg('vtheme','dark',th==='dark','Dark')}</div>
+ <h4>Theme</h4><div class="seg">${seg('vtheme','',!th||th==='dark','Night')}${seg('vtheme','light',th==='light','Day')}${seg('vtheme','auto',th==='auto','Automatic')}</div>
  <h4>Keys</h4><div class="seg">${seg('vkeys','camelot',KEYNOTE==='camelot','Camelot 8A')}${seg('vkeys','open',KEYNOTE==='open','Open Key 1m')}${seg('vkeys','musical',KEYNOTE==='musical','Am')}</div><p class="small" style="margin:6px 0 0">Every key on the page shows this way. Filters and Ctrl+K take any of them.</p><h4>Changes</h4><button type="button" data-changes="1">Recent changes and undo…</button>`}
 function vmenuClose(){$('#vmenu').classList.add('hidden');$('#viewbtn').setAttribute('aria-expanded','false')}
 $('#viewbtn').onclick=e=>{e.stopPropagation();const m=$('#vmenu');if(!m.classList.contains('hidden')){vmenuClose();return}vmenuDraw();m.classList.remove('hidden');$('#viewbtn').setAttribute('aria-expanded','true')};
@@ -2357,7 +2386,7 @@ function palActions(){return [
  {label:UI.covers?'Hide cover art':'Show cover art',hint:'View',run:()=>{setUI('covers',!UI.covers);if(LIBSEL)drawDrawer(LIBSEL)}},
  {label:UI.simple?'Full view':'Simple view',hint:'View',run:()=>setUI('simple',!UI.simple)},
  {label:UI.compact?'Roomy rows':'Compact rows',hint:'View',run:()=>setUI('compact',!UI.compact)},
- ...[['','Automatic theme'],['light','Light theme'],['dark','Dark theme']].map(([v,l])=>({label:l,hint:'View',off:(store.get('theme')||'')===v,run:()=>setTheme(v)})),
+ ...[['','Night theme'],['light','Day theme'],['auto','Automatic theme']].map(([v,l])=>({label:l,hint:'View',off:(store.get('theme')||'')===v,run:()=>setTheme(v)})),
  ...[['camelot','Keys as Camelot (8A)'],['open','Keys as Open Key (1m)'],['musical','Keys as musical names (Am)']].map(([v,l])=>({label:l,hint:'View',off:KEYNOTE===v,run:()=>setKeys(v)})),
  {label:DOCK.on?'Undock the song panel':'Dock the song panel',hint:'View',off:innerWidth<1200,run:()=>{DOCK.on=!DOCK.on;store.set('docked',DOCK.on?'1':'0');dockApply()}}]}
 function palOpen(){PAL.open=true;PAL.q='';PAL.k=0;PAL.songs=[];$('#palq').value='';$('#palette').classList.remove('hidden');palDraw();$('#palq').focus()}
@@ -2493,7 +2522,7 @@ async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;TE.wh
  if(r.error||!r.paths||!r.paths.length){body.innerHTML=`<p class="err" style="margin:0">${esc(r.error||r.why||'dubplate can\'t change the tags of these songs (MP3, FLAC, M4A, WAV and AIFF only).')}</p>`;return}
  TE.paths=r.paths;const one=r.paths.length===1;
  body.innerHTML=`<table class="plain"><tbody>${TEF.map(([f,l])=>{const x=r.fields[f]||{};return `<tr><th><label for="te_${f}">${l}</label></th><td><input type="text" id="te_${f}" data-f="${f}" value="${esc(x.value)}" data-was="${esc(x.value)}"${x.mixed?' placeholder="(differs: each song keeps its own)"':''} autocomplete="off" spellcheck="false" style="width:100%">${x.multi?'<div class="small">It holds more than one value: changed, it\'s written as one.</div>':''}</td></tr>`}).join('')}</tbody></table>
-  <div class="row" style="gap:12px;align-items:center;margin-top:10px"><span id="te_artbox" style="width:84px;height:84px;flex:none;border:1px solid var(--line);border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden">${one&&r.covers?`<img id="te_artimg" src="/api/cover?own=1&path=${encodeURIComponent(r.paths[0])}${COVERV?'&v='+COVERV:''}" alt="" style="width:100%;height:100%;object-fit:cover">`:'<span class="small">no cover</span>'}</span>
+  <div class="row" style="gap:12px;align-items:center;margin-top:10px"><span id="te_artbox" style="width:84px;height:84px;flex:none;border:1px solid var(--line);border-radius:2px;display:flex;align-items:center;justify-content:center;overflow:hidden">${one&&r.covers?`<img id="te_artimg" src="/api/cover?own=1&path=${encodeURIComponent(r.paths[0])}${COVERV?'&v='+COVERV:''}" alt="" style="width:100%;height:100%;object-fit:cover">`:'<span class="small">no cover</span>'}</span>
    <div style="min-width:0"><div><b>Cover art</b> <span class="small" id="te_artnote">${one?(r.covers?'':'None yet.'):`${r.covers} of ${plural(r.paths.length,'song')} have one.`}</span></div>
     <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="te_artfile">Use a picture file…</button><button type="button" id="te_artrm"${r.covers?'':' disabled'}>Remove</button><button type="button" id="te_artkeep" class="hidden">Keep as it is</button><input type="file" id="te_artin" accept="image/jpeg,image/png" hidden></div></div></div>
   ${r.n_skipped?`<p class="small">${plural(r.n_skipped,'song')} can't be changed here, so ${r.n_skipped>1?'they are':'it is'} left out${r.skipped.length?': '+r.skipped.map(esc).join(', ')+(r.n_skipped>r.skipped.length?', …':''):''}.</p>`:''}
@@ -2560,7 +2589,7 @@ function lkDraw(paths){const L=TE.look,body=$('#tebody'),foot=$('#tefoot');if(!L
    return `<div style="border-top:1px solid var(--line);padding:10px 0">
     <label style="cursor:pointer;display:flex;gap:8px;align-items:center"><input type="checkbox" data-lkon="${i}"${L.on[i]?' checked':''}${c?'':' disabled'}> <b>${esc(s.name)}</b></label>
     ${c?`<div class="row" style="margin:6px 0;gap:8px"><select data-lkc="${i}" style="flex:1;min-width:0">${s.cands.map((x,k)=>`<option value="${k}"${k===L.pick[i]?' selected':''}>${esc(x.what)} · ${esc(how(x))}</option>`).join('')}</select><a href="${esc(c.url)}" target="_blank" rel="noopener" class="small">open</a></div>
-     ${c.art&&!L.noart.has(c.art)&&L.take.has('cover')?`<div class="row" style="gap:10px;align-items:center;margin:0 0 6px" data-lkcov="${i}"><img src="/api/tags/art?release=${encodeURIComponent(c.art)}" alt="" loading="lazy" data-lkimg="${esc(c.art)}" style="width:64px;height:64px;object-fit:cover;border-radius:4px;border:1px solid var(--line)">
+     ${c.art&&!L.noart.has(c.art)&&L.take.has('cover')?`<div class="row" style="gap:10px;align-items:center;margin:0 0 6px" data-lkcov="${i}"><img src="/api/tags/art?release=${encodeURIComponent(c.art)}" alt="" loading="lazy" data-lkimg="${esc(c.art)}" style="width:64px;height:64px;object-fit:cover;border-radius:2px;border:1px solid var(--line)">
       <label style="cursor:pointer"><input type="checkbox" data-lkart="${i}"${L.art[i]?' checked':''}> Use this cover <span class="small">(${s.cover?'replaces the one it has':'it has none'})</span></label></div>`:''}
      ${rows?`<table class="plain"><tbody>${rows}</tbody></table>`:'<p class="small" style="margin:0">It already says all that.</p>'}`
     :`<p class="small" style="margin:4px 0 0">Nothing found${s.why?`: ${esc(s.why)}`:''}.</p>`}</div>`}).join('')+
@@ -2626,7 +2655,7 @@ async function changesDraw(){const b=$('#chbody');let r;try{r=await api('/api/ch
  b.innerHTML=r.changes.length?r.changes.map(c=>`<div class="chg ${c.undone?'undone':''}"><span class="small">${esc(when(c.at))}</span><div><span class="chw">${c.kind==='stick'?'🎛':c.kind==='tags'?'🏷':'📁'} ${esc(c.what)}</span><div class="small" style="overflow-wrap:anywhere">${esc(c.dest)}</div>`+
   (c.undone?`<div class="small">Undone ${esc(when(c.undone))}: ${esc(c.note)}.</div>`:c.kind==='stick'&&!c.backup?'<div class="small">The stick had no library before, so this one can\'t be undone.</div>':'')+
   (r.undo===c.id?undoOffer(c.id,c.kind,true):'')+'</div></div>').join('')
-  :'<p class="small">Nothing written yet. Copies into folders, sets put on sticks and tag changes show here, newest first.</p>'}
+  :'<p class="small emptymark">Nothing written yet. Copies into folders, sets put on sticks and tag changes show here, newest first.</p>'}
 function changesOpen(){$('#changes').classList.remove('hidden');$('#chbody').innerHTML='<p class="small">Loading…</p>';changesDraw();$('#chclose').focus()}
 function changesClose(){$('#changes').classList.add('hidden')}
 $('#changes').addEventListener('click',e=>{if(e.target.id==='chclose'||e.target===e.currentTarget)changesClose()});
@@ -2666,7 +2695,7 @@ function setSums(){if(!SET)return;const S=(k,v)=>{const e=$(`[data-sum="${k}"]`)
  const src=[($('#set_gmb').checked)&&'MusicBrainz',G.dc&&'Discogs',G.lf&&'Last.fm'].filter(Boolean);
  S('lookup',((SET.lookup||{}).ac?'By sound (AcoustID), or by artist and title':'By artist and title (no AcoustID key)')+(G.dc?' · Discogs too':''));
  S('genres',(src.length?`Looked up on ${src.join(', ')}`:'Not looked up online')+($('#set_out').checked?' · songs you don\'t have: on':''));
- S('display',`${{light:'Light',dark:'Dark'}[store.get('theme')||'']||'Automatic'} theme · keys like ${keyText('8A')}`);
+ S('display',`${{light:'Day',auto:'Automatic'}[store.get('theme')||'']||'Night'} theme · keys like ${keyText('8A')}`);
  S('updates',`${$('#ver').textContent}${$('#updauto').checked?' · checks by itself':''}`)}
 
 // ---- remembered: the Library's grouping, filters and sort (between visits). Back steps through
