@@ -494,6 +494,39 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 .needs>b{display:block;margin-bottom:2px}.needs ul{margin:0;padding-left:18px}.needs li{margin:3px 0}
 .dsec{margin-top:18px}.dsec h3{font-size:14.5px;margin:0 0 6px}
 .dsec .path{display:inline}
+/* the set sheet: a white page in its dialog, and the only thing printed while it's open */
+#shbody{background:#fff;padding:0}
+#sheetprint{display:none}
+@media print{
+ body.printsheet>*:not(#sheetprint){display:none!important}
+ body.printsheet #sheetprint{display:block!important;page:sheet}
+ html:has(body.printsheet),body.printsheet{background:#fff!important;height:auto!important;overflow:visible!important;margin:0!important;padding:0!important}
+}
+@page sheet{margin:14mm}
+/* the song panel's waveform: lows, mids and highs coloured as on the decks, the DJ app's cues on
+   top, 8-bar lines from its beat grid; a click listens from there */
+:root{--wlo:#3d6fe0;--wmid:#e8a33d;--whi:#f4f1ea;--cueink:#08080b}
+:root[data-theme=light]{--wlo:#2d5cc8;--wmid:#d08a1f;--whi:#3a3548;--cueink:#fff}
+@media (prefers-color-scheme:light){:root[data-theme=auto]{--wlo:#2d5cc8;--wmid:#d08a1f;--whi:#3a3548;--cueink:#fff}}
+.wv{position:relative;height:76px;margin:14px 0 6px;background:color-mix(in srgb,var(--ink) 5%,transparent);cursor:pointer;user-select:none;touch-action:none}
+.wv svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.wv .lo{fill:var(--wlo)}.wv .mi{fill:var(--wmid)}.wv .hi{fill:var(--whi)}
+.wv .bar{stroke:var(--ink);stroke-opacity:.22;stroke-width:1}
+.wv i{position:absolute;top:0;bottom:0;pointer-events:none;font-style:normal}
+.wv .played{left:0;background:color-mix(in srgb,var(--bg) 50%,transparent)}
+.wv .ph{width:2px;margin-left:-1px;background:var(--ink);top:-4px;bottom:-4px}
+.wv .cue{width:0;border-left:2px solid var(--c,var(--ok))}
+.wv .cue b{position:absolute;top:0;left:-2px;font:700 10px/14px var(--mono);padding:0 4px;background:var(--c,var(--ok));color:var(--ci,var(--cueink))}
+.wv .cue.mem{border-left:2px dashed var(--bad)}.wv .cue.load{border-left:2px dotted var(--warn)}
+.wv .loop{background:color-mix(in srgb,var(--c,var(--ok)) 28%,transparent);border-left:2px solid var(--c,var(--ok));border-right:2px solid var(--c,var(--ok))}
+.wv .loop b{position:absolute;top:0;left:-2px;font:700 10px/14px var(--mono);padding:0 4px;background:var(--c,var(--ok));color:var(--ci,var(--cueink))}
+.wv .hov{top:auto;bottom:calc(100% + 2px);transform:translateX(-50%);font-size:11px;line-height:1;padding:3px 5px;background:var(--card);border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+.wv.wait::after{content:'Drawing the waveform…';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute)}
+.wv.err{height:auto;min-height:0;padding:8px 10px;cursor:default;font-size:12.5px;color:var(--mute)}
+.wvcap{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--mute)}
+.wvcap .cueb{display:inline-flex;gap:5px;align-items:center;padding:2px 7px;font-size:12px;min-height:0}
+.wvcap .cueb .n{display:inline-block;min-width:14px;text-align:center;font-weight:700;color:var(--ci,var(--cueink));background:var(--c,var(--ok));padding:0 3px}
+.wvcap .cueb .n.mem{background:var(--bad)}.wvcap .cueb .n.load{background:var(--warn)}
 .wheel{display:block;margin:4px auto;max-width:100%;height:auto}
 .wheel text{font-size:9.5px;fill:var(--ink);pointer-events:none}
 .wheel path{cursor:pointer}.wheel path:hover{stroke:var(--ink)}
@@ -581,6 +614,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
   <div class="vhead">
     <div class="vtitle"><h1 id="setname" title="Click to rename it">Your set</h1><span class="small" id="setsub">Load a list of songs: dubplate finds them in your library.</span></div>
     <span class="viewmenu" id="mysetswrap"><button type="button" id="mysetsbtn" aria-haspopup="true" aria-expanded="false" title="Your saved sets: open one, start a new one, rename, copy or delete">Your sets ▾</button><div class="vmenu hidden" id="mysets"></div></span>
+    <button type="button" id="sheetbtn" class="hidden" title="The set in order, with each song's BPM, key, how it mixes in and when it starts: to print, or keep as a page">🖨 Set sheet</button>
     <ol class="steps" id="setsteps" aria-label="The steps"></ol>
     <span class="sp"></span>
     <span class="preferbox"><label class="preferlabel">Prefer <select id="prefer"><option value="flac">FLAC</option><option value="mp3">MP3</option><option value="any">Either one</option></select></label><button type="button" class="tip" data-tip="When your library has the same song in more than one format, which copy to use. FLAC sounds best but is bigger. MP3 plays on everything. (For a USB stick, FLAC is converted for the decks anyway.) The original album version is always preferred over live recordings and compilations.">?</button></span><button id="loadbtn">Load a list…</button><button id="pastebtn">Paste songs</button><button id="traktorbtn" class="hidden">From Traktor…</button><button id="mixxxbtn" class="hidden">From Mixxx…</button><button id="seratobtn" class="hidden">From Serato…</button><button id="rekordboxbtn" class="hidden">From rekordbox…</button><button id="virtualdjbtn" class="hidden">From VirtualDJ…</button><button id="enginebtn" class="hidden">From Engine DJ…</button>
@@ -941,6 +975,10 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
 <div class="modal hidden" id="fmtdlg" role="dialog" aria-modal="true" aria-labelledby="fmttitle"><div class="modalbox"><header><h2 id="fmttitle">Format this stick as FAT32 (MBR)</h2><p class="small" style="margin:4px 0 0">The format every deck and every computer reads.</p></header><div class="modalbody" id="fmtbody"></div><footer id="fmtfoot"></footer></div></div>
 <div class="modal hidden" id="tagdlg" role="dialog" aria-modal="true" aria-labelledby="tetitle"><div class="modalbox" style="width:min(640px,100%)"><header><h2 id="tetitle">Edit tags</h2><p class="small" id="tesub" style="margin:4px 0 0"></p></header><div class="modalbody" id="tebody"></div><footer id="tefoot"></footer></div></div>
 <div class="modal hidden" id="changes" role="dialog" aria-modal="true" aria-label="Recent changes"><div class="modalbox"><header><h2>Recent changes</h2><p class="small" style="margin:4px 0 0">What dubplate wrote into folders, onto sticks and into songs' tags, newest first. Undo takes back the newest one.</p></header><div class="modalbody" id="chbody"></div><footer><span class="sp"></span><button type="button" id="chclose">Close</button></footer></div></div>
+<div class="modal hidden" id="sheetdlg" role="dialog" aria-modal="true" aria-labelledby="shtitle"><div class="modalbox" style="width:min(1000px,100%)"><header><h2 id="shtitle">Set sheet</h2><p class="small" style="margin:4px 0 0">The set in order, with each song's BPM, key, how it mixes in from the one before and when it starts. Print it (or print to PDF), or keep it as a page.</p>
+ <div class="row" style="gap:16px;margin-top:8px;flex-wrap:wrap"><label class="small">The set starts at <input type="time" id="shstart"></label><label class="small"><input type="checkbox" id="shnotes"> Room for notes</label></div></header>
+ <div class="modalbody" id="shbody"></div><footer><span class="sp"></span><button type="button" id="shsave">Save as a page</button><button type="button" class="primary" id="shprint">Print…</button><button type="button" id="shclose">Close</button></footer></div></div>
+<div id="sheetprint"></div>
 <div id="tipbox" class="hidden" role="tooltip"></div>
 <audio id="audio"></audio>
 <script>
@@ -1109,7 +1147,7 @@ const genreChip=g=>g?` <span class="genre" title="${esc(g)}">${esc(g)}</span>`:'
 // while it plays; a press on it stops it (also while loading), a press on another song switches
 const PLAY={path:null,state:''};
 function syncPlay(){$$('.play[data-play]').forEach(b=>{const on=!!PLAY.state&&b.dataset.play===PLAY.path,lab=on?(PLAY.state==='loading'?'…':'❚❚'):'▶';
- const t=b.dataset.label?lab+' '+b.dataset.label:lab;if(b.textContent!==t)b.textContent=t;b.classList.toggle('on',on);b.title=on?(PLAY.state==='loading'?'Loading… (press to stop)':'Stop'):'Listen'})}
+ const t=b.dataset.label?lab+' '+b.dataset.label:lab;if(b.textContent!==t)b.textContent=t;b.classList.toggle('on',on);b.title=on?(PLAY.state==='loading'?'Loading… (press to stop)':'Stop'):'Listen'});waveTick()}
 function playToggle(t){const au=$('#audio'),p=t.dataset.play;
  if(PLAY.path===p&&PLAY.state){PLAY.state='';au.pause();syncPlay();return}
  PLAY.path=p;PLAY.state='loading';syncPlay();au.src='/api/play?path='+encodeURIComponent(p);
@@ -1121,7 +1159,7 @@ function playToggle(t){const au=$('#audio'),p=t.dataset.play;
  au.addEventListener('error',()=>{if(PLAY.state){PLAY.state='';syncPlay()}})}
 
 // ---- Library: BPM, key and loudness for every song, browsed by artist, album, genre, folder, key or colour
-const fmtSecs=s=>s?`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`:'';
+const fmtSecs=s=>{s=Math.round(s||0);return s?`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:''};
 const fmtLufs=l=>l==null?'':l.toFixed(1)+' LUFS';
 // 120, 122.5: a decimal only where there is one
 const fmtBpm=b=>{if(!b)return '';const r=Math.round(b*10)/10;return r%1?r.toFixed(1):String(r)};
@@ -1310,6 +1348,7 @@ function loadFile(f){LISTNAME=f.name.replace(/\.[^.]+$/,'');const r=new FileRead
 function setHead(){const open=setOpen(),h=$('#setname');if(h)h.textContent=open?LISTNAME:'Your set';
  if(open)$('#setsub').textContent=setSub();
  $('#listcard').classList.toggle('hidden',open&&!PASTEOPEN);$('#v_set').classList.toggle('haslist',open);const fo=!open&&WT==='stick'&&!!ADD.src;$('#results').classList.toggle('hidden',!open&&!fo);$('#results').classList.toggle('nolist',!open);$('#setmain').classList.toggle('hidden',!open);
+ $('#sheetbtn').classList.toggle('hidden',!open||!RESULTS.length);
  const u=MS.undo[MS.undo.length-1];$('#setundo').classList.toggle('hidden',!u);if(u)$('#setundo').title=`Undo: ${u.what} (Ctrl+Z)`;if(!open)mySetsCard();
  $('#pastebtn').textContent=PASTEOPEN&&!$('#pastebox').classList.contains('hidden')?'Hide the paste box':'Paste songs';drawSteps();fitApply()}
 async function match(req,keep){const fresh=req!==window.LAST,selAt=RESULTS.indexOf(MS.sel),was=window.LAST;if(fresh&&MS.t)setSave(true);
@@ -1604,21 +1643,73 @@ function setSelDraw(){const i=RESULTS.indexOf(MS.sel);$$('#tbody tr.sel').forEac
 // time counts) and key on the Camelot wheel (the same, next to it, two steps, far)
 function camStep(a,b){const A=/^(1[0-2]|[1-9])([AB])$/.exec(a||''),B=/^(1[0-2]|[1-9])([AB])$/.exec(b||'');if(!A||!B)return null;
  const d=Math.min((+A[1]-+B[1]+12)%12,(+B[1]-+A[1]+12)%12);return A[2]===B[2]?(d===0?0:d===1?1:d===2?2:3):(d===0?1:d===1?2:3)}
-function mixCell(i){if(!i)return '';const A=RESULTS[i-1],B=RESULTS[i],fa=A.file&&FACTS[A.file.path],fb=B.file&&FACTS[B.file.path];
- if(!fa||!fb||!fa.bpm||!fb.bpm)return `<span class="small mixna" title="${!A.file||!B.file?'A song that isn\'t found has no BPM or key':'Not analysed yet: analyse your library in the Library view to see how they mix'}">–</span>`;
+function mixInfo(i){if(!i)return null;const A=RESULTS[i-1],B=RESULTS[i],fa=A.file&&FACTS[A.file.path],fb=B.file&&FACTS[B.file.path];
+ if(!fa||!fb||!fa.bpm||!fb.bpm)return {na:!A.file||!B.file?'A song that isn\'t found has no BPM or key':'Not analysed yet: analyse your library in the Library view to see how they mix'};
  let pct=(fb.bpm-fa.bpm)/fa.bpm*100,half='';
  if(Math.abs(pct)>25)for(const [m,t] of [[2,'×2 '],[.5,'½ ']]){const p=(fb.bpm-fa.bpm*m)/(fa.bpm*m)*100;if(Math.abs(p)<=6){pct=p;half=t}}
  const ap=Math.abs(pct),tl=ap<=3?0:ap<=6?1:2,ks=camStep(fa.camelot,fb.camelot),kl=ks==null?0:ks<=1?0:ks===2?1:2,cls=['ok','warn','bad'][Math.max(tl,kl)];
  const pt=`${half}${pct>=0?'+':'−'}${ap.toFixed(ap<10?1:0)}%`;
  const tip=`From the song before: ${fmtBpm(fa.bpm)} → ${fmtBpm(fb.bpm)} BPM (${pt.trim()}${half?', double or half time':''}): ${['an easy blend','a stretch: bring the tempo over in a longer mix','a big jump: a cut, a break or an echo out works better'][tl]}.`+
   (ks==null?' Key: not known for both.':` Key ${keyText(fa.camelot)} → ${keyText(fb.camelot)}: ${['the same key','next to it on the wheel, mixes smoothly','two steps on the wheel: a stretch','far apart on the wheel: they may clash'][ks]}.`);
- return `<span class="mix" title="${esc(tip)}"><i class="dot ${cls}"></i>${pt}${ks==null?'':` <span class="mk">${esc(keyText(fa.camelot))}→${esc(keyText(fb.camelot))}</span>`}</span>`}
+ // in a few words, for the set sheet
+ const word=tl===2&&kl===2?'tempo jump, keys may clash':tl===2?'tempo jump: cut or echo out':kl===2?'keys may clash':Math.max(tl,kl)?'a stretch: longer mix':'easy blend';
+ return {cls,pt,tip,word,keys:ks==null?'':`${keyText(fa.camelot)}→${keyText(fb.camelot)}`}}
+function mixCell(i){const m=mixInfo(i);if(!m)return '';if(m.na)return `<span class="small mixna" title="${esc(m.na)}">–</span>`;
+ return `<span class="mix" title="${esc(m.tip)}"><i class="dot ${m.cls}"></i>${m.pt}${m.keys?` <span class="mk">${esc(m.keys)}</span>`:''}</span>`}
 // when each song starts (the lengths before it added up; a song with no length yet makes it "at least")
 const hms=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 function setTimes(){let t=0,u=0;const at=RESULTS.map(r=>{const o={t,u},f=r.file&&FACTS[r.file.path];if(f&&f.secs)t+=f.secs;else u++;return o});return {at,t,u}}
 const startCell=o=>`<span class="n" ${o.u?`title="At least: ${plural(o.u,'song')} before it ${o.u===1?'has':'have'} no length yet (not found, or not analysed)"`:''}>${hms(o.t)}${o.u?'+':''}</span>`;
 function setSub(){const n=RESULTS.length;if(!n)return 'No songs yet: add some with the box below.';const T=setTimes(),m=Math.round(T.t/60);
  return `${plural(n,'song')}${T.t?` · ${m>=60?`${Math.floor(m/60)} h ${m%60} min`:`${m} min`}${T.u?` + ${plural(T.u,'song')} with no length yet`:''}`:''}`}
+
+// ---- the set sheet: the set as built, in order, with BPM, key, the Mix hint and when each song
+// starts (from 0:00, or from a clock time); printed alone, or saved as a page of its own
+const SHEETCSS=`.sheet{font:13px/1.35 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;background:#fff;padding:26px 30px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.sheet h1{font-size:22px;line-height:1.2;margin:0 0 3px;color:#111;font-weight:700}.sheet .sub{color:#555;margin:0 0 14px;font-size:12.5px}
+.sheet table{width:100%;border-collapse:collapse;table-layout:auto;font-size:13px}
+.sheet th{text-align:left;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:#555;border-bottom:1.5px solid #111;padding:4px 6px;white-space:nowrap}
+.sheet td{border-bottom:1px solid #d4d4d4;padding:6px;vertical-align:top;color:#111;overflow-wrap:anywhere}
+.sheet tr{break-inside:avoid}.sheet thead{display:table-header-group}
+.sheet .n{font-variant-numeric:tabular-nums;white-space:nowrap}.sheet .num{color:#777;width:1%}
+.sheet .t{font-weight:600}.sheet .a{color:#555;font-size:12px}
+.sheet .miss .t,.sheet .miss .a{color:#8a8a8a}.sheet .flag{font-size:11px;font-weight:400;color:#8a8a8a}
+.sheet .mix{white-space:nowrap}.sheet .mix .w{display:block;font-size:11px;color:#555;white-space:normal}
+.sheet .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.sheet .ok{background:#1c7550}.sheet .warn{background:#c08a00}.sheet .bad{background:#b0223e}
+.sheet .notes{width:24%}.sheet .foot{margin-top:12px;color:#666;font-size:11px}
+@media print{.sheet{padding:0}}`;
+document.head.insertAdjacentHTML('beforeend',`<style>${SHEETCSS}</style>`);
+function sheetHtml(){const T=setTimes(),st=$('#shstart').value,notes=$('#shnotes').checked,m=/^(\d\d):(\d\d)/.exec(st||'');
+ const clock=s=>{const d=new Date(2000,0,1,+m[1],+m[2],Math.round(s));return d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
+ const day=new Date().toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'}),mins=Math.round(T.t/60);
+ const rows=RESULTS.map((r,i)=>{const a=r.ask||{},f=r.file,x=f&&FACTS[f.path],mi=mixInfo(i),at=T.at[i];
+  const title=(f&&f.title)||a.title||r.label||'',artist=(f&&f.artist)||a.artist||'';
+  const flag=!f||r.status==='missing'?'not in your library':r.status==='version'?'another version':r.status==='guess'?'best guess':'';
+  return `<tr class="${!f||r.status==='missing'?'miss':''}"><td class="n num">${i+1}</td><td class="n">${m?clock(at.t):hms(at.t)}${at.u?'+':''}</td>`+
+   `<td><div class="t">${esc(title)}${flag?` <span class="flag">· ${flag}</span>`:''}</div>${artist?`<div class="a">${esc(artist)}</div>`:''}</td>`+
+   `<td class="n">${x&&x.bpm?fmtBpm(x.bpm):'–'}</td><td class="n">${x&&x.camelot?esc(keyText(x.camelot)):'–'}</td>`+
+   `<td class="mix">${!mi?'<span class="a">first</span>':mi.na?'–':`<i class="dot ${mi.cls}"></i>${esc(mi.pt)}${mi.keys?' · '+esc(mi.keys):''}<span class="w">${esc(mi.word)}</span>`}</td>`+
+   `<td class="n">${x&&x.secs?fmtSecs(x.secs):'–'}</td>${notes?'<td class="notes"></td>':''}</tr>`}).join('');
+ const unknown=T.at.some(o=>o.u)||T.u;
+ return `<div class="sheet"><h1>${esc(LISTNAME)}</h1><p class="sub">${plural(RESULTS.length,'song')}${T.t?` · ${mins>=60?`${Math.floor(mins/60)} h ${mins%60} min`:`${mins} min`}${T.u?'+':''}`:''}${m?` · from ${clock(0)}${T.t?` to about ${clock(T.t)}`:''}`:''} · ${esc(day)}</p>`+
+  `<table><thead><tr><th>#</th><th>${m?'Time':'Starts'}</th><th>Song</th><th>BPM</th><th>Key</th><th>Mix in</th><th>Length</th>${notes?'<th>Notes</th>':''}</tr></thead><tbody>${rows}</tbody></table>`+
+  `<p class="foot">Start times add up each song played to the end: mixing in early brings the next ones sooner.${unknown?' + : a song before it has no length yet (not found, or not analysed).':''} Mix in: the tempo change from the song before, and its key next to the one before.</p></div>`}
+function sheetDraw(){$('#shbody').innerHTML=sheetHtml()}
+function sheetOpen(){if(!RESULTS.length)return;$('#shstart').value=store.get('sheet_start')||'';$('#shnotes').checked=store.get('sheet_notes')==='1';
+ $('#sheetdlg').classList.remove('hidden');sheetDraw();$('#shprint').focus()}
+function sheetClose(){$('#sheetdlg').classList.add('hidden');$('#sheetprint').innerHTML=''}
+const sheetUp=()=>!$('#sheetdlg').classList.contains('hidden');
+$('#sheetbtn').onclick=sheetOpen;$('#shclose').onclick=sheetClose;
+$('#sheetdlg').onclick=e=>{if(e.target.id==='sheetdlg')sheetClose()};
+$('#shstart').oninput=$('#shnotes').onchange=()=>{store.set('sheet_start',$('#shstart').value);store.set('sheet_notes',$('#shnotes').checked?'1':'0');sheetDraw()};
+// printing while the sheet is open prints the sheet alone (Ctrl+P too)
+addEventListener('beforeprint',()=>{if(!sheetUp())return;$('#sheetprint').innerHTML=sheetHtml();document.body.classList.add('printsheet')});
+addEventListener('afterprint',()=>{document.body.classList.remove('printsheet');$('#sheetprint').innerHTML=''});
+$('#shprint').onclick=()=>print();
+$('#shsave').onclick=()=>{const name=(LISTNAME||'set').replace(/[\\/:*?"<>|\u0000-\u001f]+/g,' ').trim()||'set';
+ const doc=`<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(LISTNAME)} · set sheet</title><style>body{margin:0;background:#fff}${SHEETCSS}</style></head><body>${sheetHtml()}</body></html>`;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([doc],{type:'text/html'}));a.download=name+' - set sheet.html';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
 
 // ---- Your sets: the menu at the top of Set, and the list on the empty Set
 async function mySetsLoad(){if(MS.list)return MS.list;if(!MS.listing)MS.listing=api('/api/sets').catch(()=>({sets:[],copied:[],error:'dubplate didn\'t answer.'})).then(r=>{MS.listing=null;MS.list=r;return r});return MS.listing}
@@ -1714,7 +1805,7 @@ $('#tbody').addEventListener('dragend',()=>{MS.drag=null;dropClear();redrawLater
 
 // ---- the keyboard in Set: ↑ ↓ go through the songs (their panel follows), Alt+↑ ↓ move the song
 // picked, Delete takes it out, Ctrl+Z puts back the last change
-function setKeyNav(e){if(VIEW!=='set'||PAL.open||RV.res||TE.open||!$('#changes').classList.contains('hidden'))return false;
+function setKeyNav(e){if(VIEW!=='set'||PAL.open||RV.res||TE.open||!$('#changes').classList.contains('hidden')||sheetUp())return false;
  const a=document.activeElement||document.body,tag=a.tagName||'';if(/^(INPUT|TEXTAREA|SELECT)$/.test(tag)||a.isContentEditable)return false;
  const k=e.key,i=RESULTS.indexOf(MS.sel);
  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&k.toLowerCase()==='z'){if(!MS.undo.length)return false;e.preventDefault();setUndo();return true}
@@ -2564,6 +2655,7 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  <div class="dfull hidden" id="drfull">${esc(x.title||x.rel)}</div>
  <div class="drwho">${UI.covers?`<img class="cover" src="/api/cover?path=${encodeURIComponent(x.path)}${COVERV?'&v='+COVERV:''}" alt="" onerror="this.remove()">`:''}<div class="small">${[x.artist,x.album].filter(Boolean).map(esc).join(' · ')}</div></div>
  ${needs.length?`<div class="needs"><b>Needs a look</b><ul>${needs.map(n=>`<li>${n}</li>`).join('')}</ul></div>`:''}
+ ${x.error?'':'<div class="wv wait" id="drwave" role="img" aria-label="The song\'s waveform"></div><div class="wvcap" id="drcues"></div>'}
  <dl class="kv" style="margin-top:12px">
   <dt>BPM</dt><dd class="n">${fmtBpm(x.bpm)||'–'}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}</dd>
   <dt>Key</dt><dd>${x.camelot?`${keyChip(x.camelot)} ${ki&&KEYNOTE!=='musical'?esc(ki.long):''}`:'–'}${x.tk_key?` <span class="small">· ${app} ${tkc?keyChip(tkc):esc(x.tk_key)}</span>`:''}</dd>
@@ -2588,7 +2680,50 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
   const err=await genCheck({paths:[x.path],again:true},x.path);if(err){dg.textContent='check its genre online';dg.title=err}};
  // one line for the name; the whole name under it when it's cut
  const h=$('#drtitle');$('#drfull').classList.toggle('hidden',h.scrollWidth<=h.clientWidth);
- dockApply();syncPlay();songExtras(x);if(BT)betweenDraw(x,BT)}
+ dockApply();syncPlay();songExtras(x);waveLoad(x);if(BT)betweenDraw(x,BT)}
+// ---- the panel's waveform: dubplate reads the song once (then keeps it), the DJ app gives its cue
+// points, loops and beat grid; a click on it, or on a cue under it, listens from there
+// (dubplate keeps the waveform itself, so asking again is quick and brings the cues as they are
+// now; one song is asked for once at a time, however often its panel is drawn meanwhile)
+const WAVEP=new Map();let WAVET=0;
+function waveLoad(x){const p=x.path;clearTimeout(WAVET);if(!$('#drwave'))return;
+ const draw=r=>{if(LIBSEL&&LIBSEL.path===p&&$('#drwave'))waveDraw(r,p)};
+ const ask=()=>{if(!WAVEP.has(p))WAVEP.set(p,api('/api/wave',{path:p}).catch(()=>({error:'dubplate didn\'t answer.'})).finally(()=>WAVEP.delete(p)));WAVEP.get(p).then(draw)};
+ // (after a moment, so going through songs with ‹ › doesn't read every one of them)
+ if(WAVEP.has(p))ask();else WAVET=setTimeout(ask,150)}
+const CUEWHAT={hot:'Hot cue',cue:'Memory cue',loop:'Loop',load:'Load point'};
+// a cue's own colour (Mixxx's), with dark or light writing on it, whichever reads
+const cueCol=c=>{const m=/^#([0-9a-f]{6})$/i.exec(c.color||'');if(!m)return '';const n=parseInt(m[1],16),l=(.299*(n>>16)+.587*(n>>8&255)+.114*(n&255))/255;return `--c:#${m[1]};--ci:${l>.55?'#08080b':'#fff'};`};
+function waveDraw(r,p){const el=$('#drwave'),cap=$('#drcues'),app=esc(r.app||'your DJ app'),S=r.secs||0;el.classList.remove('wait');
+ const cues=(r.cues||[]).filter(c=>c.at<=S||!S),pct=t=>Math.max(0,Math.min(100,t/S*100)).toFixed(3)+'%';
+ const tip=c=>`${CUEWHAT[c.kind]}${c.hot?' '+c.hot:''}${c.name?` “${c.name}”`:''} at ${fmtSecs(c.at)||'0:00'}${c.kind==='loop'?`, ${c.len<10?c.len.toFixed(1).replace(/\.0$/,''):Math.round(c.len)} s`:''}`;
+ cap.innerHTML=(cues.length?cues.map(c=>{const k=c.kind;return `<button type="button" class="mini cueb" data-cueat="${c.at}" title="${esc(tip(c))}: listen from there"><span class="n ${k==='cue'?'mem':k==='load'?'load':''}" ${c.color?`style="${cueCol(c)}"`:''}>${c.hot||(k==='loop'?'↻':k==='load'?'L':'M')}</span>${esc(c.name||CUEWHAT[k])} <span>${fmtSecs(c.at)||'0:00'}</span></button>`}).join(''):'')+
+  `<span>${r.app?(cues.length?`Cues from ${app}.`:`${app} has no cue points for it.`):''} ${S?'Click the waveform to listen from there.':''}</span>`;
+ if(r.error||!S){el.classList.add('err');el.innerHTML=esc(r.error||'dubplate couldn\'t read its sound.');return}
+ const n=r.cols,w=r.w,H=50,layer=(b,cls,k)=>{let up='',down='';for(let i=0;i<n;i++){const v=(w[i*3+b]/255*H*.98*k).toFixed(1);up+=`${i},${(H-v).toFixed(1)} ${i+1},${(H-v).toFixed(1)} `;down=`${i+1},${(H+ +v).toFixed(1)} ${i},${(H+ +v).toFixed(1)} `+down}
+  return `<polygon class="${cls}" points="${up}${down}"/>`};
+ let bars='';const g=r.grid;
+ if(g&&g.bpm>0){const step=32*60/g.bpm;for(let t=g.at-Math.floor(g.at/step)*step;t<S;t+=step)if(t>.5)bars+=`<line class="bar" x1="${(t/S*n).toFixed(1)}" x2="${(t/S*n).toFixed(1)}" y1="0" y2="100" vector-effect="non-scaling-stroke"/>`}
+ el.innerHTML=`<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${bars}${layer(0,'lo',1)}${layer(1,'mi',.9)}${layer(2,'hi',.75)}</svg>`+
+  cues.map(c=>{const k=c.kind,col=cueCol(c);return c.kind==='loop'?`<i class="loop" style="left:${pct(c.at)};width:${pct(Math.min(c.len,S-c.at))};${col}">${c.hot?`<b>${c.hot}</b>`:''}</i>`:
+   `<i class="cue ${k==='cue'?'mem':k==='load'?'load':''}" style="left:${pct(c.at)};${col}">${c.hot?`<b>${c.hot}</b>`:''}</i>`}).join('')+
+  '<i class="played hidden"></i><i class="ph hidden"></i><i class="hov hidden"></i>';
+ el.dataset.secs=S;el.dataset.path=p;el.setAttribute('aria-label',`The song's waveform${cues.length?`, with ${plural(cues.length,'cue')} from ${r.app}`:''}. Click to listen from there.`);waveTick()}
+// listen to a song from a time (seconds): the song playing jumps there, another one starts there
+function playAt(p,t){const au=$('#audio');t=Math.max(0,t);
+ if(PLAY.path===p&&PLAY.state){au.currentTime=t;if(au.paused)au.play().catch(()=>{});return}
+ PLAY.path=p;PLAY.state='loading';syncPlay();au.src='/api/play?path='+encodeURIComponent(p)+'#t='+t.toFixed(2);
+ au.play().catch(e=>{if(PLAY.path===p&&PLAY.state==='loading'&&e.name!=='AbortError'){PLAY.state='';syncPlay()}})}
+// where the panel's song is playing: a line on its waveform, and the part played dimmed
+function waveTick(){const el=$('#drwave');if(!el||!el.dataset.secs)return;const au=$('#audio'),S=+el.dataset.secs,on=!!PLAY.state&&PLAY.path===el.dataset.path&&isFinite(au.currentTime);
+ const ph=el.querySelector('.ph'),pl=el.querySelector('.played');if(!ph)return;ph.classList.toggle('hidden',!on);pl.classList.toggle('hidden',!on);
+ if(on){const x=Math.max(0,Math.min(100,au.currentTime/S*100))+'%';ph.style.left=x;pl.style.width=x}}
+{const au=$('#audio');for(const ev of ['timeupdate','seeked','playing','pause','ended','emptied'])au.addEventListener(ev,waveTick)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cueat]');if(b&&LIBSEL){e.preventDefault();playAt(LIBSEL.path,+b.dataset.cueat);return}
+ const el=e.target.closest('#drwave');if(el&&el.dataset.secs){const r=el.getBoundingClientRect();playAt(el.dataset.path,(e.clientX-r.left)/r.width*+el.dataset.secs)}});
+document.addEventListener('mousemove',e=>{const el=e.target.closest&&e.target.closest('#drwave');const old=$('#drwave .hov:not(.hidden)');
+ if(!el||!el.dataset.secs){if(old)old.classList.add('hidden');return}const r=el.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),h=el.querySelector('.hov');
+ h.classList.remove('hidden');h.style.left=(f*100)+'%';h.textContent=(fmtSecs(f*el.dataset.secs)||'0:00')+' ▶'});
 // the panel's parts that ask dubplate: songs that mix with it (and the wheel), its other versions, its copies
 function songExtras(x){const p=x.path,still=()=>LIBSEL&&LIBSEL.path===p;
  api('/api/song',{path:p}).then(r=>{if(!still())return;const v=r.versions||[],c=r.copies||[],dir=q=>q.replace(/[\\/][^\\/]*$/,'');
@@ -2721,6 +2856,7 @@ function palTodo(){const c={guess:0,version:0,missing:0},L=NEXTLIB||LIB||{},bad=
 function palActions(){return [
  {label:'Load a list…',hint:'Set',run:()=>{location.hash='#set';$('#file').click()}},
  {label:'Start a new empty set',hint:'Set',run:()=>setNew()},
+ {label:'Print the set sheet (or save it as a page)',hint:'Set',off:!RESULTS.length,run:()=>{location.hash='#set';sheetOpen()}},
  {label:'Undo the last change to the set',hint:'Set',off:!MS.undo.length,run:()=>{location.hash='#set';setUndo()}},
  {label:'Paste songs',hint:'Set',run:()=>{location.hash='#set';if($('#pastebox').classList.contains('hidden'))$('#pastebtn').click()}},
  {label:'Check your music folders again for new songs',hint:'Library',run:()=>$('#rescan').click()},
@@ -2762,6 +2898,7 @@ document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){e.preventDefault();PAL.open?palClose():palOpen();return}
  if(e.key!=='Escape'){if(!setKeyNav(e))keyNav(e);return}
  if(!$('#changes').classList.contains('hidden')){e.preventDefault();changesClose();return}
+ if(sheetUp()){e.preventDefault();sheetClose();return}
  if(TE.open){e.preventDefault();teClose();return}
  if(FMT.path){e.preventDefault();fmtClose();return}
  if(RV.res){e.preventDefault();rvEnd(false);return}
@@ -3067,7 +3204,7 @@ addEventListener('popstate',e=>{const st=e.state||{};HIST.until=Date.now()+1500;
 try{const s=JSON.parse(store.get('libstate')||'null');if(s)libApply(s)}catch(e){}
 
 // ---- the keyboard: / finds, Space plays or stops the song in the panel, ↑ ↓ go through the Library's list
-function keyNav(e){if(e.ctrlKey||e.metaKey||e.altKey||PAL.open||RV.res||TE.open||!$('#changes').classList.contains('hidden'))return;
+function keyNav(e){if(e.ctrlKey||e.metaKey||e.altKey||PAL.open||RV.res||TE.open||!$('#changes').classList.contains('hidden')||sheetUp())return;
  const a=document.activeElement||document.body,tag=a.tagName||'';if(/^(INPUT|TEXTAREA|SELECT)$/.test(tag)||a.isContentEditable)return;
  if(e.key==='/'){e.preventDefault();if(VIEW==='library'){$('#libq').focus();$('#libq').select()}else palOpen();return}
  if(e.key===' '&&!/^(BUTTON|A|SUMMARY)$/.test(tag)){const b=$('#drawer.open [data-play]')||$('#libres tr.sel [data-play]')||VIEW==='set'&&$('#tbody tr.sel [data-play]');if(b){e.preventDefault();playToggle(b)}else if(!$('#audio').paused){e.preventDefault();$('#audio').pause()}return}

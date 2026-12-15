@@ -1513,6 +1513,11 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         "/api/stick/history/playlist" => history_playlist(ctx, b),
         "/api/playlist/download" => set_playlist(ctx, b),
         "/api/song" => song_info(ctx, b),
+        // the song panel's waveform, cues and beat grid (a song of the library only)
+        "/api/wave" => match library_file(ctx, s(b, "path")) {
+            Some(p) => crate::wave::view(&p, std::fs::metadata(paths::longp(&p)).map_or(0, |m| m.len())),
+            None => json!({"error": "That song isn't in your library any more. Look for new songs."}),
+        },
         "/api/copied" => {
             let srcs: Vec<String> = b
                 .get("srcs")

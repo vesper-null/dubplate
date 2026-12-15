@@ -4,6 +4,15 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## 1.0.0-beta.2
 
+- **The waveform in the song panel.** Each song's panel shows its whole waveform, coloured like
+  the decks' (lows blue, mids amber, highs white), with your DJ app's hot cues, memory cues and
+  loops on it, and a faint line every 8 bars from its beat grid. Click anywhere on it, or on a
+  cue in the list under it, to listen from there; a line shows where it's playing. dubplate reads
+  the song the first time its panel opens (a second or so) and keeps the picture.
+- **Set sheet** (🖨 at the top of Set, or Ctrl+K): the set in order, with each song's BPM, key,
+  how it mixes in from the one before and when it starts, to print (only the sheet prints) or
+  save as a page of its own. Give the time the set starts for clock times, and tick **Room for
+  notes** for a column to write in.
 - **Set is a set builder.** Every list you load or paste is a set of its own under **Your sets ▾**
   (open, rename, copy or delete one, or start an empty one), saved as you change it and opened
   again when you come back. Add songs with the **＋ Add a song** box, with **＋ Add to the set** in

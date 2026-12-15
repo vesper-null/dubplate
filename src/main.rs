@@ -47,6 +47,7 @@ mod tests;
 mod text;
 mod traktor;
 mod update;
+mod wave;
 
 use clap::{Args, Parser, Subcommand};
 use copy::{Item, Ledger};
