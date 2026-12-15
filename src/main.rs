@@ -102,6 +102,9 @@ enum Cmd {
         /// its size in bytes, as shown to the user (another drive isn't touched)
         #[arg(long)]
         size: u64,
+        /// its volumes' serial numbers, as shown to the user
+        #[arg(long, default_value = "")]
+        id: String,
         #[arg(long)]
         label: String,
         /// where to leave "" (done) or why not
@@ -344,7 +347,7 @@ fn run(cli: Cli) -> i32 {
         ..Default::default()
     }));
     match cmd {
-        Cmd::FormatStick { disk, size, label, result } => format::elevated(&disk, size, &label, &result),
+        Cmd::FormatStick { disk, size, id, label, result } => format::elevated(&disk, size, &id, &label, &result),
         Cmd::Serve(a) => {
             let restarting = crate::update::is_restart();
             if WINDOWS && cli.music.is_none() && !restarting && server::already_running(a.port) {

@@ -116,7 +116,12 @@ fn downloads() -> String {
 }
 
 fn install() -> Result<(), String> {
-    let agent = crate::update::agent();
+    // only the program's name and version are sent, as with every other outside request
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(10))
+        .timeout_read(std::time::Duration::from_secs(60))
+        .user_agent(&format!("dubplate/{}", env!("CARGO_PKG_VERSION")))
+        .build();
     let list: Vec<Value> = agent
         .get(&format!("https://api.github.com/repos/{REPO}/releases?per_page=15"))
         .call()
@@ -156,7 +161,7 @@ fn install() -> Result<(), String> {
         None => {
             let resp = agent.get(&url).call().map_err(|e| format!("The download didn't start ({e})."))?;
             let mut r = resp.into_reader().take(1 << 30);
-            let mut buf = Vec::with_capacity(total as usize);
+            let mut buf = Vec::with_capacity(total.min(1 << 30) as usize);
             let mut chunk = vec![0u8; 1 << 16];
             loop {
                 let n = r.read(&mut chunk).map_err(|e| format!("The download stopped ({e})."))?;

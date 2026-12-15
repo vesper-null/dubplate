@@ -55,6 +55,10 @@ cargo build --release  # target/release/dubplate
   python3 tools/engine-compare.py ref mine      # SAME for each version
   ./engine-check dump "E:/Engine Library"       # any stick: libdjinterop loads, verifies and lists it
   ```
+- **The tag writer** (`src/tagedit.rs`) can be checked against a whole library: `tools/tag-check.py`
+  has dubplate write and undo every field on a trimmed copy of each song, and mutagen and ffmpeg
+  check the result (only those fields changed, the same sound, Undo byte for byte). The library is
+  only read. Usage at the top of the file; a run over ~28,000 songs takes about an hour.
 - **The guides** (`docs/`) are the website at https://vesper-null.github.io/dubplate/ (GitHub Pages, from `docs/` on `main`). Plain HTML and one stylesheet, no build step.
 - **Releases.** Bump the version in `Cargo.toml`, add its notes to `CHANGELOG.md` (the
   updater shows them), then:

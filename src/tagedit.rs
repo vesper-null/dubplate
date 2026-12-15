@@ -60,6 +60,23 @@ pub struct Edit {
     /// when the change touched them
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<(String, String)>,
+    /// the frames (FLAC comments) the change replaced, byte for byte, by field, and where they
+    /// sat: an undo puts these back, not new ones made from the values (an ID3 or FLAC song; an
+    /// M4A's: the order of its atoms)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw: Option<Raw>,
+}
+
+/// the frames of a song's tag a change replaced, by field (hex: each frame or FLAC comment after
+/// its length), and the notes an undo needs besides them (see NO_TAG and the others)
+pub type Raw = BTreeMap<String, String>;
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Vec<u8> {
+    s.as_bytes().chunks(2).filter_map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok()).collect()
 }
 
 /// what a write does to a song's cover art
@@ -176,7 +193,7 @@ fn read_tags(k: Kind, bytes: &[u8]) -> Result<Tags, String> {
 
 /// read a file's tag (only the tag is read, not the sound)
 fn read_tags_from<R: std::io::Read + std::io::Seek>(k: Kind, c: &mut R) -> Result<Tags, String> {
-    let opts = ParseOptions::new().read_properties(false);
+    let mut opts = ParseOptions::new().read_properties(false);
     fn bad(e: impl std::fmt::Display) -> String {
         format!("dubplate can't read its tags ({e}).")
     }
@@ -188,13 +205,20 @@ fn read_tags_from<R: std::io::Read + std::io::Seek>(k: Kind, c: &mut R) -> Resul
         Kind::Mp3 => id3(lofty::mpeg::MpegFile::read_from(c, opts).map_err(bad)?.id3v2()),
         Kind::Wav => id3(lofty::iff::wav::WavFile::read_from(c, opts).map_err(bad)?.id3v2()),
         Kind::Aiff => id3(lofty::iff::aiff::AiffFile::read_from(c, opts).map_err(bad)?.id3v2()),
-        Kind::Flac => Tags::Vorbis(lofty::flac::FlacFile::read_from(c, opts).map_err(bad)?.vorbis_comments().cloned().unwrap_or_default()),
+        // a track number as it's written ("7/12", "07"): lofty would read it as "7"
+        Kind::Flac => Tags::Vorbis(lofty::flac::FlacFile::read_from(c, opts.implicit_conversions(false)).map_err(bad)?.vorbis_comments().cloned().unwrap_or_default()),
         Kind::Mp4 => Tags::Ilst(lofty::mp4::Mp4File::read_from(c, opts).map_err(bad)?.ilst().cloned().unwrap_or_default()),
     })
 }
 
 /// the fields' values in a tag
 fn values(t: &Tags) -> Values {
+    values_as(t, false)
+}
+
+/// the fields' values in a tag; with `empty`, a field that's there but holds nothing as [""] (an
+/// undo puts it back so: taking it out could bring another one it hid to light, a second comment)
+fn values_as(t: &Tags, empty: bool) -> Values {
     let mut out = Values::new();
     for f in FIELDS {
         let v: Vec<String> = match t {
@@ -211,14 +235,18 @@ fn values(t: &Tags) -> Values {
                     (Some(n), _) => vec![n.to_string()],
                     _ => vec![],
                 },
-                // a genre kept as a number (the old ID3 list): the name it stands for
-                "genre" => mp4_texts(t, "©gen").into_iter().next().map(|g| vec![g]).or_else(|| t.genre().map(|g| vec![g.into_owned()])).unwrap_or_default(),
+                // every genre it has; a genre kept as a number (the old ID3 list): the name it
+                // stands for
+                "genre" => Some(mp4_texts(t, "©gen")).filter(|g| !g.is_empty()).or_else(|| t.genre().map(|g| vec![g.into_owned()])).unwrap_or_default(),
                 _ => mp4_texts(t, names(&MP4, f)[0]),
             },
         };
+        let there = !v.is_empty();
         let v: Vec<String> = v.into_iter().filter(|s| !s.is_empty()).collect();
         if !v.is_empty() {
             out.insert(f.to_string(), v);
+        } else if empty && there {
+            out.insert(f.to_string(), vec![String::new()]);
         }
     }
     out
@@ -286,6 +314,10 @@ pub fn check_value(field: &str, value: &str) -> Result<(), String> {
     if v.is_empty() {
         return Ok(());
     }
+    // a hidden character a tag can't hold (an MP3 splits a field at a null), or would show as junk
+    if v.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t')) {
+        return Err(format!("The {} has a hidden character in it that tags can't hold: type it again.", label(field)));
+    }
     match field {
         "year" if !(v.len() >= 4 && v.as_bytes()[..4].iter().all(u8::is_ascii_digit)) => Err(format!("“{v}” isn't a year: write it as 2019, or 2019-05-03.")),
         // 7, 7/12, or a record's side and track: A1
@@ -344,13 +376,28 @@ fn stamp(m: &std::fs::Metadata) -> (u64, u64) {
 /// change some fields of a song (the others stay as they are; a field set to nothing goes), and
 /// its cover art. Ok(None): it already says that.
 pub fn write(path: &str, want: &Values, art: Option<&Art>) -> Result<Option<Edit>, String> {
+    write_as(path, want, art, None)
+}
+
+/// write, with the changed fields' frames `old` (an undo putting back what a change replaced)
+/// instead of new ones made from `want`
+fn write_as(path: &str, want: &Values, art: Option<&Art>, old: Option<&Raw>) -> Result<Option<Edit>, String> {
     let k = kind(path)?;
     let _one = WRITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let long = paths::longp(path);
+    // a shortcut (symlink) to the song: the song it leads to changes, and the shortcut stays one
+    let real = match std::fs::symlink_metadata(paths::longp(path)) {
+        Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(paths::longp(path)).map_err(|e| format!("dubplate can't find it ({e})."))?.to_string_lossy().into_owned(),
+        _ => path.to_string(),
+    };
+    let long = paths::longp(&real);
     let meta = std::fs::metadata(&long).map_err(|e| format!("dubplate can't find it ({e})."))?;
     let was = stamp(&meta);
     let before = std::fs::read(&long).map_err(|e| format!("dubplate can't read it ({e})."))?;
     let tags = read_tags(k, &before)?;
+    // a second tag right after the first: readers differ on which one they show
+    if k == Kind::Mp3 && split_id3(&before).1.starts_with(b"ID3") && !split_id3(&before).0.is_empty() {
+        return Err("It has two ID3 tags, one after the other (readers differ on which they show), so dubplate left it as it was. Another tagger can merge them.".into());
+    }
     // an ID3v2.3 tag holds a year (not a date) and one value per field
     let v23 = match &tags {
         Tags::Id3(_, Some(Id3v2Version::V2)) => return Err("Its ID3 tag is in an old format (2.2) that dubplate doesn't write.".into()),
@@ -365,13 +412,23 @@ pub fn write(path: &str, want: &Values, art: Option<&Art>) -> Result<Option<Edit
         if !FIELDS.contains(&f.as_str()) {
             return Err(format!("dubplate doesn't change the “{f}” tag."));
         }
-        let mut v: Vec<String> = v.iter().filter(|s| !s.is_empty()).cloned().collect();
-        // an ID3v2.3 date has a day or none: "2019-05" is kept as its year
-        if v23 && f == "year" {
+        // [""]: there, holding nothing (only an undo asks for that)
+        let mut v: Vec<String> = if *v == [""] { v.clone() } else { v.iter().filter(|s| !s.is_empty()).cloned().collect() };
+        // an ID3v2.3 date has a day or none: "2019-05" is kept as its year (an undo puts back the
+        // frames themselves, so it expects what was read from them)
+        if v23 && old.is_none() && f == "year" {
             v = v.into_iter().map(|s| if s.len() == 7 && date_parts(&s[..4]).is_some() { s[..4].to_string() } else { s }).collect();
         }
-        if v23 && v.len() > 1 {
+        if v23 && old.is_none() && v.len() > 1 {
             v = vec![v.join("; ")];
+        }
+        // an M4A keeps a track number as a number: "07" is 7, and "A1" can't be kept
+        if k == Kind::Mp4 && f == "track" && !v.is_empty() && !v[0].is_empty() {
+            let (n, of) = track_numbers(&v[0]).map_err(|_| format!("An M4A file keeps its track number as a plain number, so “{}” can't go in it: write it as 7, or 7/12.", v[0]))?;
+            v = vec![match of.filter(|&o| o > 0) {
+                Some(o) => format!("{n}/{o}"),
+                None => n.to_string(),
+            }];
         }
         if now.get(f).map_or(&[][..], Vec::as_slice) != v.as_slice() {
             changes.insert(f.clone(), v);
@@ -396,11 +453,13 @@ pub fn write(path: &str, want: &Values, art: Option<&Art>) -> Result<Option<Edit
     if meta.permissions().readonly() {
         return Err("The file is read-only.".into());
     }
-    let tmp = temp_path(path);
+    let tmp = temp_path(&real);
     let tmp_long = paths::longp(&tmp);
     let mut left = Leftover(Some(tmp.clone()));
     let cant = |e: std::io::Error| format!("dubplate can't write beside it ({e}).");
-    let after = splice(k, &before, &tags, &changes, pics.as_deref())?;
+    // the frames this change replaces, kept for an undo
+    let raw = if k == Kind::Mp4 { Some(Raw::from([(ATOMS.to_string(), atoms_text(&mp4_order(&tags)))])) } else { Some(raw_of(k, &before, &changes, pics.is_some())?) };
+    let after = splice(k, &before, &tags, &changes, pics.as_deref(), old)?;
     {
         // on the disk before it takes the song's place: a crash or a pulled drive never leaves a
         // half-written song
@@ -416,10 +475,10 @@ pub fn write(path: &str, want: &Values, art: Option<&Art>) -> Result<Option<Edit
         changed.push(COVER);
     }
     let why = |w: String| format!("{w}, so dubplate left the song as it was.");
-    same_outside(k, &before, &written, &changed).map_err(why)?;
+    same_outside(k, &before, &written, &changed, old).map_err(why)?;
     let back = values(&read_tags(k, &written).map_err(why)?);
     for f in FIELDS {
-        let expect = changes.get(f).or_else(|| now.get(f)).filter(|v| !v.is_empty());
+        let expect = changes.get(f).or_else(|| now.get(f)).filter(|v| !v.iter().all(String::is_empty));
         if back.get(f) != expect {
             return Err(why(format!("Its {} didn't read back as written", label(f))));
         }
@@ -456,19 +515,20 @@ pub fn write(path: &str, want: &Values, art: Option<&Art>) -> Result<Option<Edit
     })?;
     left.0 = None;
     let m = crate::changes::made(path).unwrap_or_default();
-    let before_vals = changes.keys().map(|f| (f.clone(), now.get(f).cloned().unwrap_or_default())).collect();
-    Ok(Some(Edit { path: path.to_string(), before: before_vals, after: changes, size: m.size, mtime: m.mtime, was, art }))
+    let was_there = values_as(&tags, true);
+    let before_vals = changes.keys().map(|f| (f.clone(), was_there.get(f).cloned().unwrap_or_default())).collect();
+    Ok(Some(Edit { path: path.to_string(), before: before_vals, after: changes, size: m.size, mtime: m.mtime, was, art, raw }))
 }
 
 /// the song with the changes and the cover pictures (when given) in its tags
-fn splice(k: Kind, before: &[u8], tags: &Tags, changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<Vec<u8>, String> {
+fn splice(k: Kind, before: &[u8], tags: &Tags, changes: &Values, pics: Option<&[Vec<u8>]>, old: Option<&Raw>) -> Result<Vec<u8>, String> {
     Ok(match k {
         Kind::Mp3 => {
             let (tag, rest) = split_id3(before);
-            [id3_splice(tag, changes, pics)?, rest.to_vec()].concat()
+            [id3_splice(tag, changes, pics, old)?, rest.to_vec()].concat()
         }
-        Kind::Wav | Kind::Aiff => riff_splice(before, k, changes, pics)?,
-        Kind::Flac => flac_splice(before, changes, pics)?,
+        Kind::Wav | Kind::Aiff => riff_splice(before, k, changes, pics, old)?,
+        Kind::Flac => flac_splice(before, changes, pics, old)?,
         Kind::Mp4 => {
             let Tags::Ilst(t) = tags else { return Err("Its tags can't be read safely".into()) };
             let mut t = t.clone();
@@ -478,6 +538,8 @@ fn splice(k: Kind, before: &[u8], tags: &Tags, changes: &Values, pics: Option<&[
             if let Some(pics) = pics {
                 mp4_pictures(&mut t, pics);
             }
+            // (an undo: in the order they were before the change)
+            let t = in_order(t, &atoms_of(old).unwrap_or_else(|| mp4_order(tags)));
             let mut c = Cursor::new(before.to_vec());
             t.save_to(&mut c, WriteOptions::new()).map_err(|e| format!("dubplate couldn't write its tags ({e}); the song is as it was."))?;
             c.into_inner()
@@ -492,7 +554,198 @@ pub fn undo(e: &Edit) -> Result<Option<Edit>, String> {
         return Err("It changed since (another program wrote to it), so it was left as it is.".into());
     }
     let art = e.art.as_ref().map(|(was, _)| Art::Kept(was.clone()));
-    write(&e.path, &e.before, art.as_ref())
+    write_as(&e.path, &e.before, art.as_ref(), e.raw.as_ref())
+}
+
+// What an undo needs besides the fields' old frames, in an Edit's raw frames under names no field
+// has: the song had no tag; where each old frame (FLAC: comment, cover block) sat among the ones
+// the change kept; which frames (FLAC: which comment names) the change took as each field's
+const NO_TAG: &str = "(no tag)";
+const LAYOUT: &str = "(layout)";
+const BLOCKS: &str = "(blocks)";
+const YEAR: &str = "(year)";
+const COMMENT: &str = "(comment)";
+const KEYS: &str = "(keys)";
+/// an M4A's atoms, in the order they were before the change
+const ATOMS: &str = "(atoms)";
+/// a cover, in a layout
+const PIC: &str = "(cover)";
+/// the room an ID3 tag had (its frames and the padding after them)
+const SPACE: &str = "(space)";
+
+/// the ID3 frames an undo's change took as its fields' (None: not an undo, or a change recorded
+/// without them)
+fn took_frames(old: Option<&Raw>) -> Option<Takes> {
+    let o = old?;
+    let y = o.get(YEAR)?;
+    Some(Takes { year: YEARS.iter().copied().find(|x| x.join(",") == *y)?, comment_lang: Some(o.get(COMMENT)?.clone()) })
+}
+
+/// the FLAC comment names an undo's change took as its fields' (field → name)
+fn took_keys(old: Option<&Raw>) -> BTreeMap<&str, &str> {
+    old.and_then(|o| o.get(KEYS)).map(|s| s.split(',').filter_map(|x| x.split_once('=')).collect()).unwrap_or_default()
+}
+
+/// an item, with its length before it
+fn pack(v: &mut Vec<u8>, item: &[u8]) {
+    v.extend((item.len() as u32).to_le_bytes());
+    v.extend(item);
+}
+
+/// the items packed one after another
+fn unpack(b: &[u8]) -> Vec<Vec<u8>> {
+    let mut v = Vec::new();
+    let mut i = 0;
+    while let Some(n) = b.get(i..i + 4).map(le32) {
+        v.extend(b.get(i + 4..i + 4 + n as usize).map(<[u8]>::to_vec));
+        i += 4 + n as usize;
+    }
+    v
+}
+
+/// an Edit's layout: each old item's field (or PIC) and the number of kept items before it, in order
+fn places(o: &Raw, key: &str) -> Vec<(String, usize)> {
+    o.get(key).map_or_else(Vec::new, |s| s.split(',').filter_map(|x| x.rsplit_once('@')).filter_map(|(f, n)| Some((f.to_string(), n.parse().ok()?))).collect())
+}
+
+/// an undo's items: the ones it keeps, in their order, with the ones it puts back where they sat
+/// (`back`: each field's, and the covers, in order; any not placed go at the end)
+fn put_back<T>(kept: Vec<T>, at: &[(String, usize)], back: &mut BTreeMap<String, std::collections::VecDeque<T>>) -> Vec<T> {
+    let mut out = Vec::new();
+    let mut next = at.iter().peekable();
+    for (k, item) in kept.into_iter().enumerate() {
+        while let Some((what, _)) = next.next_if(|(_, n)| *n <= k) {
+            out.extend(back.get_mut(what).and_then(std::collections::VecDeque::pop_front));
+        }
+        out.push(item);
+    }
+    for (what, _) in next {
+        out.extend(back.get_mut(what).and_then(std::collections::VecDeque::pop_front));
+    }
+    for q in back.values_mut() {
+        out.extend(q.drain(..));
+    }
+    out
+}
+
+/// the frames (FLAC comments) of the song that the changed fields' new ones replace, and where
+/// they and (with `art`) its covers sat: for an undo that puts back the song as it was
+fn raw_of(k: Kind, b: &[u8], changes: &Values, art: bool) -> Result<Raw, String> {
+    let changed: Vec<&str> = changes.keys().map(String::as_str).collect();
+    let mut out: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let mut extra: BTreeMap<String, String> = BTreeMap::new();
+    let mut layout = Vec::new();
+    if k == Kind::Flac {
+        let f = flac(b)?;
+        let mut kept = 0;
+        let mut blocks = Vec::new();
+        for (t, body) in &f.blocks {
+            if art && is_cover_block(*t, body) {
+                blocks.push(format!("{PIC}@{kept}"));
+            } else {
+                kept += 1;
+            }
+        }
+        extra.insert(BLOCKS.into(), blocks.join(","));
+        match f.blocks.iter().find(|(t, _)| *t == 4) {
+            Some((_, block)) => {
+                let (_, entries) = vorbis_raw(block).ok_or("Its FLAC comments can't be read safely")?;
+                let keys: Vec<String> = entries.iter().map(|e| vorbis_key(e)).collect();
+                let active: Vec<(&str, &str)> = changed.iter().map(|f| (*f, vorbis_active(&keys, f))).collect();
+                extra.insert(KEYS.into(), active.iter().map(|(f, k)| format!("{f}={k}")).collect::<Vec<_>>().join(","));
+                let mut kept = 0;
+                for e in &entries {
+                    match active.iter().find(|(_, k)| *k == vorbis_key(e)) {
+                        Some((field, _)) => {
+                            pack(out.entry(field.to_string()).or_default(), e);
+                            layout.push(format!("{field}@{kept}"));
+                        }
+                        None => kept += 1,
+                    }
+                }
+            }
+            None => {
+                extra.insert(NO_TAG.into(), String::new());
+            }
+        }
+    } else {
+        let tag = id3_tag_of(k, b)?;
+        if tag.is_empty() {
+            extra.insert(NO_TAG.into(), String::new());
+        }
+        let (ver, frames, space) = id3_frames(tag)?;
+        if !tag.is_empty() {
+            extra.insert(SPACE.into(), space.to_string());
+        }
+        let t = takes(if ver == 0 { 3 } else { ver }, &frames);
+        extra.insert(YEAR.into(), t.year.join(","));
+        extra.insert(COMMENT.into(), t.comment_lang.clone().unwrap_or_default());
+        let mut kept = 0;
+        for f in &frames {
+            if let Some(field) = t.field_of(f, &changed) {
+                pack(out.entry(field.to_string()).or_default(), &f.whole);
+                layout.push(format!("{field}@{kept}"));
+            } else if art && is_cover_frame(f) {
+                layout.push(format!("{PIC}@{kept}"));
+            } else {
+                kept += 1;
+            }
+        }
+    }
+    extra.insert(LAYOUT.into(), layout.join(","));
+    Ok(out.into_iter().map(|(f, b)| (f, hex(&b))).chain(extra).collect())
+}
+
+/// an M4A tag's atoms, in their order
+fn mp4_order(t: &Tags) -> Vec<AtomIdent<'static>> {
+    match t {
+        Tags::Ilst(t) => t.clone().into_iter().map(|a| a.ident().clone().into_owned()).collect(),
+        _ => vec![],
+    }
+}
+
+/// an M4A's atom names, written down (for an undo)
+fn atoms_text(order: &[AtomIdent<'static>]) -> String {
+    order
+        .iter()
+        .map(|i| match i {
+            AtomIdent::Fourcc(f) => format!("f{}", hex(f)),
+            AtomIdent::Freeform { mean, name } => format!("x{}:{}", hex(mean.as_bytes()), hex(name.as_bytes())),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// the order of an M4A's atoms before the change an undo puts back
+fn atoms_of(old: Option<&Raw>) -> Option<Vec<AtomIdent<'static>>> {
+    let s = old?.get(ATOMS)?;
+    let text = |h: &str| String::from_utf8(unhex(h)).ok();
+    s.split(',')
+        .filter(|x| !x.is_empty())
+        .map(|x| match x.split_at(1) {
+            ("f", h) => <[u8; 4]>::try_from(unhex(h).as_slice()).ok().map(AtomIdent::Fourcc),
+            ("x", h) => {
+                let (m, n) = h.split_once(':')?;
+                Some(AtomIdent::Freeform { mean: Cow::Owned(text(m)?), name: Cow::Owned(text(n)?) })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// the tag's atoms in the order they had (`order`), new ones last. lofty moves atoms around when
+/// it takes one out, and the order can matter: ffmpeg (Mixxx, many players) reads the gapless
+/// note (iTunSMPB) for the sound only when it comes before the cover; after it, the song plays
+/// 60 ms later.
+fn in_order(t: Ilst, order: &[AtomIdent<'static>]) -> Ilst {
+    let mut atoms: Vec<Atom<'static>> = t.into_iter().collect();
+    atoms.sort_by_key(|a| order.iter().position(|i| i == a.ident()).unwrap_or(usize::MAX));
+    let mut out = Ilst::default();
+    for a in atoms {
+        // (one atom a name: this keeps them in this order)
+        out.replace_atom(a);
+    }
+    out
 }
 
 /// set a field in an M4A's tag (no values: take it out)
@@ -500,7 +753,8 @@ fn mp4_set(t: &mut Ilst, field: &str, vals: &[String]) -> Result<(), String> {
     for n in names(&MP4, field) {
         t.remove(&mp4_ident(n)).for_each(drop);
     }
-    if vals.is_empty() {
+    // (an M4A keeps no empty field: [""] is none)
+    if vals.iter().all(String::is_empty) {
         return Ok(());
     }
     if field == "track" {
@@ -510,7 +764,9 @@ fn mp4_set(t: &mut Ilst, field: &str, vals: &[String]) -> Result<(), String> {
             t.set_track_total(of);
         }
     } else {
-        t.insert(Atom::new(mp4_ident(names(&MP4, field)[0]), AtomData::UTF8(vals.join("; "))));
+        // each value its own data, as they're read (an undo puts several back as they were)
+        let data = vals.iter().map(|v| AtomData::UTF8(v.clone())).collect();
+        t.insert(Atom::from_collection(mp4_ident(names(&MP4, field)[0]), data).ok_or("no value to write")?);
     }
     Ok(())
 }
@@ -607,14 +863,29 @@ impl Takes {
 /// an ID3 tag with the changed fields' frames replaced (in the place of the first old one, else
 /// at the end), and its cover pictures with `pics` when given; every other frame is copied as it
 /// was. The tag keeps its size where the new frames fit in its padding.
-fn id3_splice(tag: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<Vec<u8>, String> {
+fn id3_splice(tag: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>, old: Option<&Raw>) -> Result<Vec<u8>, String> {
     let (ver, frames, space) = if tag.is_empty() { (3, vec![], 0) } else { id3_frames(tag)? };
     let changed: Vec<&str> = changes.keys().map(String::as_str).collect();
-    let t = takes(ver, &frames);
+    // an undo takes as each field's the frames the change took (not the ones a field it emptied
+    // may now show: a second comment, an old-style year)
+    let t = took_frames(old).unwrap_or_else(|| takes(ver, &frames));
+    if let Some(o) = old {
+        // every frame put back where it was
+        let kept: Vec<Vec<u8>> = frames.iter().filter(|f| t.field_of(f, &changed).is_none() && !(pics.is_some() && is_cover_frame(f))).map(|f| f.whole.clone()).collect();
+        let mut back: BTreeMap<String, std::collections::VecDeque<Vec<u8>>> = changed.iter().map(|f| (f.to_string(), unpack(&o.get(*f).map(|h| unhex(h)).unwrap_or_default()).into())).collect();
+        if let Some(p) = pics {
+            back.insert(PIC.into(), p.iter().cloned().collect());
+        }
+        let body = put_back(kept, &places(o, LAYOUT), &mut back).concat();
+        // in the room it had: a change that made the tag bigger left it bigger
+        let space = o.get(SPACE).and_then(|s| s.parse::<usize>().ok()).filter(|&s| body.len() <= s).unwrap_or(space);
+        return id3_tag(ver, tag, space, body, o.contains_key(NO_TAG));
+    }
     let lang_of = |f: &Id3Frame| match &f.part {
         Part::Words(w) if w.first().is_some_and(|l| l.len() == 3 && l.is_ascii()) => w[0].as_bytes().to_vec(),
         _ => b"eng".to_vec(),
     };
+    let made = |field: &str, lang: &[u8]| id3_new_frames(ver, field, &changes[field], lang, &t);
     let mut body = Vec::new();
     let mut placed: Vec<&str> = Vec::new();
     for f in &frames {
@@ -628,7 +899,7 @@ fn id3_splice(tag: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<
         match t.field_of(f, &changed) {
             Some(field) => {
                 if !placed.contains(&field) {
-                    body.extend(id3_new_frames(ver, field, &changes[field], &lang_of(f), &t));
+                    body.extend(made(field, &lang_of(f)));
                     placed.push(field);
                 }
             }
@@ -637,11 +908,24 @@ fn id3_splice(tag: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<
     }
     for field in &changed {
         if !placed.contains(field) {
-            body.extend(id3_new_frames(ver, field, &changes[*field], b"eng", &t));
+            body.extend(made(field, b"eng"));
         }
     }
     if let Some(pics) = pics.filter(|_| !placed.contains(&COVER)) {
         body.extend(pics.concat());
+    }
+    id3_tag(ver, tag, space, body, false)
+}
+
+/// the years an ID3 tag's date can be kept in (see Takes)
+const YEARS: [&[&str]; 3] = [&["TYER", "TDAT", "TIME"], &["TDRC"], &["TYER"]];
+
+/// an ID3 tag of these frames (`body`), in the space the old one (`tag`) had where they fit.
+/// Nothing left in it: no tag where the song had none (`none`, or no old tag); a tag of its own
+/// that a change emptied stays (empty, in its version), for the change's undo to fill again.
+fn id3_tag(ver: u8, tag: &[u8], space: usize, body: Vec<u8>, none: bool) -> Result<Vec<u8>, String> {
+    if body.is_empty() && (tag.is_empty() || none) {
+        return Ok(vec![]);
     }
     let pad = if body.len() <= space { space - body.len() } else { 2048 };
     let n = (body.len() + pad) as u32;
@@ -654,13 +938,13 @@ fn id3_splice(tag: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<
 
 /// a WAV or AIFF with its ID3 chunk's tag changed (a new chunk at the end, where it had none);
 /// every other chunk copied as it was
-fn riff_splice(b: &[u8], k: Kind, changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<Vec<u8>, String> {
+fn riff_splice(b: &[u8], k: Kind, changes: &Values, pics: Option<&[Vec<u8>]>, old: Option<&Raw>) -> Result<Vec<u8>, String> {
     let r = riff(b, k)?;
     let tags: Vec<&Chunk> = r.chunks.iter().filter(|c| is_tag_chunk(c.id)).collect();
     if tags.len() > 1 {
         return Err("It has two ID3 tags, so dubplate left the song as it was.".into());
     }
-    let tag = id3_splice(tags.first().map_or(&[][..], |c| c.body), changes, pics)?;
+    let tag = id3_splice(tags.first().map_or(&[][..], |c| c.body), changes, pics, old)?;
     let wav = k == Kind::Wav;
     let size = |n: usize| if wav { (n as u32).to_le_bytes() } else { (n as u32).to_be_bytes() };
     let chunk = |id: &[u8]| {
@@ -674,10 +958,15 @@ fn riff_splice(b: &[u8], k: Kind, changes: &Values, pics: Option<&[Vec<u8>]>) ->
     out.extend(r.magic);
     out.extend([0; 4]);
     out.extend(r.form);
+    // (an empty tag: no chunk)
     for c in &r.chunks {
-        out.extend(if is_tag_chunk(c.id) { chunk(c.id) } else { c.whole.to_vec() });
+        if !is_tag_chunk(c.id) {
+            out.extend(c.whole);
+        } else if !tag.is_empty() {
+            out.extend(chunk(c.id));
+        }
     }
-    if tags.is_empty() {
+    if tags.is_empty() && !tag.is_empty() {
         out.extend(chunk(if wav { b"id3 " } else { b"ID3 " }));
     }
     if out.len() - 8 > u32::MAX as usize {
@@ -697,7 +986,7 @@ fn is_tag_chunk(id: &[u8]) -> bool {
 /// given; every other comment, block (other pictures, seek table, cue sheet, application data)
 /// and the sound copied as they were. The padding grows or shrinks to keep the sound where it
 /// was, when it can.
-fn flac_splice(b: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<Vec<u8>, String> {
+fn flac_splice(b: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>, old: Option<&Raw>) -> Result<Vec<u8>, String> {
     let f = flac(b)?;
     let room = |blocks: &[(u8, Cow<[u8]>)]| -> i64 { blocks.iter().filter(|(t, _)| *t != 1).map(|(_, x)| x.len() as i64 + 4).sum() };
     let mut blocks: Vec<(u8, Cow<[u8]>)> = f.blocks.iter().map(|(t, x)| (*t, Cow::Borrowed(*x))).collect();
@@ -707,13 +996,21 @@ fn flac_splice(b: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<V
         if at.len() > 1 {
             return Err("It has two comment blocks, so dubplate left the song as it was.".into());
         }
-        let new = vorbis_splice(at.first().map(|&i| f.blocks[i].1), changes)?;
+        let new = vorbis_splice(at.first().map(|&i| f.blocks[i].1), changes, old)?;
+        // an undo of a change that gave the song its comments: none again
+        let none = old.is_some_and(|o| o.contains_key(NO_TAG)) && vorbis_raw(&new).is_some_and(|(_, e)| e.is_empty());
         match at.first() {
+            Some(&i) if none => drop(blocks.remove(i)),
             Some(&i) => blocks[i].1 = Cow::Owned(new),
             None => blocks.insert(1.min(blocks.len()), (4, Cow::Owned(new))),
         }
     }
-    if let Some(pics) = pics {
+    if let (Some(pics), Some(o)) = (pics, old) {
+        // an undo: every cover back where it was
+        let kept: Vec<(u8, Cow<[u8]>)> = blocks.into_iter().filter(|(t, x)| !is_cover_block(*t, x)).collect();
+        let mut back = BTreeMap::from([(PIC.to_string(), pics.iter().map(|p| (6, Cow::Owned(p.clone()))).collect())]);
+        blocks = put_back(kept, &places(o, BLOCKS), &mut back);
+    } else if let Some(pics) = pics {
         // in the place of the first old cover, else after the comments
         let first = blocks.iter().position(|(t, x)| is_cover_block(*t, x));
         blocks.retain(|(t, x)| !is_cover_block(*t, x));
@@ -748,36 +1045,46 @@ fn flac_splice(b: &[u8], changes: &Values, pics: Option<&[Vec<u8>]>) -> Result<V
 
 /// a Vorbis comment block with the changed fields' comments replaced (in the place of the first
 /// old one, under the name it had; else at the end); the others copied as they were
-fn vorbis_splice(old: Option<&[u8]>, changes: &Values) -> Result<Vec<u8>, String> {
+fn vorbis_splice(block: Option<&[u8]>, changes: &Values, old: Option<&Raw>) -> Result<Vec<u8>, String> {
     let bad = || "Its FLAC comments can't be read safely".to_string();
-    let (vendor, entries): (&[u8], Vec<&[u8]>) = match old {
+    let (vendor, entries): (&[u8], Vec<&[u8]>) = match block {
         Some(b) => vorbis_raw(b).ok_or_else(bad)?,
         None => (b"dubplate", vec![]),
     };
     let keys: Vec<String> = entries.iter().map(|e| vorbis_key(e)).collect();
-    let active: Vec<(&str, &str)> = changes.keys().map(|f| (f.as_str(), vorbis_active(&keys, f))).collect();
+    // an undo takes as each field's the names the change took (not one a field it emptied may now
+    // show: YEAR under a DATE)
+    let took = took_keys(old);
+    let active: Vec<(&str, &str)> = changes.keys().map(|f| (f.as_str(), took.get(f.as_str()).copied().unwrap_or_else(|| vorbis_active(&keys, f)))).collect();
     let field_of = |e: &[u8]| -> Option<&str> {
         let key = vorbis_key(e);
         active.iter().find(|(_, k)| *k == key).map(|(f, _)| *f)
     };
-    let new_entries = |field: &str, key: &[u8]| -> Vec<Vec<u8>> { changes[field].iter().map(|v| [key, b"=", v.as_bytes()].concat()).collect() };
     let mut out: Vec<Vec<u8>> = Vec::new();
-    let mut placed: Vec<&str> = Vec::new();
-    for e in &entries {
-        match field_of(e) {
-            Some(field) => {
-                if !placed.contains(&field) {
-                    let key = e.split(|&c| c == b'=').next().unwrap_or_default();
-                    out.extend(new_entries(field, key));
-                    placed.push(field);
+    if let Some(o) = old {
+        // every comment put back where it was
+        let kept: Vec<Vec<u8>> = entries.iter().filter(|e| field_of(e).is_none()).map(|e| e.to_vec()).collect();
+        let mut back: BTreeMap<String, std::collections::VecDeque<Vec<u8>>> = changes.keys().map(|f| (f.clone(), unpack(&o.get(f).map(|h| unhex(h)).unwrap_or_default()).into())).collect();
+        out = put_back(kept, &places(o, LAYOUT), &mut back);
+    } else {
+        let mut placed: Vec<&str> = Vec::new();
+        for e in &entries {
+            match field_of(e) {
+                Some(field) => {
+                    if !placed.contains(&field) {
+                        let key = e.split(|&c| c == b'=').next().unwrap_or_default();
+                        out.extend(changes[field].iter().map(|v| [key, b"=", v.as_bytes()].concat()));
+                        placed.push(field);
+                    }
                 }
+                None => out.push(e.to_vec()),
             }
-            None => out.push(e.to_vec()),
         }
-    }
-    for field in changes.keys() {
-        if !placed.contains(&field.as_str()) {
-            out.extend(new_entries(field, vorbis_active(&keys, field).as_bytes()));
+        for field in changes.keys() {
+            if !placed.contains(&field.as_str()) {
+                let key = vorbis_active(&keys, field).as_bytes();
+                out.extend(changes[field].iter().map(|v| [key, b"=", v.as_bytes()].concat()));
+            }
         }
     }
     let mut b = Vec::new();
@@ -823,7 +1130,7 @@ fn vorbis_raw(b: &[u8]) -> Option<(&[u8], Vec<&[u8]>)> {
 
 /// everything outside the changed fields (and the cover, when it's among them) is the same in `a`
 /// (the song) and `b` (the changed one)
-fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), String> {
+fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str], old: Option<&Raw>) -> Result<(), String> {
     let cover = changed.contains(&COVER);
     let fields: Vec<&str> = changed.iter().copied().filter(|f| *f != COVER).collect();
     let changed = fields.as_slice();
@@ -834,7 +1141,7 @@ fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), Str
             if ra != rb {
                 return Err("Its sound would have changed".into());
             }
-            same_id3(ta, tb, changed, cover)
+            same_id3(ta, tb, changed, cover, old)
         }
         Kind::Wav | Kind::Aiff => {
             let (ra, rb) = (riff(a, k)?, riff(b, k)?);
@@ -847,7 +1154,7 @@ fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), Str
             fn tag<'a>(r: &Riff<'a>) -> &'a [u8] {
                 r.chunks.iter().find(|c| is_tag_chunk(c.id)).map_or(&[][..], |c| c.body)
             }
-            same_id3(tag(&ra), tag(&rb), changed, cover)
+            same_id3(tag(&ra), tag(&rb), changed, cover, old)
         }
         Kind::Flac => {
             let (fa, fb) = (flac(a)?, flac(b)?);
@@ -867,7 +1174,8 @@ fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), Str
             };
             // the names the change may replace: the same ones as the splice
             let before_keys = entries_of(&fa);
-            let keys: Vec<&str> = changed.iter().map(|f| vorbis_active(&before_keys, f)).collect();
+            let took = took_keys(old);
+            let keys: Vec<&str> = changed.iter().map(|f| took.get(f).copied().unwrap_or_else(|| vorbis_active(&before_keys, f))).collect();
             let kept = |f: &Flac<'_>| -> Result<Vec<(String, String)>, String> {
                 let Some(block) = f.blocks.iter().find(|(t, _)| *t == 4) else { return Ok(vec![]) };
                 let (_, entries) = vorbis_raw(block.1).ok_or("Its FLAC comments can't be read safely")?;
@@ -906,6 +1214,13 @@ fn same_outside(k: Kind, a: &[u8], b: &[u8], changed: &[&str]) -> Result<(), Str
             };
             if keep(a)? != keep(b)? {
                 return Err("Another of its tags would have changed".into());
+            }
+            // and in the order they were: the ones kept, then the new ones
+            // (an undo: in the order they were before the change)
+            let (oa, ob) = (atoms_of(old).unwrap_or(mp4_order(&read_tags(Kind::Mp4, a)?)), mp4_order(&read_tags(Kind::Mp4, b)?));
+            let expect: Vec<&AtomIdent> = oa.iter().filter(|i| ob.contains(i)).chain(ob.iter().filter(|i| !oa.contains(i))).collect();
+            if ob.iter().collect::<Vec<_>>() != expect {
+                return Err("Its tags would have changed order".into());
             }
             Ok(())
         }
@@ -983,20 +1298,27 @@ fn id3_frames(tag: &[u8]) -> Result<(u8, Vec<Id3Frame>, usize), String> {
     let mut pos = 0usize;
     if flags & 0x40 != 0 && body.len() >= 4 {
         pos = if ver == 3 { 4 + be32(&body[..4]) as usize } else { syncsafe(&body[..4]) as usize };
+        if pos > body.len() {
+            return Err(unreadable());
+        }
     }
+    // 2.4, "every frame unsynchronised" said once for the whole tag: each frame copied says it
+    // itself (a tag dubplate writes says nothing for the whole tag)
+    let all_unsync = ver == 4 && flags & 0x80 != 0;
     let mut out = Vec::new();
     while pos + 10 <= body.len() {
         let id = &body[pos..pos + 4];
         if !id.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) {
-            break; // the padding (or something no reader goes past either)
+            break; // the padding
         }
         let raw = &body[pos + 4..pos + 8];
         // iTunes once wrote 2.4 sizes without the 7-bit coding
         let size = if ver == 4 && raw.iter().all(|b| b & 0x80 == 0) { syncsafe(raw) } else { be32(raw) } as usize;
-        let f2 = body[pos + 9];
+        let f2 = body[pos + 9] | if all_unsync { 0x02 } else { 0 };
         let start = pos + 10;
         let Some(data) = body.get(start..start + size) else { return Err(unreadable()) };
-        let whole = body[pos..start + size].to_vec();
+        let mut whole = body[pos..start + size].to_vec();
+        whole[9] = f2;
         pos = start + size;
         let id = String::from_utf8_lossy(id).into_owned();
         // compressed or encrypted: kept as it is
@@ -1013,6 +1335,11 @@ fn id3_frames(tag: &[u8]) -> Result<(u8, Vec<Id3Frame>, usize), String> {
         let wordy = id.starts_with('T') || id == "WXXX" || id == "COMM" || id == "USLT";
         let part = if wordy && !packed && !data.is_empty() { Part::Words(id3_words(&id, &data)) } else { Part::Bytes(data.into_owned()) };
         out.push(Id3Frame { id, whole, part });
+    }
+    // only padding (zeros) may follow the frames: anything else is a frame that can't be read
+    // (an odd name, a size counted another way), and a write would leave it out
+    if body.get(pos..).unwrap_or_default().iter().any(|&b| b != 0) {
+        return Err(unreadable());
     }
     Ok((ver, out, body.len()))
 }
@@ -1051,14 +1378,14 @@ fn id3_words(id: &str, d: &[u8]) -> Vec<String> {
 
 /// the frames of two ID3 tags are the same, apart from the changed fields' (and the cover
 /// pictures, when `cover`)
-fn same_id3(a: &[u8], b: &[u8], changed: &[&str], cover: bool) -> Result<(), String> {
+fn same_id3(a: &[u8], b: &[u8], changed: &[&str], cover: bool, old: Option<&Raw>) -> Result<(), String> {
     let (va, fa, _) = id3_frames(a)?;
     let (vb, fb, _) = id3_frames(b)?;
-    if va != 0 && va != vb {
+    if va != 0 && vb != 0 && va != vb {
         return Err(format!("Its ID3 tag would have gone from version 2.{va} to 2.{vb}"));
     }
     // the frames the change may replace: the same ones as the splice
-    let t = takes(if va == 0 { 3 } else { va }, &fa);
+    let t = took_frames(old).unwrap_or_else(|| takes(if va == 0 { 3 } else { va }, &fa));
     let keep = |f: &[Id3Frame]| -> Vec<(String, Part)> {
         let mut v: Vec<(String, Part)> = f.iter().filter(|x| t.field_of(x, changed).is_none() && !(cover && is_cover_frame(x))).map(|x| (x.id.clone(), x.part.clone())).collect();
         v.sort();
@@ -1104,6 +1431,12 @@ fn riff(b: &[u8], k: Kind) -> Result<Riff<'_>, String> {
         let next = (pos + 8 + n + (n & 1)).min(end);
         r.chunks.push(Chunk { id: &b[pos..pos + 4], body, whole: &b[pos..next] });
         pos = next;
+    }
+    // past the container: nothing, padding, or a tag some taggers put there. Anything else (the
+    // sound, when the container's size is wrong) would end up behind a new tag chunk.
+    let tail_ok = |t: &[u8]| t.iter().all(|&c| c == 0) || t.starts_with(b"ID3") || t.starts_with(b"TAG") || t.starts_with(b"APETAGEX");
+    if 8 + size < 12 || !tail_ok(r.after) || !b[pos.min(end)..end].iter().all(|&c| c == 0) {
+        return Err(bad());
     }
     Ok(r)
 }
@@ -1274,14 +1607,18 @@ fn lofty_covers(k: Kind, b: &[u8]) -> Result<Vec<Vec<u8>>, String> {
             Tags::Vorbis(_) => vec![],
         },
     };
-    Ok(pics.into_iter().filter(|p| matches!(p.pic_type(), P::Other | P::CoverFront)).map(|p| p.data().to_vec()).collect())
+    // the front cover first (a picture of no type may be a label scan or an artist photo)
+    let mut pics: Vec<_> = pics.into_iter().filter(|p| matches!(p.pic_type(), P::Other | P::CoverFront)).collect();
+    pics.sort_by_key(|p| p.pic_type() != P::CoverFront);
+    Ok(pics.into_iter().map(|p| p.data().to_vec()).collect())
 }
 
 /// the song at `path` (a file of the kind `named` is) as it goes on a stick for older decks: its
 /// cover one small baseline JPEG, the rest as it is (checked as a tag change is). None: nothing
 /// to change (no cover, one that's already fine or can't be read, or a kind of file dubplate
-/// doesn't write).
-pub fn for_decks(path: &str, named: &str) -> Result<Option<Vec<u8>>, String> {
+/// doesn't write). `check_sound`: an M4A's sound is decoded from the result too (when it's
+/// written; a copy preview only compares it).
+pub fn for_decks(path: &str, named: &str, check_sound: bool) -> Result<Option<Vec<u8>>, String> {
     let Ok(k) = kind(named) else { return Ok(None) };
     let before = std::fs::read(paths::longp(path)).map_err(|e| format!("dubplate can't read it ({e})."))?;
     // (a tag dubplate can't read safely: copied as it is)
@@ -1298,19 +1635,31 @@ pub fn for_decks(path: &str, named: &str) -> Result<Option<Vec<u8>>, String> {
         return Ok(None);
     }
     let pics = vec![native(k, id3_version(k, &before)?, &pic)];
-    let after = splice(k, &before, &tags, &Values::new(), Some(&pics))?;
+    let after = splice(k, &before, &tags, &Values::new(), Some(&pics), None)?;
     let why = |w: String| format!("{w}, so it was copied as it is");
-    same_outside(k, &before, &after, &[COVER]).map_err(why)?;
+    same_outside(k, &before, &after, &[COVER], None).map_err(why)?;
     if cover_pics(k, &after).map_err(why)? != pics || lofty_covers(k, &after).map_err(why)? != [pic.data] {
         return Err(why("Its smaller cover art didn't read back as written".into()));
     }
     if values(&read_tags(k, &after).map_err(why)?) != values(&tags) {
         return Err(why("Its tags didn't read back the same".into()));
     }
+    if k == Kind::Mp4 && check_sound {
+        // its boxes, moved by the smaller cover, still lead to the sound (as after a tag change)
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let tmp = std::env::temp_dir().join(format!("dubplate-deck-{}-{}.m4a", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let tmp = tmp.to_string_lossy().into_owned();
+        let _gone = Leftover(Some(tmp.clone()));
+        std::fs::write(&tmp, &after).map_err(|e| why(format!("Its smaller copy couldn't be checked ({e})")))?;
+        same_sound(path, &tmp).map_err(why)?;
+    }
     Ok(Some(after))
 }
 
 // --------------------------------------------------------------------------- many songs at once
+
+/// why a song a reader tripped up on was left as it was
+const TRIPPED: &str = "dubplate hit a bug reading this song, so it was left as it was.";
 
 /// what writing to several songs did
 #[derive(Default, Debug)]
@@ -1327,7 +1676,9 @@ pub fn write_all(songs: &[(String, Values, Option<Art>)], mut each: impl FnMut(u
     let mut o = Outcome::default();
     for (i, (p, want, art)) in songs.iter().enumerate() {
         each(i, p);
-        match write(p, want, art.as_ref()) {
+        // a song that trips up a reader is that song failing: the others still go, and what was
+        // written is still recorded (for Undo)
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(p, want, art.as_ref()))).unwrap_or_else(|_| Err(TRIPPED.into())) {
             Ok(Some(e)) => o.edits.push(e),
             Ok(None) => o.same += 1,
             Err(e) => o.failed.push((p.clone(), e)),
@@ -1342,7 +1693,7 @@ pub fn undo_all(edits: &[Edit], mut each: impl FnMut(usize, &str)) -> (Vec<Edit>
     let (mut back, mut left) = (Vec::new(), Vec::new());
     for (i, e) in edits.iter().enumerate() {
         each(i, &e.path);
-        match undo(e) {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| undo(e))).unwrap_or_else(|_| Err(TRIPPED.into())) {
             Ok(Some(done)) => back.push(done),
             Ok(None) => {}
             Err(why) => left.push((e.path.clone(), why)),
@@ -1545,6 +1896,8 @@ mod tests {
         assert!(check_value("track", "A1").is_ok(), "a record's side and track");
         assert!(check_value("bpm", "150").is_err(), "BPM and key are left to the DJ apps and puppi3's analyzer");
         assert!(check_value("genre", "").is_ok(), "empty: the field goes");
+        assert!(check_value("title", "a\0b").is_err(), "an MP3 splits a field at a null");
+        assert!(check_value("comment", "two\nlines").is_ok());
         assert!(!can_edit("x.ogg") && can_edit("x.FLAC") && can_edit("x.m4a"));
     }
 
@@ -1590,15 +1943,15 @@ mod tests {
             assert_eq!(values(&read_tags(k, &now).unwrap()), values(&read_tags(k, &raw).unwrap()), "{name}");
             assert!(write(&path, &Values::new(), Some(&Art::Set(big.clone()))).unwrap().is_none(), "{name}: it already has it");
             // a smaller copy for the decks: one baseline JPEG of 500 px, the rest as it was
-            let deck = for_decks(&path, &path).unwrap().unwrap();
+            let deck = for_decks(&path, &path, true).unwrap().unwrap();
             let c = lofty_covers(k, &deck).unwrap();
             assert_eq!(c.len(), 1, "{name}");
             assert!(crate::coverart::for_decks(&c[0]).unwrap().is_none(), "{name}: deck-ready");
-            same_outside(k, &now, &deck, &[COVER]).unwrap();
+            same_outside(k, &now, &deck, &[COVER], None).unwrap();
             // undo: no cover again
             undo(&e).unwrap();
             assert!(cover_pics(k, &std::fs::read(&p).unwrap()).unwrap().is_empty(), "{name}");
-            assert!(for_decks(&path, &path).unwrap().is_none(), "{name}: no cover, nothing to make smaller");
+            assert!(for_decks(&path, &path, true).unwrap().is_none(), "{name}: no cover, nothing to make smaller");
         }
     }
 
@@ -1614,7 +1967,7 @@ mod tests {
         let (front, back) = (pic(3, &picture(300, 300, 10)), pic(4, &picture(200, 200, 200)));
         let raw = std::fs::read(&p).unwrap();
         let (tag, rest) = split_id3(&raw);
-        std::fs::write(&p, [id3_splice(tag, &Values::new(), Some(&[front.clone(), back.clone()])).unwrap(), rest.to_vec()].concat()).unwrap();
+        std::fs::write(&p, [id3_splice(tag, &Values::new(), Some(&[front.clone(), back.clone()]), None).unwrap(), rest.to_vec()].concat()).unwrap();
         let has_back = || id3_frames(split_id3(&std::fs::read(&p).unwrap()).0).unwrap().1.iter().any(|f| f.whole == back);
         let e = write(&path, &vals(&[("title", "New")]), Some(&Art::Set(picture(400, 400, 99)))).unwrap().unwrap();
         assert!(has_back());
@@ -1671,7 +2024,7 @@ mod tests {
                     undo(&e).unwrap_or_else(|x| panic!("{p}: cover undo: {x}"));
                     let after = std::fs::read(p).unwrap();
                     assert_eq!(cover_pics(k, &after).unwrap(), cover_pics(k, &before).unwrap(), "{p}: its own cover back");
-                    same_outside(k, &before, &after, &[COVER]).unwrap_or_else(|x| panic!("{p}: {x}"));
+                    same_outside(k, &before, &after, &[COVER], None).unwrap_or_else(|x| panic!("{p}: {x}"));
                     art += 1;
                 }
                 Ok(None) => println!("{p}: already has that cover"),
@@ -1680,7 +2033,7 @@ mod tests {
                     assert_eq!(std::fs::read(p).unwrap(), before, "{p}: a refused song is untouched");
                 }
             }
-            match for_decks(p, p) {
+            match for_decks(p, p, true) {
                 Ok(Some(b)) => {
                     let c = lofty_covers(k, &b).unwrap();
                     println!("{p}: for decks {} KB -> {} KB, cover {} KB", before.len() >> 10, b.len() >> 10, c[0].len() >> 10);
@@ -1691,5 +2044,340 @@ mod tests {
             }
         }
         println!("cover set and put back on {art}, made smaller for decks {decks}, of {}", files.len());
+    }
+
+    /// an MP3 whose ID3 tag (version `ver`, tag flags `flags`) is these raw frames (name, format
+    /// flags, data), then `tail` inside the tag
+    fn raw_mp3(path: &std::path::Path, ver: u8, flags: u8, frames: &[(&str, u8, Vec<u8>)], tail: &[u8]) {
+        let mut body = Vec::new();
+        for (id, fl, data) in frames {
+            let mut f = id3_frame(ver, id, data);
+            f[9] = *fl;
+            body.extend(f);
+        }
+        body.extend(tail);
+        let n = body.len() as u32;
+        let size = [(n >> 21) as u8 & 0x7F, (n >> 14) as u8 & 0x7F, (n >> 7) as u8 & 0x7F, n as u8 & 0x7F];
+        let mut f = [&b"ID3"[..], &[ver, 0, flags], &size, &body].concat();
+        for _ in 0..20 {
+            let mut fr = vec![0xFF, 0xFB, 0x90, 0x64];
+            fr.resize(417, 0x55);
+            f.extend(fr);
+        }
+        std::fs::write(path, f).unwrap();
+    }
+
+    fn latin1(s: &str) -> Vec<u8> {
+        [&[0u8][..], s.as_bytes()].concat()
+    }
+
+    #[test]
+    fn a_tag_with_parts_it_cant_read_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("song.mp3");
+        let path = p.to_string_lossy().into_owned();
+        let want = vals(&[("title", "New")]);
+        // a 2.3 tag holding a frame named the 2.2 way after its title: a write would leave it out
+        raw_mp3(&p, 3, 0, &[("TIT2", 0, latin1("Old"))], &[b"PIC\0\0\0\x05\0\0hello".as_slice(), &[0; 64]].concat());
+        let before = std::fs::read(&p).unwrap();
+        assert!(write(&path, &want, None).is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), before);
+        // a 2.4 frame whose size isn't in the 7-bit coding (300 read as 172): its picture would be cut
+        let mut f = id3_frame(4, "APIC", &[&[0u8][..], b"image/jpeg\0\x03\0", &[0x55; 285]].concat());
+        f[4..8].copy_from_slice(&300u32.to_be_bytes());
+        let tag = [id3_frame(4, "TIT2", &[&[3u8][..], b"Old"].concat()), f, vec![0; 64]].concat();
+        let n = tag.len() as u32;
+        let mut file = [&b"ID3\x04\0\0"[..], &[(n >> 21) as u8 & 0x7F, (n >> 14) as u8 & 0x7F, (n >> 7) as u8 & 0x7F, n as u8 & 0x7F], &tag].concat();
+        file.extend(&before[before.len() - 417 * 20..]);
+        std::fs::write(&p, &file).unwrap();
+        assert!(write(&path, &want, None).is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), file);
+        // only zeros after the frames: written
+        raw_mp3(&p, 3, 0, &[("TIT2", 0, latin1("Old"))], &[0; 64]);
+        assert!(write(&path, &want, None).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_24_tag_unsynchronised_as_a_whole_keeps_its_frames() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("song.mp3");
+        let path = p.to_string_lossy().into_owned();
+        // the tag says once that every frame is unsynchronised: FF E0 kept as FF 00 E0
+        let private = |t: &Tags| match t {
+            Tags::Id3(t, _) => t.into_iter().find_map(|f| match f {
+                lofty::id3::v2::Frame::Private(p) => Some(p.private_data.to_vec()),
+                _ => None,
+            }),
+            _ => None,
+        };
+        raw_mp3(&p, 4, 0x80, &[("TIT2", 0, [&[3u8][..], b"Old"].concat()), ("PRIV", 0, b"dj\0\xFF\x00\xE0\x01".to_vec())], &[0; 64]);
+        assert_eq!(private(&read_tags(Kind::Mp3, &std::fs::read(&p).unwrap()).unwrap()).unwrap(), b"\xFF\xE0\x01");
+        write(&path, &vals(&[("title", "New")]), None).unwrap().unwrap();
+        let after = std::fs::read(&p).unwrap();
+        assert_eq!(private(&read_tags(Kind::Mp3, &after).unwrap()).unwrap(), b"\xFF\xE0\x01", "the frame still reads as it did");
+        assert_eq!(read(&path).unwrap()["title"], ["New"]);
+    }
+
+    #[test]
+    fn a_wav_whose_size_is_wrong_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("song.wav");
+        let path = p.to_string_lossy().into_owned();
+        wav(&p);
+        // a recorder that stopped before writing the sizes: the sound is past the container's end
+        let mut b = std::fs::read(&p).unwrap();
+        b[4..8].copy_from_slice(&36u32.to_le_bytes());
+        b[40..44].copy_from_slice(&0u32.to_le_bytes());
+        std::fs::write(&p, &b).unwrap();
+        assert!(write(&path, &vals(&[("title", "New")]), None).is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), b);
+    }
+
+    #[test]
+    fn a_flac_track_number_is_kept_as_typed() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("song.flac");
+        let path = p.to_string_lossy().into_owned();
+        flac_file(&p, &["TRACKNUMBER=3", "TITLE=Song"]);
+        for t in ["7/12", "07", "A1", "7"] {
+            write(&path, &vals(&[("track", t)]), None).unwrap_or_else(|e| panic!("{t}: {e}"));
+            assert_eq!(read(&path).unwrap()["track"], [t]);
+        }
+    }
+
+    #[test]
+    fn undo_puts_the_song_back_byte_for_byte() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = vals(&[("year", "2021"), ("comment", "new"), ("title", "New"), ("track", "9")]);
+        // a 2.4 date with its time (lofty reads only its year), an iTunes comment of several parts
+        let p = dir.path().join("song.mp3");
+        let path = p.to_string_lossy().into_owned();
+        raw_mp3(&p, 4, 0, &[("TIT2", 0, [&[3u8][..], b"Song"].concat()), ("TDRC", 0, [&[3u8][..], b"2019-01-05 02:00:00"].concat()), ("COMM", 0, b"\x03eng\x000\x00 00000EB3 00000000\x00 00000210".to_vec())], &[0; 256]);
+        let before = std::fs::read(&p).unwrap();
+        let e = write(&path, &all, None).unwrap().unwrap();
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), before);
+        // a 2.3 date as its year, day and time; no tag at all
+        raw_mp3(&p, 3, 0, &[("TYER", 0, latin1("2022-12-23")), ("TYER", 0, latin1("2022")), ("TDAT", 0, latin1("2312")), ("TRCK", 0, latin1("01"))], &[0; 256]);
+        let before = std::fs::read(&p).unwrap();
+        let e = write(&path, &all, None).unwrap().unwrap();
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), before);
+        let bare = &before[split_id3(&before).0.len()..];
+        std::fs::write(&p, bare).unwrap();
+        let e = write(&path, &all, None).unwrap().unwrap();
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), bare, "no tag again");
+        // a FLAC: comments of odd case and repeated
+        let p = dir.path().join("song.flac");
+        let path = p.to_string_lossy().into_owned();
+        flac_file(&p, &["title=Song", "Date=2019-01-05 02:00", "COMMENT=a", "COMMENT=b", "TRACKNUMBER=03/10"]);
+        let before = std::fs::read(&p).unwrap();
+        let e = write(&path, &all, None).unwrap().unwrap();
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), before);
+        // a WAV that had no tag: no tag chunk again
+        let p = dir.path().join("song.wav");
+        let path = p.to_string_lossy().into_owned();
+        wav(&p);
+        let before = std::fs::read(&p).unwrap();
+        let e = write(&path, &all, None).unwrap().unwrap();
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), before);
+    }
+
+    #[test]
+    fn undo_fills_a_tag_a_change_emptied_and_puts_back_several_values() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::coverart::TEST_DIR.with(|d| *d.borrow_mut() = Some(dir.path().join("kept").to_string_lossy().into_owned()));
+        let p = dir.path().join("song.mp3");
+        let path = p.to_string_lossy().into_owned();
+        let ver = |b: &[u8]| split_id3(b).0.get(3).copied();
+        // a 2.4 tag holding only its cover: taking it out leaves an empty 2.4 tag, and Undo puts
+        // the cover back in it
+        let pic = picture(300, 300, 9);
+        let apic = [&b"\x00image/jpeg\x00\x03\x00"[..], &pic.data].concat();
+        raw_mp3(&p, 4, 0, &[("APIC", 0, apic)], &[0; 128]);
+        let before = std::fs::read(&p).unwrap();
+        let e = write(&path, &Values::new(), Some(&Art::Remove)).unwrap().unwrap();
+        let now = std::fs::read(&p).unwrap();
+        assert_eq!(ver(&now), Some(4), "the emptied tag stays, as 2.4");
+        assert!(cover_pics(Kind::Mp3, &now).unwrap().is_empty());
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), before);
+        // a 2.4 tag holding only a title, taken out and put back
+        raw_mp3(&p, 4, 0, &[("TIT2", 0, [&[3u8][..], b"Song"].concat())], &[0; 64]);
+        let before = std::fs::read(&p).unwrap();
+        let e = write(&path, &vals(&[("title", "")]), None).unwrap().unwrap();
+        assert_eq!(ver(&std::fs::read(&p).unwrap()), Some(4));
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), before);
+        // a 2.3 artist of two values (as Mp3tag writes them): changed, then put back as it was
+        raw_mp3(&p, 3, 0, &[("TIT2", 0, latin1("Song")), ("TPE1", 0, latin1("A\0B"))], &[0; 64]);
+        let before = std::fs::read(&p).unwrap();
+        assert_eq!(read(&path).unwrap()["artist"], ["A", "B"]);
+        let e = write(&path, &vals(&[("artist", "C")]), None).unwrap().unwrap();
+        assert_eq!(read(&path).unwrap()["artist"], ["C"]);
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), before);
+        // a tag with no room to spare: the change makes it bigger, Undo makes it its size again
+        for ver in [3, 4] {
+            raw_mp3(&p, ver, 0, &[("TIT2", 0, latin1("Song")), ("TPE1", 0, latin1("Artist"))], &[]);
+            let before = std::fs::read(&p).unwrap();
+            let e = write(&path, &vals(&[("title", "A much longer title than the tag has room for"), ("album", "New")]), None).unwrap().unwrap();
+            assert!(std::fs::read(&p).unwrap().len() > before.len());
+            undo(&e).unwrap();
+            assert_eq!(std::fs::read(&p).unwrap(), before, "2.{ver}");
+        }
+        // an M4A field's values each stay their own
+        let mut t = Ilst::default();
+        mp4_set(&mut t, "label", &["A".into(), "B".into()]).unwrap();
+        mp4_set(&mut t, "genre", &["Techno".into(), "Acid".into()]).unwrap();
+        let v = values(&Tags::Ilst(t));
+        assert_eq!(v["label"], ["A", "B"]);
+        assert_eq!(v["genre"], ["Techno", "Acid"], "every genre, not only the first");
+    }
+
+    #[test]
+    fn undo_after_clearing_everything_puts_every_frame_back_where_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::coverart::TEST_DIR.with(|d| *d.borrow_mut() = Some(dir.path().join("kept").to_string_lossy().into_owned()));
+        let none: Values = FIELDS.iter().map(|f| (f.to_string(), vec![])).collect();
+        let pic = picture(200, 200, 5);
+        // an MP3: the fields among other frames, the cover between them, and an empty comment in
+        // another language that the cleared one hid (an undo must leave it be)
+        let p = dir.path().join("song.mp3");
+        let path = p.to_string_lossy().into_owned();
+        let utf8 = |t: &str| [&[3u8][..], t.as_bytes()].concat();
+        let apic = [&b"\x00image/jpeg\x00\x03\x00"[..], &pic.data].concat();
+        raw_mp3(&p, 4, 0, &[("TIT2", 0, utf8("Song")), ("TXXX", 0, utf8("DJ\0data")), ("APIC", 0, apic), ("TPE1", 0, utf8("Artist")), ("COMM", 0, b"\x03eng\x00a comment".to_vec()), ("PRIV", 0, b"x\0y".to_vec()), ("COMM", 0, b"\x03ita\x00".to_vec()), ("TDRC", 0, utf8("2019"))], &[0; 128]);
+        let before = std::fs::read(&p).unwrap();
+        let e = write(&path, &none, Some(&Art::Remove)).unwrap().unwrap();
+        assert!(read(&path).unwrap().is_empty());
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), before);
+        // a FLAC: a cover before the comments and one after a back cover, and a label under two
+        // names, the second one empty
+        let p = dir.path().join("song.flac");
+        let path = p.to_string_lossy().into_owned();
+        flac_file(&p, &["TITLE=Song", "SERATO_MARKERS=x", "ARTIST=A", "ORGANIZATION=Lab", "PUBLISHER=", "DATE=2019"]);
+        let f = std::fs::read(&p).unwrap();
+        let picture_block = |kind: u32| {
+            let mut b = kind.to_be_bytes().to_vec();
+            b.extend(10u32.to_be_bytes());
+            b.extend(b"image/jpeg");
+            for n in [0, 200, 200, 24, 0, pic.data.len() as u32] {
+                b.extend(n.to_be_bytes());
+            }
+            b.extend(&pic.data);
+            b
+        };
+        let fl = flac(&f).unwrap();
+        let mut blocks: Vec<(u8, Vec<u8>)> = fl.blocks.iter().map(|(t, b)| (*t, b.to_vec())).collect();
+        blocks.insert(1, (6, picture_block(3)));
+        blocks.insert(3, (6, picture_block(4)));
+        blocks.insert(4, (6, picture_block(0)));
+        let mut out = b"fLaC".to_vec();
+        let last = blocks.len() - 1;
+        for (i, (t, b)) in blocks.iter().enumerate() {
+            out.push(t | if i == last { 0x80 } else { 0 });
+            out.extend([(b.len() >> 16) as u8, (b.len() >> 8) as u8, b.len() as u8]);
+            out.extend(b);
+        }
+        out.extend(fl.audio);
+        std::fs::write(&p, &out).unwrap();
+        let e = write(&path, &none, Some(&Art::Remove)).unwrap().unwrap();
+        assert_eq!(cover_pics(Kind::Flac, &std::fs::read(&p).unwrap()).unwrap().len(), 0, "the back cover stays, the covers go");
+        undo(&e).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), out);
+    }
+
+    #[test]
+    fn undo_puts_back_an_empty_field_that_hid_another() {
+        let dir = tempfile::tempdir().unwrap();
+        // an MP3: an empty comment, and one in another language it hides
+        let p = dir.path().join("song.mp3");
+        let path = p.to_string_lossy().into_owned();
+        raw_mp3(&p, 3, 0, &[("TIT2", 0, latin1("Song")), ("COMM", 0, b"\0eng\0".to_vec()), ("COMM", 0, b"\0XXX\0hidden".to_vec())], &[0; 64]);
+        let frames = |b: &[u8]| id3_frames(split_id3(b).0).unwrap().1.into_iter().map(|f| (f.id, f.part)).collect::<Vec<_>>();
+        let before = std::fs::read(&p).unwrap();
+        assert_eq!(read(&path).unwrap().get("comment"), None);
+        let e = write(&path, &vals(&[("comment", "new")]), None).unwrap().unwrap();
+        assert_eq!(read(&path).unwrap()["comment"], ["new"]);
+        undo(&e).unwrap();
+        assert_eq!(read(&path).unwrap().get("comment"), None);
+        assert_eq!(frames(&std::fs::read(&p).unwrap()), frames(&before));
+        // a FLAC: an empty COMMENT, and a DESCRIPTION it hides
+        let p = dir.path().join("song.flac");
+        let path = p.to_string_lossy().into_owned();
+        flac_file(&p, &["TITLE=Song", "COMMENT=", "DESCRIPTION=hidden"]);
+        let e = write(&path, &vals(&[("comment", "new")]), None).unwrap().unwrap();
+        undo(&e).unwrap();
+        assert_eq!(read(&path).unwrap().get("comment"), None);
+        let b = std::fs::read(&p).unwrap();
+        let block = flac(&b).unwrap().blocks.into_iter().find(|(t, _)| *t == 4).unwrap().1.to_vec();
+        assert_eq!(vorbis_raw(&block).unwrap().1, [&b"TITLE=Song"[..], b"COMMENT=", b"DESCRIPTION=hidden"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_shortcut_to_a_song_stays_a_shortcut() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("real")).unwrap();
+        let real = dir.path().join("real/song.mp3");
+        mp3(&real);
+        let link = dir.path().join("link.mp3");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let e = write(&link.to_string_lossy(), &vals(&[("title", "New")]), None).unwrap().unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(read(&real.to_string_lossy()).unwrap()["title"], ["New"]);
+        undo(&e).unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(read(&real.to_string_lossy()).unwrap()["title"], ["Old Title"]);
+        assert_eq!(std::fs::read_dir(dir.path().join("real")).unwrap().count(), 1, "no copy left beside it");
+    }
+
+    /// (bug-pass harness) DUBPLATE_DIFF=<file listing copies>: each gets every field changed
+    /// (and, with DUBPLATE_DIFF_ART=1, a new cover); the written file is kept as <copy>.w, then
+    /// the change is undone; one JSON line a song, for an outside reader to check
+    #[test]
+    #[ignore]
+    fn differential() {
+        let Ok(list) = std::env::var("DUBPLATE_DIFF") else { return };
+        let app = tempfile::tempdir().unwrap();
+        crate::coverart::TEST_DIR.with(|d| *d.borrow_mut() = Some(app.path().to_string_lossy().into_owned()));
+        let pic = picture(640, 640, 77);
+        let art = std::env::var("DUBPLATE_DIFF_ART").is_ok().then(|| Art::Set(pic.clone()));
+        let want = vals(&[
+            ("title", "Différent Title ✓"),
+            ("artist", "Test Artist ü"),
+            ("album", "Test Album"),
+            ("albumartist", "Test Album Artist"),
+            ("genre", "Test Genre"),
+            ("year", "2021-02-03"),
+            ("track", "7/12"),
+            ("comment", "dubplate test ✓"),
+            ("label", "Test Label"),
+        ]);
+        for p in std::fs::read_to_string(list).unwrap().lines().filter(|l| !l.is_empty()) {
+            let before = std::fs::read(p).unwrap();
+            let r = std::panic::catch_unwind(|| write(p, &want, art.as_ref()));
+            let line = match r {
+                Err(_) => serde_json::json!({"p": p, "r": "PANIC"}),
+                Ok(Ok(Some(e))) => {
+                    std::fs::copy(p, format!("{p}.w")).unwrap();
+                    let u = std::panic::catch_unwind(|| undo(&e));
+                    let undo = match u {
+                        Err(_) => "PANIC".to_string(),
+                        Ok(Ok(_)) => "ok".to_string(),
+                        Ok(Err(x)) => x,
+                    };
+                    serde_json::json!({"p": p, "r": "ok", "undo": undo, "same_bytes": std::fs::read(p).unwrap() == before})
+                }
+                Ok(Ok(None)) => serde_json::json!({"p": p, "r": "same"}),
+                Ok(Err(x)) => serde_json::json!({"p": p, "r": "refused", "why": x, "untouched": std::fs::read(p).unwrap() == before}),
+            };
+            println!("DIFF {line}");
+        }
     }
 }

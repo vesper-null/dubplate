@@ -346,6 +346,30 @@ tidying up stick backups work only on the computer dubplate runs on, as restorin
   playlists apart; a damaged playlist tree or beat grid can't hang the Engine DJ library or
   run its grid off the end; and the missing-songs and duplicates CSV files can't be run as
   spreadsheet formulas (a cell starting `=`, `+`, `-` or `@` is written as text).
+- **Fixed, from a third bug search (Edit tags and formatting sticks),** tested by writing and
+  undoing every field on copies of a 28,000-song library, checked by a second tag reader: a
+  FLAC's track number written as `7/12` or `07` can be changed (every FLAC was refused); Undo
+  puts a song back byte for byte (a date with a time, an old-style year, iTunes' comments, a song
+  with no tags and a tag with no room to spare came back slightly different), and no longer
+  refuses a song where an empty field hid a second one; clearing every field and the cover and
+  then Undo puts each one back where it sat (an ID3 2.4 tag left empty was dropped, and Undo then
+  made a 2.3 one); Undo brings back every value of a field that held several (an ID3 2.3 artist
+  list, an M4A's labels and genres), where it kept only the first or joined them; a comment of
+  several lines keeps its lines (the editor showed it on one line, and saving any field wrote it
+  back that way: 181 of the 28,000 songs had one); a value with a hidden control character in it
+  is refused instead of being written; an M4A keeps its tags in their order (its gapless info
+  could move after the cover, and Mixxx then started the song about 60 ms off) and takes a track
+  number as `7` or `7/12`; a shortcut to a song stays a shortcut; a song with two tags in a row,
+  or a tag with parts dubplate can't read (a damaged frame, a WAV whose size is wrong), is left
+  as it is with a message instead of losing what came after; a song that trips up the reader
+  part-way through many no longer loses the Recent changes entry for those already written; the
+  decks' copy takes the front cover, not the first picture; and an update waits for tag changes
+  and formatting to finish before restarting. **Formatting** checks it's still the stick it
+  showed (its volumes' serial numbers too, not only its size), won't format a drive holding a
+  folder your library is read from, and on Linux makes a stick under 512 MB FAT32 too (it came
+  out FAT16; this needs udisks 2.10 or newer: Ubuntu 24.04, Debian 13, Fedora 39 and later), no
+  longer stops half-way when the new name starts with `-`, and a bug part-way through no longer
+  blocks formatting until dubplate is restarted.
 - **Fixed: a FAT32 stick pulled out right after "done" (Linux)** came back with an empty
   library and empty songs: Linux writes a renamed file's size to the stick up to 30 seconds
   later. dubplate now waits until everything is on the stick before it says done (exports,

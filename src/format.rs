@@ -32,6 +32,8 @@ pub struct Drive {
     pub more: usize,
     /// the name suggested for it afterwards
     pub label: String,
+    /// what tells it from another stick of the same make and size (its volumes' serial numbers)
+    pub id: String,
 }
 
 /// the whole drive a stick is on, as the system describes it
@@ -45,6 +47,9 @@ struct Disk {
     mounts: Vec<String>,
     /// why this computer needs it, when it does
     system: Option<String>,
+    /// its volumes' serial numbers (ids), in order: a stick swapped for one of the same make,
+    /// size and name still differs here
+    id: String,
     /// (Linux) its parts with a file system open, unmounted first
     #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
     mounted: Vec<String>,
@@ -57,17 +62,26 @@ pub fn inspect(path: &str, keep: &[(&str, String)]) -> Result<Drive, String> {
     allowed(&d, keep)?;
     let (used, top, more) = contents(&d.mounts);
     let name = crate::sticks::label(path);
-    Ok(Drive { label: suggest(&name), name, dev: d.dev, model: d.model, size: d.size, used, top, more })
+    Ok(Drive { label: suggest(&name), name, dev: d.dev, model: d.model, size: d.size, used, top, more, id: d.id })
 }
 
-/// format the stick at `path` as FAT32 (MBR), named `label`; `dev` and `size` are what
-/// inspect said (so a stick swapped in the meantime isn't touched). Gives the stick's top
-/// folder afterwards (a new name opens it at a new place)
-pub fn format(path: &str, dev: &str, size: u64, label: &str, keep: &[(&str, String)]) -> Result<String, String> {
+/// the stick shown, as inspect described it
+pub struct Shown<'a> {
+    pub dev: &'a str,
+    pub size: u64,
+    pub id: &'a str,
+}
+
+const SWAPPED: &str = "This isn't the stick that was shown (another one plugged in?). Look again.";
+
+/// format the stick at `path` as FAT32 (MBR), named `label`, when it's still the stick inspect
+/// described (one swapped in meanwhile, even of the same make, size and name, isn't touched).
+/// Gives the stick's top folder afterwards (a new name opens it at a new place)
+pub fn format(path: &str, shown: &Shown, label: &str, keep: &[(&str, String)]) -> Result<String, String> {
     let label = clean_label(label)?;
     let d = disk(path)?;
-    if d.dev != dev || d.size != size {
-        return Err("This isn't the stick that was shown (another one plugged in?). Look again.".into());
+    if d.dev != shown.dev || d.size != shown.size || d.id != shown.id {
+        return Err(SWAPPED.into());
     }
     allowed(&d, keep)?;
     run(path, &d, &label)
@@ -177,6 +191,19 @@ fn disk(path: &str) -> Result<Disk, String> {
             parts.push((e.file_name().to_string_lossy().into_owned(), read(e.path().join("dev")), e.path()));
         }
     }
+    // the file systems' ids (serial numbers), by part
+    let mut ids: Vec<String> = std::fs::read_dir("/dev/disk/by-uuid")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let to = std::fs::canonicalize(e.path()).ok()?;
+            let k = to.file_name()?.to_str()?;
+            parts.iter().any(|(p, _, _)| p == k).then(|| format!("{k}={}", e.file_name().to_string_lossy()))
+        })
+        .collect();
+    ids.sort();
+    d.id = ids.join(";");
     if parts.iter().any(|(_, _, s)| std::fs::read_dir(s.join("holders")).is_ok_and(|mut r| r.next().is_some())) {
         d.system = Some("it's part of an encrypted or combined (LVM, RAID) drive.".into());
     }
@@ -260,7 +287,7 @@ fn quoted(s: &str) -> Option<String> {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn udisks(obj: &str, iface: &str, method: &str, args: &[&str]) -> Result<String, String> {
     let out = std::process::Command::new("busctl")
-        .args(["--system", "--timeout=600", "call", "org.freedesktop.UDisks2", obj, &format!("org.freedesktop.UDisks2.{iface}"), method])
+        .args(["--system", "--timeout=600", "--", "call", "org.freedesktop.UDisks2", obj, &format!("org.freedesktop.UDisks2.{iface}"), method])
         .args(args)
         .output()
         .map_err(|_| "Formatting needs udisks2 and busctl (part of systemd). Use the Disks app instead (see the ?).".to_string())?;
@@ -278,7 +305,9 @@ fn run(_path: &str, d: &Disk, label: &str) -> Result<String, String> {
     }
     let whole = udisks_object(&d.dev);
     udisks(&whole, "Block", "Format", &["sa{sv}", "dos", "0"]).map_err(|e| format!("Couldn't write a new MBR partition map: {e}"))?;
-    let made = udisks(&whole, "PartitionTable", "CreatePartitionAndFormat", &["ttssa{sv}sa{sv}", "1048576", "0", "0x0c", "", "0", "vfat", "1", "label", "s", label])
+    // mkfs-args -F 32: mkfs.vfat would make a stick under 512 MB FAT16 (udisks before 2.10
+    // ignores it, and such a stick stays FAT16)
+    let made = udisks(&whole, "PartitionTable", "CreatePartitionAndFormat", &["ttssa{sv}sa{sv}", "1048576", "0", "0x0c", "", "0", "vfat", "2", "label", "s", label, "mkfs-args", "as", "2", "-F", "32"])
         .map_err(|e| format!("The stick has a new MBR map, but making its FAT32 part failed: {e}"))?;
     let part = quoted(&made).ok_or("The stick was formatted, but the system didn't say where. Unplug it and plug it back in.")?;
     let opened = udisks(&part, "Filesystem", "Mount", &["a{sv}", "0"]).map_err(|e| format!("The stick was formatted, but couldn't be opened again: {e}. Unplug it and plug it back in."))?;
@@ -315,7 +344,12 @@ fn disk(path: &str) -> Result<Disk, String> {
         dev: whole.clone(),
         ..Default::default()
     };
-    for m in plist_all(&diskutil(&["list", "-plist", &whole])?, "MountPoint") {
+    let list = diskutil(&["list", "-plist", &whole])?;
+    let mut ids = plist_all(&list, "VolumeUUID");
+    ids.extend(plist_all(&list, "DiskUUID"));
+    ids.sort();
+    d.id = ids.join(";");
+    for m in plist_all(&list, "MountPoint") {
         if m.starts_with("/Volumes/") {
             if !d.mounts.contains(&m) {
                 d.mounts.push(m);
@@ -429,6 +463,18 @@ mod win {
     #[link(name = "shell32")]
     extern "system" {
         fn ShellExecuteExW(info: *mut ShellExecuteInfo) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetVolumeInformationW(root: *const u16, name: *mut u16, name_len: u32, serial: *mut u32, max_len: *mut u32, flags: *mut u32, fs: *mut u16, fs_len: u32) -> i32;
+    }
+
+    /// a volume's serial number ("E:\\")
+    pub fn volume_serial(root: &str) -> Option<u32> {
+        let w: Vec<u16> = std::ffi::OsStr::new(root).encode_wide().chain([0]).collect();
+        let mut serial = 0u32;
+        let ok = unsafe { GetVolumeInformationW(w.as_ptr(), std::ptr::null_mut(), 0, &mut serial, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), 0) };
+        (ok != 0).then_some(serial)
     }
 
     /// a drive or volume: to ask questions (rw false: no rights needed) or to write
@@ -558,6 +604,7 @@ fn disk(path: &str) -> Result<Disk, String> {
 fn disk_number(n: u32) -> Result<Disk, String> {
     let i = win::disk_info(n).ok_or("Windows won't describe this drive.")?;
     let mut d = Disk { dev: n.to_string(), model: i.model, size: i.size, usb: i.usb, mounts: win::letters_on(n).iter().map(|c| format!("{c}:\\")).collect(), ..Default::default() };
+    d.id = d.mounts.iter().filter_map(|m| win::volume_serial(m).map(|s| format!("{}{s:08X}", &m[..2]))).collect::<Vec<_>>().join(";");
     let sys = std::env::var("SystemDrive").ok().and_then(|s| s.chars().next()).unwrap_or('C');
     if win::disk_number(sys.to_ascii_uppercase()) == Some(n) {
         d.system = Some("Windows runs from it.".into());
@@ -578,7 +625,7 @@ fn run(path: &str, d: &Disk, label: &str) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| format!("Can't find dubplate itself: {e}"))?;
     let result = std::env::temp_dir().join(format!("dubplate-format-{}.txt", std::process::id()));
     let _ = std::fs::remove_file(&result);
-    let params = format!("format-stick --disk {} --size {} --label \"{label}\" --result \"{}\"", d.dev, d.size, result.display());
+    let params = format!("format-stick --disk {} --size {} --id \"{}\" --label \"{label}\" --result \"{}\"", d.dev, d.size, d.id, result.display());
     let code = win::elevate(&exe, &params)?;
     let said = std::fs::read_to_string(&result).unwrap_or_default();
     let _ = std::fs::remove_file(&result);
@@ -604,8 +651,8 @@ fn run(path: &str, d: &Disk, label: &str) -> Result<String, String> {
 
 /// `dubplate format-stick`: the copy of dubplate started as administrator on Windows. Checks the
 /// disk again, writes FAT32 (MBR) on it, and leaves "" (done) or why not in `result`
-pub fn elevated(dev: &str, size: u64, label: &str, result: &str) -> i32 {
-    let r = elevated_run(dev, size, label);
+pub fn elevated(dev: &str, size: u64, id: &str, label: &str, result: &str) -> i32 {
+    let r = elevated_run(dev, size, id, label);
     let _ = std::fs::write(result, r.as_ref().err().map(String::as_str).unwrap_or(""));
     if r.is_ok() {
         0
@@ -615,12 +662,12 @@ pub fn elevated(dev: &str, size: u64, label: &str, result: &str) -> i32 {
 }
 
 #[cfg(windows)]
-fn elevated_run(dev: &str, size: u64, label: &str) -> Result<(), String> {
+fn elevated_run(dev: &str, size: u64, id: &str, label: &str) -> Result<(), String> {
     let label = clean_label(label)?;
     let n: u32 = dev.parse().map_err(|_| "No such drive.".to_string())?;
     let d = disk_number(n)?;
-    if d.size != size {
-        return Err("This isn't the stick that was shown (another one plugged in?). Look again.".into());
+    if d.size != size || d.id != id {
+        return Err(SWAPPED.into());
     }
     allowed(&d, &[])?;
     let plan = fat32_plan(d.size / 512)?;
@@ -655,7 +702,7 @@ fn elevated_run(dev: &str, size: u64, label: &str) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-fn elevated_run(_dev: &str, _size: u64, _label: &str) -> Result<(), String> {
+fn elevated_run(_dev: &str, _size: u64, _id: &str, _label: &str) -> Result<(), String> {
     Err("format-stick is only for Windows.".into())
 }
 

@@ -1694,7 +1694,7 @@ async function fmtOpen(s){FMT.path=s.path;FMT.busy=false;const body=$('#fmtbody'
  $('#fmtgo').onclick=async()=>{if(!ok()||FMT.busy)return;FMT.busy=true;
   body.querySelectorAll('input').forEach(i=>i.disabled=true);$('#fmtgo').disabled=$('#fmtcancel').disabled=true;
   $('#fmtmsg').textContent=(win?'Formatting… Windows asks for permission first. ':'Formatting… ')+'Don’t unplug the stick.';
-  let res;try{res=await api('/api/stick/format',{path:s.path,dev:d.dev,size:d.size,label:$('#fmtlabel').value,confirm:$('#fmtok').value})}catch(e){res={error:String(e.message||e)}}
+  let res;try{res=await api('/api/stick/format',{path:s.path,dev:d.dev,size:d.size,id:d.id,label:$('#fmtlabel').value,confirm:$('#fmtok').value})}catch(e){res={error:String(e.message||e)}}
   FMT.busy=false;
   if(res.error){$('#fmtmsg').innerHTML=`<span class="err">${esc(res.error)}</span>`;body.querySelectorAll('input').forEach(i=>i.disabled=false);$('#fmtcancel').disabled=false;$('#fmtgo').disabled=!ok();return}
   const n=res.stick;STICKS=STICKS.filter(x=>x.path!==s.path&&x.path!==n.path);STICKS.push(n);STICK=n;drawStickList();drawStick();loadSticks();
@@ -2521,7 +2521,7 @@ async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;TE.wh
  if(!TE.open||my!==TE.n)return; // closed, or another one opened meanwhile
  if(r.error||!r.paths||!r.paths.length){body.innerHTML=`<p class="err" style="margin:0">${esc(r.error||r.why||'dubplate can\'t change the tags of these songs (MP3, FLAC, M4A, WAV and AIFF only).')}</p>`;return}
  TE.paths=r.paths;const one=r.paths.length===1;
- body.innerHTML=`<table class="plain"><tbody>${TEF.map(([f,l])=>{const x=r.fields[f]||{};return `<tr><th><label for="te_${f}">${l}</label></th><td><input type="text" id="te_${f}" data-f="${f}" value="${esc(x.value)}" data-was="${esc(x.value)}"${x.mixed?' placeholder="(differs: each song keeps its own)"':''} autocomplete="off" spellcheck="false" style="width:100%">${x.multi?'<div class="small">It holds more than one value: changed, it\'s written as one.</div>':''}</td></tr>`}).join('')}</tbody></table>
+ body.innerHTML=`<table class="plain"><tbody>${TEF.map(([f,l])=>{const x=r.fields[f]||{};return `<tr><th><label for="te_${f}">${l}</label></th><td>${f==='comment'?`<textarea id="te_${f}" data-f="${f}" data-was="${esc(x.value)}"${x.mixed?' placeholder="(differs: each song keeps its own)"':''} rows="${Math.min(5,String(x.value||'').split('\n').length)}" autocomplete="off" spellcheck="false" style="min-height:0;margin:0;padding:9px 11px;font:inherit;border-radius:2px">\n${esc(x.value)}</textarea>`:`<input type="text" id="te_${f}" data-f="${f}" value="${esc(x.value)}" data-was="${esc(x.value)}"${x.mixed?' placeholder="(differs: each song keeps its own)"':''} autocomplete="off" spellcheck="false" style="width:100%">`}${x.multi?'<div class="small">It holds more than one value: changed, it\'s written as one.</div>':''}</td></tr>`}).join('')}</tbody></table>
   <div class="row" style="gap:12px;align-items:center;margin-top:10px"><span id="te_artbox" style="width:84px;height:84px;flex:none;border:1px solid var(--line);border-radius:2px;display:flex;align-items:center;justify-content:center;overflow:hidden">${one&&r.covers?`<img id="te_artimg" src="/api/cover?own=1&path=${encodeURIComponent(r.paths[0])}${COVERV?'&v='+COVERV:''}" alt="" style="width:100%;height:100%;object-fit:cover">`:'<span class="small">no cover</span>'}</span>
    <div style="min-width:0"><div><b>Cover art</b> <span class="small" id="te_artnote">${one?(r.covers?'':'None yet.'):`${r.covers} of ${plural(r.paths.length,'song')} have one.`}</span></div>
     <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="te_artfile">Use a picture file…</button><button type="button" id="te_artrm"${r.covers?'':' disabled'}>Remove</button><button type="button" id="te_artkeep" class="hidden">Keep as it is</button><input type="file" id="te_artin" accept="image/jpeg,image/png" hidden></div></div></div>
@@ -2539,9 +2539,10 @@ async function teOpen(paths,what){TE.open=true;TE.busy=false;TE.paths=null;TE.wh
  $('#te_artkeep').onclick=()=>artSet(null);
  foot.innerHTML=`<button type="button" id="telook" title="Find ${one?'this song':'these songs'} on MusicBrainz (and Discogs) and pick what to take">Look up online…</button><span class="sp"></span><button type="button" id="tecancel">Cancel</button><button type="button" class="primary" id="tesave" disabled>Save</button>`;
  $('#tecancel').onclick=teClose;$('#telook').onclick=()=>teLook(r.paths);
- const changed=()=>{const set={};for(const i of body.querySelectorAll('input[data-f]')){const v=i.value.trim();if(v!==i.dataset.was.trim())set[i.dataset.f]=v}return set};
+ // (a one-line box drops a value's line breaks: that alone isn't a change. The comment keeps its.)
+ const changed=()=>{const set={};for(const i of body.querySelectorAll('[data-f]')){const v=i.value.trim(),was=i.tagName==='INPUT'?i.dataset.was.replace(/[\r\n]/g,''):i.dataset.was;if(v!==was.trim())set[i.dataset.f]=v}return set};
  body.oninput=()=>{$('#tesave').disabled=!Object.keys(changed()).length&&!TE.art};
- body.onkeydown=e=>{if(e.key==='Enter'&&!$('#tesave').disabled){e.preventDefault();$('#tesave').click()}};
+ body.onkeydown=e=>{if(e.key==='Enter'&&(e.target.tagName!=='TEXTAREA'||e.ctrlKey||e.metaKey)&&!$('#tesave').disabled){e.preventDefault();$('#tesave').click()}};
  (one?$('#te_title'):$('#te_genre')).focus();
  $('#tesave').onclick=async()=>{const set=changed();if(TE.busy||(!Object.keys(set).length&&!TE.art))return;TE.busy=true;$('#tesave').disabled=true;
   $('#temsg').textContent=TE.paths.length>20?`Writing ${plural(TE.paths.length,'song')}… each one is checked before it takes the song's place.`:'Writing…';

@@ -82,6 +82,8 @@ static RB_JOBS: LazyLock<Mutex<HashMap<String, RbJob>>> = LazyLock::new(Default:
 static RB_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// dubplate restarts (update / settings) as soon as no stick is being written
 static RESTART_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// a stick being formatted (a restart waits for it)
+static FORMATTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 const RESTARTING: &str = "dubplate is restarting (for an update or new settings); try again in a moment.";
 static FFMPEG_INSTALL: LazyLock<Mutex<(bool, String)>> = LazyLock::new(Default::default);
 
@@ -419,7 +421,7 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
         RESTART_PENDING.store(true, std::sync::atomic::Ordering::SeqCst);
         std::thread::spawn(|| {
             std::thread::sleep(std::time::Duration::from_millis(400));
-            while RB_BUSY.load(std::sync::atomic::Ordering::SeqCst) {
+            while RB_BUSY.load(std::sync::atomic::Ordering::SeqCst) || FORMATTING.load(std::sync::atomic::Ordering::SeqCst) || tags_busy() {
                 std::thread::sleep(std::time::Duration::from_millis(250));
             }
             update::restart();
@@ -906,6 +908,10 @@ fn history_playlist(ctx: &Ctx, b: &Value) -> Value {
 /// folders a stick being formatted must not hold
 fn format_keep(ctx: &Ctx) -> Vec<(&'static str, String)> {
     let mut v = vec![("your music folder", ctx.lib.root())];
+    // and every folder the library is read from (Also look in…)
+    for r in ctx.lib.roots() {
+        v.push(("a folder your library is read from", r));
+    }
     if let Some(m) = discover::setting_str("music") {
         v.push(("your music folder", m));
     }
@@ -934,8 +940,21 @@ fn format_stick(ctx: &Ctx, b: &Value) -> Value {
     if busy {
         return json!({"error": "dubplate is still writing to this stick: wait for that to finish."});
     }
-    let size = b.get("size").and_then(Value::as_u64).unwrap_or(0);
-    match crate::format::format(&path, s(b, "dev"), size, s(b, "label"), &format_keep(ctx)) {
+    if RESTART_PENDING.load(std::sync::atomic::Ordering::SeqCst) {
+        return json!({"error": RESTARTING});
+    }
+    if FORMATTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return json!({"error": "A stick is being formatted: wait for that to finish."});
+    }
+    // (a bug anywhere in it mustn't leave FORMATTING on: a restart would wait for ever)
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| format_now(ctx, &path, b, &on))).unwrap_or_else(|_| json!({"error": "dubplate hit a bug formatting the stick: look at it again before using it."}));
+    FORMATTING.store(false, std::sync::atomic::Ordering::SeqCst);
+    r
+}
+
+fn format_now(ctx: &Ctx, path: &str, b: &Value, on: &dyn Fn(&str) -> bool) -> Value {
+    let shown = crate::format::Shown { dev: s(b, "dev"), size: b.get("size").and_then(Value::as_u64).unwrap_or(0), id: s(b, "id") };
+    match crate::format::format(path, &shown, s(b, "label"), &format_keep(ctx)) {
         Ok(new) => {
             // what was written to it is gone: nothing there to undo
             for c in crate::changes::list().iter().filter(|c| c.undone.is_none() && on(&c.dest)) {
@@ -2373,9 +2392,17 @@ static LOOKJOB: LazyLock<Mutex<Option<TagJob>>> = LazyLock::new(Default::default
 
 type JobSlot = LazyLock<Mutex<Option<TagJob>>>;
 
+/// songs' tags are being written or put back (a restart waits for that)
+fn tags_busy() -> bool {
+    TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().is_some_and(|j| j.result.is_none())
+}
+
 /// run `work` in the background as the tag job (`step` is told each song as it starts);
 /// answers {job: true}, or an error when one is running
 fn tag_job(total: usize, work: impl FnOnce(&mut dyn FnMut(usize, &str)) -> Value + Send + 'static) -> Value {
+    if RESTART_PENDING.load(std::sync::atomic::Ordering::SeqCst) {
+        return json!({"error": RESTARTING});
+    }
     run_job(&TAGJOB, "dubplate is already changing tags: wait for that to finish.", "dubplate ran into a problem while changing tags; songs not reached yet were left as they were. Recent changes shows what was done.", total, work)
 }
 
@@ -2509,7 +2536,8 @@ fn tags_write(ctx: &Ctx, b: &Value) -> Value {
     }
     let mut want = crate::tagedit::Values::new();
     for (f, v) in &set {
-        let v = v.as_str().unwrap_or_default();
+        // only text: a number or null mustn't quietly take the field out
+        let Some(v) = v.as_str() else { return json!({"error": format!("The {} didn't arrive as text.", crate::tagedit::label(f))}) };
         if let Err(e) = crate::tagedit::check_value(f, v) {
             return json!({"error": e});
         }
@@ -2557,7 +2585,7 @@ fn tags_apply(ctx: &Ctx, b: &Value) -> Value {
         };
         let mut want = crate::tagedit::Values::new();
         for (k, v) in &set {
-            let v = v.as_str().unwrap_or_default().trim();
+            let Some(v) = v.as_str().map(str::trim) else { return json!({"error": format!("The {} didn't arrive as text.", crate::tagedit::label(k))}) };
             if let Err(e) = crate::tagedit::check_value(k, v) {
                 return json!({"error": e});
             }

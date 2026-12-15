@@ -219,7 +219,8 @@ pub fn preview_one(src: &str, dst: &str, usb_format: Option<&str>, small_art: bo
     }
     // there with its smaller cover (only made when a file of its name is there to compare)
     if small_art && paths::exists(dst) {
-        if let Ok(Some(b)) = crate::tagedit::for_decks(src, src) {
+        // (as it would be made, without decoding it: a preview stays quick)
+        if let Ok(Some(b)) = crate::tagedit::for_decks(src, src, false) {
             if already_there_as(dst, &|d| same_bytes(&b, d)).is_some() {
                 return "there";
             }
@@ -329,7 +330,7 @@ pub fn copy_one(src: &str, dst: &str) -> (&'static str, String, String) {
 pub fn copy_one_as(src: &str, dst: &str, small_art: bool) -> (&'static str, String, String) {
     let mut part = String::new();
     // the song as it goes on the stick, when its cover is made smaller (None: as it is)
-    let small = if small_art { crate::tagedit::for_decks(src, src).ok().flatten() } else { None };
+    let small = if small_art { crate::tagedit::for_decks(src, src, true).ok().flatten() } else { None };
     let mut go = || -> std::io::Result<(&'static str, String, String)> {
         std::fs::create_dir_all(dirname(dst))?;
         // already there, maybe as "x (2)" from an earlier run? then nothing to do (as it is, or
@@ -647,7 +648,7 @@ pub fn convert_one(src: &str, dst: &str, fmt: &str, small_art: bool) -> (&'stati
     }
     // its cover made small for older decks (ffmpeg carried the song's own over)
     if small_art {
-        if let Ok(Some(b)) = crate::tagedit::for_decks(&part, &dst) {
+        if let Ok(Some(b)) = crate::tagedit::for_decks(&part, &dst, true) {
             if let Err(e) = std::fs::write(&part, b) {
                 let _ = std::fs::remove_file(&part);
                 return ("error", dst, crate::rekordbox::plain_or_cleaned(&format!("couldn't write the file ({e})")));
