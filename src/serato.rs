@@ -602,7 +602,7 @@ mod tests {
         std::fs::create_dir_all(join(&serato, "Subcrates")).unwrap();
         // a song on the drive, with Serato's marks in its tags (a WAV: ID3 in an "id3 " chunk)
         std::fs::create_dir_all(join(&drive, "Music")).unwrap();
-        let song = join(&drive, "Music/Kölsch - Grey.wav");
+        let song = join(&join(&drive, "Music"), "Kölsch - Grey.wav");
         let mut wav = b"RIFF".to_vec();
         wav.extend((36u32 + 16000).to_le_bytes().iter().chain(b"WAVEfmt ").chain(&16u32.to_le_bytes()));
         wav.extend([1, 0, 1, 0]);
@@ -622,7 +622,12 @@ mod tests {
             }
             t.save_to_path(&song, WriteOptions::default()).unwrap();
         }
-        let rel = "Music/Kölsch - Grey.wav";
+        // Serato names songs from the top of their drive (on Windows that's C:\, not this folder)
+        let root = root_of(&serato);
+        let rel = paths::relpath(&song, &root).replace('\\', "/");
+        let rel = rel.as_str();
+        let dir = rel.trim_end_matches("Kölsch - Grey.wav");
+        let (gone, other) = (format!("{dir}gone.mp3"), format!("{dir}other.mp3"));
         let track = |path: &str, title: &str, extra: &[u8]| {
             let mut t = field(b"pfil", &utf16(path));
             t.extend(field(b"tsng", &utf16(title)));
@@ -634,8 +639,8 @@ mod tests {
         };
         let mut db = field(b"vrsn", &utf16("2.0/Serato Scratch LIVE Database"));
         db.extend(track(rel, "Grey", &[]));
-        db.extend(track("Music/gone.mp3", "Gone", &field(b"bmis", &[1])));
-        db.extend(track("Music/other.mp3", "Other", &[]));
+        db.extend(track(&gone, "Gone", &field(b"bmis", &[1])));
+        db.extend(track(&other, "Other", &[]));
         std::fs::write(join(&serato, DATABASE), &db).unwrap();
         let crate_file = |songs: &[&str]| {
             let mut c = field(b"vrsn", &utf16("1.0/Serato ScratchLive Crate"));
@@ -644,14 +649,14 @@ mod tests {
             }
             c
         };
-        std::fs::write(join(&serato, "Subcrates/Techno%%Peak.crate"), crate_file(&[rel, "Music/gone.mp3", "Music/other.mp3"])).unwrap();
+        std::fs::write(join(&serato, "Subcrates/Techno%%Peak.crate"), crate_file(&[rel, gone.as_str(), other.as_str()])).unwrap();
         std::fs::write(join(&serato, "Subcrates/Techno.crate"), crate_file(&[])).unwrap();
 
         let nml = load(&serato).unwrap();
         assert_eq!(nml.entries.len(), 2, "the missing song is left out");
         let names: Vec<_> = nml.playlists.iter().map(|p| (p.name.as_str(), p.keys.len())).collect();
         assert_eq!(names, [("Crates / Techno", 0), ("Crates / Techno / Peak", 2)]);
-        let full_path = full(&drive, rel);
+        let full_path = full(&root, rel);
         let e = &nml.entries[&full_path];
         assert_eq!((e.title.as_str(), e.bpm, e.key.as_deref(), e.grid_ms, e.cues.len()), ("Grey", Some(122.0), Some("Bbm"), None, 0));
 
