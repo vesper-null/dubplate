@@ -2,7 +2,7 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
-## 1.0.0
+## 1.0.0-rc.2
 
 Since 1.0.0-rc.1:
 
