@@ -651,7 +651,7 @@ mod tests {
         assert_eq!(nml.entries.len(), 2, "the missing song is left out");
         let names: Vec<_> = nml.playlists.iter().map(|p| (p.name.as_str(), p.keys.len())).collect();
         assert_eq!(names, [("Crates / Techno", 0), ("Crates / Techno / Peak", 2)]);
-        let full_path = join(&drive, rel);
+        let full_path = full(&drive, rel);
         let e = &nml.entries[&full_path];
         assert_eq!((e.title.as_str(), e.bpm, e.key.as_deref(), e.grid_ms, e.cues.len()), ("Grey", Some(122.0), Some("Bbm"), None, 0));
 

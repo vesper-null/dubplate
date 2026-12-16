@@ -264,7 +264,7 @@ fn keep_copy(stick: &str) -> Result<PathBuf, String> {
             let name = e.file_name();
             if e.file_type()?.is_file() && !name.to_string_lossy().ends_with(".dubplate-new") {
                 std::fs::copy(e.path(), part.join(&name))?;
-                std::fs::File::open(part.join(&name))?.sync_all()?;
+                paths::sync_path(&part.join(&name))?; // (Windows can't flush a read-only handle)
             }
         }
         std::fs::rename(&part, &to)

@@ -934,8 +934,12 @@ mod tests {
         let here = Disk { mounts: vec![dir.path().to_string_lossy().into_owned()], ..ok.clone() };
         let music = dir.path().join("Music");
         std::fs::create_dir(&music).unwrap();
-        let e = allowed(&here, &[("your music folder", music.to_string_lossy().into_owned())]).unwrap_err();
-        assert!(e.contains("your music folder is on it"), "{e}");
+        // (Windows asks which disk a folder's drive letter is on instead, so not with a made-up disk)
+        #[cfg(unix)]
+        {
+            let e = allowed(&here, &[("your music folder", music.to_string_lossy().into_owned())]).unwrap_err();
+            assert!(e.contains("your music folder is on it"), "{e}");
+        }
         assert!(allowed(&here, &[("your music folder", "/no/such/folder".into())]).is_ok());
         // what's on it: folders first, hidden ones left out
         std::fs::create_dir(dir.path().join("PIONEER")).unwrap();

@@ -181,7 +181,9 @@ mod tests {
         // only the case changes
         let to2 = rename(&to, "FRI 4 DEC", &[], &[]).unwrap();
         assert!(paths::isdir(&to2) && to2.ends_with("FRI 4 DEC"));
-        assert_eq!(Ledger::copied(&to2, std::slice::from_ref(&src)).get(&src), Some(&join(&to2, "a.mp3")));
+        // where case doesn't count (Windows) the records keep the old case, which finds the same file
+        let copied = Ledger::copied(&to2, std::slice::from_ref(&src)).get(&src).map(|p| paths::normcase(p));
+        assert_eq!(copied, Some(paths::normcase(&join(&to2, "a.mp3"))));
 
         // refused: a name that's taken, the library and anything around it, a folder being
         // copied into

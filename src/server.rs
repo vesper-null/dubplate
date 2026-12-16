@@ -3191,7 +3191,7 @@ mod tests {
         let item = |n: &str| json!({"src": p(n), "artist": "Band", "title": "Song"});
         let pl = set_playlist(&ctx, &json!({"name": "Friday", "format": "m3u", "items": [item("Band - Song.mp3"), item("Gone.mp3")]}));
         assert_eq!(pl["songs"], 1, "{pl}");
-        assert!(pl["body"].as_str().unwrap().contains(&p("Band - Song.mp3")));
+        assert!(pl["body"].as_str().unwrap().contains(&crate::traktor::plain_path(&p("Band - Song.mp3"))), "{pl}");
         assert!(pl["file"].as_str().unwrap().ends_with(".m3u8"));
         assert!(set_playlist(&ctx, &json!({"format": "nml", "items": [item("Gone.mp3")]}))["error"].is_string());
         // the job bar sees everything that can run
