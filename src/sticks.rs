@@ -208,6 +208,21 @@ pub fn track_files(stick: &str) -> Result<std::collections::HashSet<String>, Str
     Ok(rows.iter().map(|r| track_key(&r.file_path)).collect())
 }
 
+/// the analysis files the stick's library points to, as "pioneer/usbanlz/p016/0000875e/anlz0000"
+/// (lowercase, without the extension: a song's .DAT, .EXT and .2EX go together)
+pub fn analysis_files(stick: &str) -> Result<std::collections::HashSet<String>, String> {
+    let file = rbl_export::export_root(Path::new(stick)).join("rekordbox").join("export.pdb");
+    let bytes = std::fs::read(&file).map_err(|e| format!("can't read the stick's library ({e})"))?;
+    let pdb = rbl_pdb::Pdb::parse(&bytes).map_err(|e| format!("can't read the stick's library ({e})"))?;
+    let rows = pdb.table(rbl_pdb::PageType::Tracks).map(|t| pdb.track_rows(t)).unwrap_or_default();
+    Ok(rows
+        .iter()
+        .map(|r| r.analyze_path.trim_start_matches(['/', '\\']).replace('\\', "/"))
+        .filter(|p| !p.is_empty())
+        .map(|p| p.rsplit_once('.').map_or(p.as_str(), |(stem, _)| stem).to_lowercase())
+        .collect())
+}
+
 pub fn playlists(stick: &str) -> Result<(Vec<StickPlaylist>, usize), String> {
     let file = rbl_export::export_root(Path::new(stick)).join("rekordbox").join("export.pdb");
     let bytes = std::fs::read(&file).map_err(|e| format!("can't read the stick's library ({e})"))?;

@@ -1747,9 +1747,9 @@ pub fn unlisted_songs(stick: &str) -> Result<Vec<(String, u64)>, String> {
     Ok(v)
 }
 
-/// Take the songs no playlist lists off the stick (after a restore). Only when its library is
-/// settled and its Engine DJ library, if any, is dubplate's (made from the rekordbox one).
-/// -> (songs removed, bytes)
+/// Take the songs no playlist lists off the stick (after a restore), with their analysis files.
+/// Only when its library is settled and its Engine DJ library, if any, is dubplate's (made from
+/// the rekordbox one). -> (songs removed, bytes of songs)
 pub fn remove_unlisted(stick: &str, library: &[String]) -> Result<(usize, u64), String> {
     not_the_library(stick, library)?;
     if !paths::isdir(stick) {
@@ -1762,12 +1762,63 @@ pub fn remove_unlisted(stick: &str, library: &[String]) -> Result<(usize, u64), 
     settle(stick)?;
     let _rbx = rbx_lock(stick, true)?;
     let (mut n, mut bytes) = (0, 0);
-    for (rel, size) in unlisted_songs(stick)? {
-        std::fs::remove_file(Path::new(stick).join(&rel)).map_err(|e| plain_or_cleaned(&format!("couldn't remove {rel} ({e})")))?;
+    let songs = unlisted_songs(stick)?;
+    for (rel, size) in &songs {
+        std::fs::remove_file(Path::new(stick).join(rel)).map_err(|e| plain_or_cleaned(&format!("couldn't remove {rel} ({e})")))?;
         (n, bytes) = (n + 1, bytes + size);
     }
+    let root = rbl_export::export_root(Path::new(stick));
+    let root = root.file_name().map_or_else(|| "PIONEER".into(), |r| r.to_string_lossy().into_owned());
+    let removed: Vec<String> = songs.into_iter().map(|s| s.0).collect();
+    remove_analysis_of(stick, &root, &removed, &crate::sticks::analysis_files(stick)?)?;
     paths::sync_drive(Path::new(stick)).map_err(|e| plain_or_cleaned(&format!("couldn't finish ({e})")))?;
     Ok((n, bytes))
+}
+
+/// Where a song's analysis goes on a stick: a folder named from a hash of the song's path there
+/// ("/Contents/…"), as the CDJ-3000 firmware works it out (rbl-export's `analysis_directory`).
+/// `root`: "PIONEER" or ".PIONEER".
+fn analysis_dir(audio: &str, root: &str) -> String {
+    let hash = audio
+        .encode_utf16()
+        .take_while(|c| *c != 0)
+        .fold(0_u32, |h, c| h.wrapping_mul(0x34f5_501d).wrapping_add(u32::from(c) * 0x93b6))
+        % 0x0003_0d43;
+    let shard = [0, 2, 6, 7, 9, 13, 16].iter().enumerate().fold(0_u32, |shard, (i, bit)| shard | ((hash >> bit) & 1) << i);
+    format!("/{root}/USBANLZ/P{shard:03X}/{hash:08X}")
+}
+
+/// The analysis files of songs taken off the stick (`removed`: "Contents/…") that no song in
+/// its library uses (`used`: [`crate::sticks::analysis_files`]). Two songs can share a folder,
+/// each with its own ANLZnnnn files, so a file a listed song points to stays. A folder left
+/// empty goes too. -> bytes freed
+fn remove_analysis_of(stick: &str, root: &str, removed: &[String], used: &std::collections::HashSet<String>) -> Result<u64, String> {
+    let mut bytes = 0;
+    for rel in removed {
+        let at = analysis_dir(&format!("/{rel}"), root);
+        let at = at.trim_start_matches('/');
+        let dir = Path::new(stick).join(at);
+        let Ok(files) = std::fs::read_dir(&dir) else { continue };
+        for f in files.flatten() {
+            let name = f.file_name().to_string_lossy().into_owned();
+            let stem = name.split('.').next().unwrap_or_default();
+            let b = stem.as_bytes();
+            let slot = b.len() == 8 && b[..4].eq_ignore_ascii_case(b"ANLZ") && b[4..].iter().all(u8::is_ascii_digit);
+            if !slot || used.contains(&format!("{at}/{stem}").to_lowercase()) || !f.file_type().is_ok_and(|t| t.is_file()) {
+                continue;
+            }
+            let size = f.metadata().map_or(0, |m| m.len());
+            std::fs::remove_file(f.path()).map_err(|e| plain_or_cleaned(&format!("couldn't remove {at}/{name} ({e})")))?;
+            bytes += size;
+        }
+        // only an empty folder can be removed: the song's, then the one it's in
+        if std::fs::remove_dir(&dir).is_ok() {
+            if let Some(up) = dir.parent() {
+                let _ = std::fs::remove_dir(up);
+            }
+        }
+    }
+    Ok(bytes)
 }
 
 /// "Restore anyway": the cut-off export rbxport can't settle goes into dubplate's folder on the
@@ -2696,6 +2747,78 @@ mod tests {
     }
 
     #[test]
+    fn a_removed_songs_analysis_goes_unless_a_listed_song_shares_its_folder() {
+        // the folders rekordbox itself uses (rbl-export's reference tracks)
+        assert_eq!(analysis_dir("/Contents/Hosanna, Westend/Drum Death - Extended Mix/20130688_drum_death_(extended_mix).mp3", "PIONEER"), "/PIONEER/USBANLZ/P002/0002583E");
+        assert_eq!(analysis_dir("/Contents/Meduza, Aya Anne, GENESI (ITA)/Freak EP/20063130_freak_(feat._aya_anne)_(feat._aya_a.mp3", "PIONEER"), "/PIONEER/USBANLZ/P018/00008F82");
+        let tmp = tempfile::tempdir().unwrap();
+        let st = tmp.path().to_string_lossy().into_owned();
+        let make = |rel: &str, files: &[&str]| {
+            let at = analysis_dir(&format!("/{rel}"), ".PIONEER");
+            let dir = tmp.path().join(at.trim_start_matches('/'));
+            std::fs::create_dir_all(&dir).unwrap();
+            for f in files {
+                std::fs::write(dir.join(f), b"12345").unwrap();
+            }
+            (at.trim_start_matches('/').to_lowercase(), dir)
+        };
+        // a folder shared with a listed song (its ANLZ0001): only the removed song's files go
+        let (shared, a) = make("Contents/A/a.mp3", &["ANLZ0000.DAT", "ANLZ0000.EXT", "ANLZ0001.DAT", "ANLZ0001.2EX", "notes.txt"]);
+        let (_, b) = make("Contents/B/b.mp3", &["ANLZ0000.DAT", "ANLZ0000.EXT"]);
+        let used = std::collections::HashSet::from([format!("{shared}/anlz0001")]);
+        let freed = remove_analysis_of(&st, ".PIONEER", &["Contents/A/a.mp3".into(), "Contents/B/b.mp3".into(), "Contents/C/none.mp3".into()], &used).unwrap();
+        assert_eq!(freed, 20);
+        let mut kept: Vec<String> = std::fs::read_dir(&a).unwrap().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect();
+        kept.sort();
+        assert_eq!(kept, ["ANLZ0001.2EX", "ANLZ0001.DAT", "notes.txt"]);
+        // a folder left empty goes, and the one it was in when that's empty too
+        assert!(!b.exists());
+        assert!(a.parent() == b.parent() || !b.parent().unwrap().exists());
+    }
+
+    #[test]
+    fn an_engine_stick_puts_an_mp3s_beat_grid_on_its_first_sound() {
+        use rbl_audio::compatibility::Format;
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var("LOCALAPPDATA", tmp.path().join("app"));
+        let lib = tmp.path().join("lib");
+        std::fs::create_dir_all(&lib).unwrap();
+        let wav = lib.join("Artist - Clicks.wav");
+        float_clicks(&wav, 120.0, 300.0, 20);
+        // the same clicks as a LAME MP3: a tag frame and the encoder's delay (2,257 samples) that
+        // the Pioneer decks play before them and Engine doesn't
+        let cache = rbl_export::cache::PreparationCache::new(tmp.path().join("converted"));
+        let made = cache.with_converted(&wav, Format::Mp3, &mut |_, _| {}, &|| false, |p, _, _| Ok(p.to_path_buf())).unwrap();
+        let mp3 = lib.join("Artist - Clicks MP3.mp3");
+        std::fs::copy(&made, &mp3).unwrap();
+        assert!((crate::mp3::engine_lead_ms(&mp3) - 2257.0 / 44.1).abs() < 0.01);
+        assert_eq!(crate::mp3::engine_lead_ms(&mp3), crate::mp3::deck_lead_ms(&mp3));
+        assert_eq!(crate::mp3::engine_lead_ms(&wav), 0.0);
+        let song = |p: &Path, title: &str| Song { path: p.to_string_lossy().into_owned(), artist: "Artist".into(), title: title.into(), album: String::new() };
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let st = stick.to_string_lossy().into_owned();
+        let r = export_set_for(&st, "Clicks", &[song(&wav, "Clicks"), song(&mp3, "Clicks MP3")], None, "3.0.0", &[], &|_| {}).unwrap();
+        assert!(r.engine_library.is_some(), "{r:?}");
+        // where each song's beats fall within a beat (500 ms) in the Engine library: the same
+        let db = stick.join("Engine Library/Database2/m.db");
+        let phase = |ext: &str| -> f64 {
+            let sql = "SELECT p.beatData FROM Track t JOIN PerformanceData p ON p.trackId = t.id WHERE t.filename LIKE ?1";
+            let blob: Vec<u8> = rusqlite::Connection::open(&db).unwrap().query_row(sql, [format!("%.{ext}")], |r| r.get(0)).unwrap();
+            let (bpm, first) = crate::enginedj::beat_data(&blob).and_then(|d| d.1).unwrap();
+            assert!((bpm - 120.0).abs() < 0.1, "{ext}: {bpm} BPM");
+            first.rem_euclid(500.0)
+        };
+        let (w, m) = (phase("wav"), phase("mp3"));
+        assert!((w - m).abs() <= 2.0, "the WAV's beats at {w} ms, the MP3's at {m} ms (51 ms apart on rekordbox's timeline)");
+        // the other way: an Engine DJ library's grid for the MP3 lands 51 ms later on the decks
+        let e = crate::traktor::Entry { grid_ms: Some(300.0), ..Default::default() };
+        let on_decks = crate::mp3::on_deck_timeline(&mp3.to_string_lossy(), "Engine DJ", &e).grid_ms.unwrap();
+        assert!((on_decks - 300.0 - 2257.0 / 44.1).abs() < 0.01, "{on_decks}");
+    }
+
+    #[test]
     fn a_restore_lists_the_songs_left_over_and_can_take_them_off_or_go_ahead_anyway() {
         let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = tempfile::tempdir().unwrap();
@@ -2710,9 +2833,16 @@ mod tests {
         let back = restore(&st, &before_saturday, &[]).unwrap();
         assert_eq!(back.unlisted.len(), 2, "{back:?}");
         assert!(back.unlisted.iter().all(|u| u.starts_with("Contents/")) && back.unlisted_bytes > 0, "{back:?}");
+        // their analysis is where rbxport put it, and goes with them
+        let anlz = |rel: &str| stick.join(analysis_dir(&format!("/{rel}"), "PIONEER").trim_start_matches('/'));
+        assert!(back.unlisted.iter().all(|u| anlz(u).join("ANLZ0000.DAT").is_file()), "{back:?}");
         assert_eq!(remove_unlisted(&st, &[]).unwrap().0, 2);
         assert!(unlisted_songs(&st).unwrap().is_empty());
+        assert!(back.unlisted.iter().all(|u| !anlz(u).exists()), "{back:?}");
         assert!(rbl_export::verify(&stick).unwrap().missing_audio.is_empty()); // Friday's song stays
+        let left: Vec<String> = walk(&stick.join("Contents")).iter().filter_map(|f| f.strip_prefix(&stick).ok()).map(|r| r.to_string_lossy().replace('\\', "/")).collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert!(anlz(&left[0]).join("ANLZ0000.DAT").is_file() && crate::sticks::analysis_files(&st).unwrap().len() == 1);
         // an export cut off in a way rbxport can't settle: said so, then "Restore anyway" sets it aside
         std::fs::create_dir_all(stick.join(".rbxport-publication/Contents")).unwrap();
         std::fs::write(stick.join(".rbxport-publication/publication.json"), b"not json").unwrap();

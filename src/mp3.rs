@@ -17,8 +17,11 @@
 //! - Traktor the same: that is dj-data-converter's published Traktor-to-rekordbox rule (26 ms on
 //!   a tag frame without a valid LAME tag, which are the ones the decks start after; 0 on the
 //!   rest).
-//! - rekordbox's times are the decks' already. VirtualDJ and Engine DJ haven't been measured,
-//!   so theirs go on unchanged.
+//! - rekordbox's times are the decks' already. VirtualDJ hasn't been measured, so its go on
+//!   unchanged.
+//!
+//! Engine DJ counts from an MP3's first sound, as a gapless decode does: no tag frame, no
+//! encoder delay ([`engine_lead_ms`]).
 
 use std::io::{Read, Seek, SeekFrom};
 
@@ -124,8 +127,12 @@ pub fn on_deck_timeline<'a>(path: &str, app: &str, e: &'a crate::traktor::Entry)
     if !path.to_ascii_lowercase().ends_with(".mp3") || (e.grid_ms.is_none() && e.cues.is_empty()) {
         return Cow::Borrowed(e);
     }
-    let Ok(mut f) = std::fs::File::open(path) else { return Cow::Borrowed(e) };
-    let ms = shift_in(&mut f, app);
+    let ms = if app == "Engine DJ" {
+        engine_lead_ms(std::path::Path::new(path))
+    } else {
+        let Ok(mut f) = std::fs::File::open(path) else { return Cow::Borrowed(e) };
+        shift_in(&mut f, app)
+    };
     if ms == 0.0 {
         return Cow::Borrowed(e);
     }
@@ -165,6 +172,31 @@ pub fn deck_lead_ms(path: &std::path::Path) -> f64 {
     } else {
         0
     };
+    (lead + i64::from(p.delay.unwrap_or(0))) as f64 * 1000.0 / f64::from(rate)
+}
+
+/// How far, in ms, the decks' timeline for an MP3 runs ahead of Engine DJ's. Engine counts from
+/// the first sound, as a gapless decode does: it drops the tag frame, the encoder delay and the
+/// decoder's 529 samples, all of which the decks play, so this is [`deck_lead_ms`]. Measured on
+/// a Denon SC LIVE 4 (Engine 5.3) with click tracks against rekordbox's own analysis: 2,257
+/// samples for a LAME MP3, 1,105 for an ffmpeg one, 0 with no tag frame (EngineX-OS issue 318
+/// on GitHub). 0 for anything but an MP3. Only the start of the audio is read: the tags before
+/// it are skipped (they can hold a megabyte of cover art, and a stick has hundreds of songs).
+pub fn engine_lead_ms(path: &std::path::Path) -> f64 {
+    use symphonia::core::{formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint};
+    if !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("mp3")) {
+        return 0.0;
+    }
+    let Ok(mut f) = std::fs::File::open(path) else { return 0.0 };
+    let Ok(start) = start_of(&mut f) else { return 0.0 };
+    let lead = rbl_core::mpeg::rekordbox_lead_frames(&mut f);
+    let stream = MediaSourceStream::new(Box::new(std::io::Cursor::new(start)), Default::default());
+    let mut hint = Hint::new();
+    hint.with_extension("mp3");
+    let options = FormatOptions { enable_gapless: true, ..Default::default() };
+    let Ok(probed) = symphonia::default::get_probe().format(&hint, stream, &options, &MetadataOptions::default()) else { return 0.0 };
+    let Some(p) = probed.format.default_track().map(|t| &t.codec_params) else { return 0.0 };
+    let Some(rate) = p.sample_rate.filter(|r| *r > 0) else { return 0.0 };
     (lead + i64::from(p.delay.unwrap_or(0))) as f64 * 1000.0 / f64::from(rate)
 }
 
@@ -210,7 +242,7 @@ mod tests {
             assert!(close(shift_in(&mut ffmpeg(), app), -FRAME_MS));
             assert!(close(shift_in(&mut plain(), app), 0.0));
         }
-        for app in ["rekordbox", "VirtualDJ", "Engine DJ"] {
+        for app in ["rekordbox", "VirtualDJ"] {
             assert!(close(shift_in(&mut lame(), app), 0.0));
             assert!(close(shift_in(&mut ffmpeg(), app), 0.0));
         }
@@ -235,6 +267,9 @@ mod tests {
         assert!((m.cues[0].start_ms - (1000.0 + FRAME_MS)).abs() < 0.01);
         assert_eq!(m.cues[0].len_ms, 500.0);
         assert!(matches!(on_deck_timeline(&p, "Traktor", &e), std::borrow::Cow::Borrowed(_)));
+        // Engine DJ counts from after the tag frame (no LAME delay in this one): a frame later
+        let m = on_deck_timeline(&p, "Engine DJ", &e);
+        assert!((m.grid_ms.unwrap() - (100.0 + FRAME_MS)).abs() < 0.01, "{:?}", m.grid_ms);
         assert!(matches!(on_deck_timeline(&p.replace(".mp3", ".flac"), "Mixxx", &e), std::borrow::Cow::Borrowed(_)));
         let _ = std::fs::remove_dir_all(&dir);
     }

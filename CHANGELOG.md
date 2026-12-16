@@ -2,6 +2,24 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
+## 1.0.0
+
+Since 1.0.0-rc.1:
+
+- **Fixed: MP3 beat grids and cue points on Engine DJ decks.** On a stick made for Engine DJ
+  decks too (Denon, Numark, Rane), an MP3's beat grid, cue points and loops sat 25 to 50 ms late
+  on most MP3s. Engine counts an MP3's time from its first sound; the Pioneer decks (and
+  rekordbox) also count the MP3's header frame and the silence its encoder put in front. dubplate
+  now moves each MP3's grid, cues and loops by what its own header says: 51 ms for most MP3s
+  (made with LAME), 25 ms for ones made with ffmpeg, nothing for MP3s without a header or for WAV,
+  AIFF and FLAC. These are the amounts measured with click tracks on Denon decks. Beat grids and
+  cue points taken from your Engine DJ library are moved the other way for the Pioneer decks. A
+  stick is put right the next time you send a set to it; cue points and loops set on the decks
+  stay as they are.
+- **Fixed: Remove (the songs an undone export left on the stick)** now takes their beat grids
+  and waveforms (the analysis files in `PIONEER/USBANLZ`) off as well; they were left behind. A
+  file another song on the stick still uses stays.
+
 ## 1.0.0-rc.1
 
 **The release candidate for 1.0.** Everything since 1.0.0-beta.1 (there was no beta.2 release):

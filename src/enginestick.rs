@@ -313,6 +313,9 @@ struct Track {
     bytes: u64,
     rate: f64,
     samples: i64,
+    /// samples the decks' timeline (rekordbox's) runs ahead of Engine's in this file: an MP3's
+    /// tag frame and encoder delay, which Engine doesn't count (`mp3::engine_lead_ms`)
+    lead: f64,
     key: Option<i64>,
     /// (sample, beat index), normalised the way Engine keeps it
     grid: Vec<(f64, i64)>,
@@ -504,11 +507,12 @@ fn read_stick(stick: &str, known: &HashMap<String, (u64, f64, i64)>) -> Result<S
             bytes: u64::from(r.file_size),
             rate,
             samples,
+            lead: crate::mp3::engine_lead_ms(&audio) * rate / 1000.0,
             key: engine_key(&name(&keys, r.key_id)),
             ..Track::default()
         };
         let beats = dat.as_ref().and_then(rbl_anlz::Anlz::beat_grid).unwrap_or_default();
-        t.grid = grid(&beats, rate, samples);
+        t.grid = grid(&beats, rate, samples, t.lead);
         let cues = match ext.as_ref().map(rbl_anlz::Anlz::cue_entries).filter(|c| !c.is_empty()) {
             Some(c) => c,
             None => dat.as_ref().map(rbl_anlz::Anlz::legacy_cue_entries).unwrap_or_default(),
@@ -549,7 +553,8 @@ fn engine_key(name: &str) -> Option<i64> {
 /// The beat grid as Engine keeps it: a marker at the first beat, at each change of tempo and at
 /// the last beat, the bar's first beat numbered 0, then stretched to just before the start and
 /// just past the end (libdjinterop's normalize_beatgrid, which Mixxx's Engine export uses).
-fn grid(beats: &[rbl_anlz::Beat], rate: f64, samples: i64) -> Vec<(f64, i64)> {
+/// `lead`: samples rekordbox's timeline runs ahead of Engine's.
+fn grid(beats: &[rbl_anlz::Beat], rate: f64, samples: i64, lead: f64) -> Vec<(f64, i64)> {
     if beats.len() < 2 {
         return Vec::new();
     }
@@ -558,7 +563,7 @@ fn grid(beats: &[rbl_anlz::Beat], rate: f64, samples: i64) -> Vec<(f64, i64)> {
         .iter()
         .enumerate()
         .filter(|&(i, b)| i == 0 || i == beats.len() - 1 || b.tempo_x100 != beats[i - 1].tempo_x100)
-        .map(|(i, b)| (f64::from(b.time_ms) * rate / 1000.0, i as i64 - bar))
+        .map(|(i, b)| (f64::from(b.time_ms) * rate / 1000.0 - lead, i as i64 - bar))
         .collect();
     normalize(markers, samples as f64)
 }
@@ -589,9 +594,9 @@ fn normalize(mut m: Vec<(f64, i64)>, samples: f64) -> Vec<(f64, i64)> {
 
 /// rekordbox's cues as Engine has them: hot cues A to H on pads 1 to 8, hot loops in the same
 /// slots of the 8 saved loops and memory loops in the slots left, the first memory cue as the
-/// main cue
+/// main cue. On Engine's timeline: a cue in the lead-in rekordbox counts goes to the start.
 fn place_cues(t: &mut Track, cues: &[rbl_anlz::CueEntry]) {
-    let at = |ms: u32| f64::from(ms) * t.rate / 1000.0;
+    let at = |ms: u32| (f64::from(ms) * t.rate / 1000.0 - t.lead).max(0.0);
     let label = |c: &rbl_anlz::CueEntry, fallback: String| c.comment.clone().filter(|s| !s.trim().is_empty()).unwrap_or(fallback);
     let colour = |c: &rbl_anlz::CueEntry, d: [u8; 3]| c.rgb.filter(|x| *x != [0, 0, 0]).unwrap_or(d);
     let a_loop = |c: &rbl_anlz::CueEntry, slot: usize| (label(c, format!("Loop {}", slot + 1)), at(c.time_ms), at(c.loop_time_ms), colour(c, LOOP_COLOUR));
@@ -1003,11 +1008,36 @@ mod tests {
         // from rekordbox's beats: the bar's first beat is beat 0, a marker where the tempo changes
         let b = |n, tempo, ms| rbl_anlz::Beat { beat_number: n, tempo_x100: tempo, time_ms: ms };
         let beats = [b(3, 12000, 0), b(4, 12000, 500), b(1, 12000, 1000), b(2, 12000, 1500), b(3, 15000, 2000), b(4, 15000, 2400), b(1, 15000, 2800)];
-        let g = grid(&beats, 1000.0, 3000);
+        let g = grid(&beats, 1000.0, 3000, 0.0);
         assert_eq!(g.iter().map(|m| m.1).collect::<Vec<_>>(), [-4, 2, 5]);
         assert!((g[0].0 - (-1000.0)).abs() < 1e-9); // 2 beats before 0, at 500 a beat
         assert!((g[1].0 - 2000.0).abs() < 1e-9);
         assert!((g[2].0 - 3200.0).abs() < 1e-9); // the next beat past the end
+        // an MP3 Engine counts from 51 samples later: every beat 51 sooner
+        let g = grid(&beats, 1000.0, 3000, 51.0);
+        assert_eq!(g.iter().map(|m| m.1).collect::<Vec<_>>(), [-4, 2, 5]);
+        assert!((g[0].0 - (-1051.0)).abs() < 1e-9 && (g[1].0 - 1949.0).abs() < 1e-9 && (g[2].0 - 3149.0).abs() < 1e-9, "{g:?}");
+    }
+
+    #[test]
+    fn an_mp3s_cues_move_onto_engines_timeline() {
+        let cue = |hot: u32, kind: u8, ms: u32, end: u32| rbl_anlz::CueEntry {
+            hot_cue: hot,
+            active_loop: false,
+            kind,
+            time_ms: ms,
+            loop_time_ms: end,
+            color_id: 0,
+            comment: None,
+            color_code: None,
+            rgb: None,
+        };
+        let mut t = Track { rate: 1000.0, lead: 51.0, ..Track::default() };
+        place_cues(&mut t, &[cue(1, 1, 2000, 0), cue(2, 1, 20, 0), cue(0, 1, 500, 0), cue(0, 2, 4000, 6000)]);
+        assert_eq!(t.cues[0].as_ref().map(|c| c.1), Some(1949.0));
+        assert_eq!(t.cues[1].as_ref().map(|c| c.1), Some(0.0)); // in the lead-in: the start
+        assert_eq!(t.main_cue, 449.0);
+        assert_eq!(t.loops[0].as_ref().map(|l| (l.1, l.2)), Some((3949.0, 5949.0)));
     }
 
     #[test]
