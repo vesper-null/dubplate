@@ -20,7 +20,7 @@ fn file() -> String {
 }
 
 fn read() -> Result<Fixes, String> {
-    match std::fs::read(paths::longp(&file())) {
+    match crate::home::read("bpm-fixes.json") {
         Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("{} isn't readable ({e})", file())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(HashMap::new()),
         Err(e) => Err(format!("Couldn't read {} ({e})", file())),
@@ -72,8 +72,7 @@ pub fn set(path: &str, bpm: Option<f64>) -> Result<Option<f32>, String> {
     };
     if changed {
         let j = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?;
-        let _ = std::fs::create_dir_all(paths::longp(&paths::data_dir()));
-        paths::write_atomic(&file(), &j).map_err(|e| format!("Couldn't save the BPM ({e})."))?;
+        crate::home::write("bpm-fixes.json", &j).map_err(|e| format!("Couldn't save the BPM ({e})."))?;
     }
     Ok(bpm)
 }

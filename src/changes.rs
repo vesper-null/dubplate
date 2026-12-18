@@ -58,17 +58,14 @@ pub struct Change {
     pub note: String,
 }
 
-fn file() -> String {
-    paths::data_file("changes.json")
-}
 
 /// every change remembered, newest first
 pub fn list() -> Vec<Change> {
-    std::fs::read_to_string(file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    crate::home::read_string("changes.json").ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
 fn save(v: &[Change]) -> std::io::Result<()> {
-    paths::write_atomic(&file(), serde_json::to_string(v)?.as_bytes())
+    crate::home::write("changes.json", serde_json::to_string(v)?.as_bytes())
 }
 
 pub fn now() -> i64 {

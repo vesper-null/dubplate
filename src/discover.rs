@@ -7,7 +7,19 @@ pub fn settings_file() -> String {
     paths::data_file("settings.json")
 }
 
+/// the settings: on a computer that uses a home (a guest), its own folders, DJ apps, Soulseek
+/// and updates with the home's other settings
 pub fn load_settings() -> Map<String, Value> {
+    let mut s = load_local();
+    if let Some(shared) = crate::home::shared_settings_of(&s) {
+        s.retain(|k, _| crate::home::local_key(k));
+        s.extend(shared.into_iter().filter(|(k, _)| !crate::home::local_key(k)));
+    }
+    s
+}
+
+/// this computer's own settings file
+pub fn load_local() -> Map<String, Value> {
     std::fs::read_to_string(settings_file())
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
@@ -19,8 +31,13 @@ pub fn load_settings() -> Map<String, Value> {
 static SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub fn save_setting(key: &str, value: Value) {
+    if !crate::home::local_key(key) && crate::home::guest().is_some() {
+        // saved at the home (a failure shows in Settings → Home and guests)
+        let _ = crate::home::change_shared_setting(key, Some(value));
+        return;
+    }
     let _g = SETTINGS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut s = load_settings();
+    let mut s = load_local();
     s.insert(key.to_string(), value);
     if let Ok(j) = serde_json::to_vec_pretty(&Value::Object(s)) {
         let _ = paths::write_private(&settings_file(), &j);
@@ -42,8 +59,12 @@ pub fn setting_list(key: &str) -> Vec<String> {
 
 /// remove a setting
 pub fn remove_setting(key: &str) {
+    if !crate::home::local_key(key) && crate::home::guest().is_some() {
+        let _ = crate::home::change_shared_setting(key, None);
+        return;
+    }
     let _g = SETTINGS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut s = load_settings();
+    let mut s = load_local();
     if s.remove(key).is_some() {
         if let Ok(j) = serde_json::to_vec_pretty(&Value::Object(s)) {
             let _ = paths::write_private(&settings_file(), &j);

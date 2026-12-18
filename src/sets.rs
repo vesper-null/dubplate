@@ -55,10 +55,11 @@ pub fn xml_file() -> String {
 /// taken for "none yet" (that would write over the sets in it)
 fn load() -> Result<Option<Vec<Set>>, String> {
     let f = file();
-    if !paths::exists(&f) {
-        return Ok(None);
-    }
-    let text = std::fs::read_to_string(&f).map_err(|e| format!("Couldn't read {f} ({e})."))?;
+    let text = match crate::home::read_string("sets.json") {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Couldn't read {f} ({e}).")),
+    };
     serde_json::from_str(&text).map(Some).map_err(|e| format!("{f} is damaged ({e}): dubplate leaves it as it is."))
 }
 
@@ -79,7 +80,7 @@ fn names_from_library(lib: &crate::library::Library, songs: &mut [SetSong]) {
 }
 
 fn save(sets: &[Set]) -> std::io::Result<()> {
-    paths::write_atomic(&file(), &serde_json::to_vec(sets).unwrap_or_default())?;
+    crate::home::write("sets.json", &serde_json::to_vec(sets).unwrap_or_default())?;
     // the sets built in Set can't be read: Mixxx's file stays as it was, never without them
     match load_mine() {
         Ok(mine) => write_xml(&mine, sets),
@@ -221,15 +222,16 @@ fn now() -> u64 {
 /// the sets built in Set (none yet: empty). A file that can't be read is an error, never "none"
 fn load_mine() -> Result<Vec<MySet>, String> {
     let f = mine_file();
-    if !paths::exists(&f) {
-        return Ok(Vec::new());
-    }
-    let text = std::fs::read_to_string(&f).map_err(|e| format!("Couldn't read {f} ({e})."))?;
+    let text = match crate::home::read_string("my-sets.json") {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("Couldn't read {f} ({e}).")),
+    };
     serde_json::from_str(&text).map_err(|e| format!("{f} is damaged ({e}): dubplate leaves it as it is."))
 }
 
 fn save_mine(mine: &[MySet]) -> Result<(), String> {
-    paths::write_atomic(&mine_file(), &serde_json::to_vec(mine).unwrap_or_default()).map_err(|e| format!("Couldn't save your sets ({e})."))?;
+    crate::home::write("my-sets.json", &serde_json::to_vec(mine).unwrap_or_default()).map_err(|e| format!("Couldn't save your sets ({e})."))?;
     // the copied sets as they are (unreadable: left out of Mixxx's file until they can be read)
     let copied = load().ok().flatten().unwrap_or_default();
     write_xml(mine, &copied).map_err(|e| format!("Your sets are saved, but the file for Mixxx couldn't be written ({e})."))

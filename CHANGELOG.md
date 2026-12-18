@@ -62,6 +62,15 @@ Each version's notes are shown in dubplate's update card before you install it.
   (uid 1000). An update is a new image: its own updater is off. Formatting a stick stays with
   the desktop app. Settings and the tag editor work from the server's own browser, at the port
   published on its `127.0.0.1`.
+- **Home and guests: one memory, from anywhere.** One dubplate (the home, usually the one in
+  Docker) keeps your sets, picks, notes, BPM fixes, deck settings, Recent changes and shared
+  settings; your other computers, paired once with a code the home shows, read and save them
+  through it, over your Cloudflare tunnel (Settings → Home and guests, with the steps in the
+  guide). Each keeps its own folders, DJ apps, Soulseek and updates. Songs are known by their
+  place in the music folder, so a Windows guest's `D:\Music\…` is the home's `~/Music/…`. A
+  guest sends the home its Traktor collection whenever it changes. Through the tunnel nothing
+  answers but a login until you log in with the home's password (set at the home itself) or the
+  guest is paired; logged in, a browser anywhere can change settings, tags and sticks.
 
 ## 1.0.0-rc.2
 

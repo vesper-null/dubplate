@@ -447,7 +447,8 @@ pub fn collection_file() -> Result<Option<String>, String> {
                 Err(format!("there's no collection.nml in {f} (Settings → DJ apps)"))
             }
         }
-        None => Ok(find_collections().into_iter().next()),
+        // (a home without Traktor: the collection a guest sent)
+        None => Ok(find_collections().into_iter().next().or_else(crate::home::guest_collection)),
     }
 }
 

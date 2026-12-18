@@ -100,5 +100,17 @@ cargo build --release  # target/release/dubplate
   as on the server, so saved paths still match) and `DUBPLATE_STICKS` (where sticks appear on
   the server, e.g. `/media/<you>`; mount it with bind propagation `rslave` so sticks plugged in
   later show up). It runs as uid 1000.
+- **Home and guests** (`src/home.rs`). The home keeps the shared data files (`home::SHARED`;
+  `settings.json` minus `home::local_key`s) and its access file `home-access.json` (PBKDF2
+  password hash, SHA-256 of each guest key and login, never the keys). Modules read and write
+  their files through `home::read`/`home::write`: on a guest these are its mirror
+  (`<data>/from-home`, fetched every 20 s) and a POST to the home with the version it had
+  (409-style `conflict`: nothing written, the home's copy comes back). Paths inside the music
+  folder travel as `dubplate-music:/rel/path` (strings and keys; keys normcased on the guest,
+  case-matched against the library at the home). Access in `server::handle`: `here` = this
+  computer; `owner` = here or the `dubplate_login` cookie; requests through a proxy or at the
+  public address get 401 for everything but the page, fonts, `/api/login` and
+  `/api/home/pair` unless owner; an `X-Dubplate-Key` request only reaches `/api/home/*`.
+  Updates, ffmpeg, formatting and puppi3's installer stay `here`-only.
 
 Versions before 2.0 were a single Python script; it's in the git history.

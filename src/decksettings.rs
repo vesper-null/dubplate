@@ -17,7 +17,6 @@
 //! 12 and 13 are the overview waveform, the waveform colour, the key display and the play
 //! marker; every other byte of a stick's own file is kept as it is.
 
-use crate::paths;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -161,15 +160,12 @@ fn my_setting_ok(name: &str, b: &[u8]) -> bool {
     crc16(&b[if name == "DJMMYSETTING.DAT" { 0 } else { 104 }..end]) == u16::from_le_bytes([b[end], b[end + 1]])
 }
 
-fn store_file() -> String {
-    paths::data_file("deck-settings.json")
-}
 
 /// what dubplate keeps (deck-settings.json): {name: {"hex", "from" (the stick), "at" (when it
 /// was saved on the stick, seconds), "seen" (when dubplate took it)}, "known": [a hash of every
 /// version it has kept]}
 fn store() -> serde_json::Map<String, Value> {
-    std::fs::read(paths::longp(&store_file()))
+    crate::home::read("deck-settings.json")
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .and_then(|v| v.as_object().cloned())
@@ -236,8 +232,7 @@ pub fn learn(stick: &str, label: &str) -> Vec<String> {
     m.insert("known".into(), Value::Array(known));
     if !took.is_empty() {
         if let Ok(j) = serde_json::to_vec_pretty(&Value::Object(m)) {
-            let _ = std::fs::create_dir_all(paths::longp(&paths::data_dir()));
-            if paths::write_atomic(&store_file(), &j).is_err() {
+            if crate::home::write("deck-settings.json", &j).is_err() {
                 return Vec::new();
             }
         }

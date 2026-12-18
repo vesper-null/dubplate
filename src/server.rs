@@ -204,6 +204,7 @@ pub fn serve(o: Options) {
     }
     lib.start_scan();
     crate::analysis::auto_loop(lib.clone());
+    crate::home::start(lib.clone()); // a guest keeps up with its home
     println!("\n  Dubplate {} is running at  {url}", update::VERSION);
     if crate::docker::on() {
         println!("  (in Docker: open it on the server at the port published for it; music folder {})", o.music);
@@ -290,18 +291,36 @@ fn decode_url(s: &str) -> String {
 }
 
 fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
-    // only answer the page itself: not other websites open in the same browser
-    if !host_allowed(
-        header(&req, "Host").unwrap_or(""),
-        ctx.local_only,
-        &ctx.allow_hosts,
-    ) {
+    let host = header(&req, "Host").unwrap_or("").to_string();
+    // a guest program paired with this home (a page elsewhere can't send this header without asking first)
+    let key = header(&req, "X-Dubplate-Key").map(str::to_string);
+    let guest = key.as_deref().and_then(crate::home::guest_by_key);
+    // only answer the page itself: not other websites open in the same browser. The address
+    // the home is reached at from outside (Settings → Home and guests) is the page's too.
+    let public = crate::home::public_host();
+    let mut allowed = ctx.allow_hosts.clone();
+    allowed.extend(public.clone());
+    if guest.is_none() && !host_allowed(&host, ctx.local_only, &allowed) {
         let _ = req.respond(json_response(403, &json!({"error": "forbidden"})));
         return;
     }
     let url = req.url().to_string();
     let path = url.split('?').next().unwrap_or("").to_string();
     let method = req.method().clone();
+    if key.is_some() {
+        return guest_request(req, guest, &path, &url);
+    }
+    // the owner: at this computer, or logged in with the home's password
+    let here = from_this_computer(&req);
+    let login = cookie(&req, LOGIN_COOKIE);
+    let logged_in = login.as_deref().is_some_and(crate::home::logged_in);
+    let owner = here || logged_in;
+    // through the tunnel (or any proxy) nothing but the login answers until you've logged in
+    let open = path == "/" || path.starts_with("/fonts/") || (method == Method::Post && matches!(path.as_str(), "/api/login" | "/api/home/pair"));
+    if !owner && !open && from_internet(&req, &host, public.as_deref()) {
+        let _ = req.respond(json_response(401, &json!({"error": "Log in first.", "login": true})));
+        return;
+    }
     if method == Method::Get {
         if path == "/" {
             let r = Response::from_data(PAGE.as_bytes().to_vec())
@@ -354,8 +373,20 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
             let _ = req.respond(r);
             return;
         }
-        let here = from_this_computer(&req);
-        let v = get(ctx, &path, &query(&url), here);
+        let mut v = match path.as_str() {
+            "/api/access" | "/api/guest" if !owner => json!({"error": format!("Log in first, or open dubplate on the computer it runs on.")}),
+            "/api/access" => crate::home::view(),
+            "/api/guest" => json!({"guest": crate::home::guest_view()}),
+            _ => get(ctx, &path, &query(&url), owner),
+        };
+        if path == "/api/info" {
+            // "here" is the owner (settings, tags, sticks); "local" the computer itself (updates,
+            // ffmpeg, formatting)
+            v["local"] = json!(here);
+            v["login"] = json!(crate::home::has_password());
+            v["logged_in"] = json!(logged_in);
+            v["home"] = json!(crate::home::guest().map(|h| h.url));
+        }
         let _ = req.respond(json_response(
             if v.get("error") == Some(&json!("not found")) {
                 404
@@ -386,42 +417,71 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
         return;
     }
     let b: Value = serde_json::from_str(&body).unwrap_or(json!({}));
-    // settings can only be changed on the computer dubplate runs on (not from the network)
-    let here = from_this_computer(&req);
-    let (v, then_restart) = if path == "/api/settings" && !here {
+    if path == "/api/login" {
+        let r = match crate::home::login(s(&b, "password")) {
+            Ok(k) => {
+                let c = login_cookie(&req, &k, 30 * 86400);
+                json_response(200, &json!({"ok": true})).with_header(c)
+            }
+            Err(e) => json_response(200, &json!({"error": e})),
+        };
+        let _ = req.respond(r);
+        return;
+    }
+    if path == "/api/logout" {
+        if let Some(k) = &login {
+            crate::home::logout(k);
+        }
+        let gone = login_cookie(&req, "", 0);
+        let _ = req.respond(json_response(200, &json!({"ok": true})).with_header(gone));
+        return;
+    }
+    // settings can only be changed on the computer dubplate runs on, or after logging in (not
+    // just from the network)
+    let hint = || if crate::home::has_password() { " Or log in: Settings → Home and guests." } else { "" };
+    let (v, then_restart) = if path.starts_with("/api/access") || path.starts_with("/api/guest") {
+        (access(&path, &b, here, owner), false)
+    } else if path == "/api/home/pair" {
+        (match crate::home::pair(s(&b, "code"), s(&b, "name")) {
+            Ok(k) => json!({"key": k}),
+            Err(e) => json!({"error": e}),
+        }, false)
+    } else if path == "/api/settings" && !owner {
         (
-            json!({"error": "Settings can only be changed on the computer dubplate is running on."}),
+            json!({"error": format!("Settings can only be changed on the computer dubplate is running on.{}", hint())}),
             false,
         )
-    } else if matches!(path.as_str(), "/api/stick/restore" | "/api/stick/unlisted/remove" | "/api/stick/backups/tidy") && !here {
-        (json!({"error": "A stick can only be restored or cleaned up on the computer dubplate is running on."}), false)
+    } else if matches!(path.as_str(), "/api/stick/restore" | "/api/stick/unlisted/remove" | "/api/stick/backups/tidy") && !owner {
+        (json!({"error": format!("A stick can only be restored or cleaned up on the computer dubplate is running on.{}", hint())}), false)
     } else if path == "/api/stick/format" && !here {
         (json!({"error": "A stick can only be formatted on the computer dubplate is running on."}), false)
     } else if path == "/api/puppi3/install" && !here {
         (json!({"error": "It can only be installed on the computer dubplate is running on."}), false)
-    } else if matches!(path.as_str(), "/api/tags/write" | "/api/tags/apply") && !here {
+    } else if matches!(path.as_str(), "/api/tags/write" | "/api/tags/apply") && !owner {
         // it changes the song files themselves
-        (json!({"error": "Tags can only be changed on the computer dubplate is running on."}), false)
-    } else if matches!(path.as_str(), "/api/tags/lookup" | "/api/tags/lookup/stop") && !here {
+        (json!({"error": format!("Tags can only be changed on the computer dubplate is running on.{}", hint())}), false)
+    } else if matches!(path.as_str(), "/api/tags/lookup" | "/api/tags/lookup/stop") && !owner {
         // it sends the songs' names (and the user's keys) to MusicBrainz, AcoustID or Discogs
-        (json!({"error": "Songs can only be looked up on the computer dubplate is running on."}), false)
-    } else if matches!(path.as_str(), "/api/data/save" | "/api/data/restore") && !here {
+        (json!({"error": format!("Songs can only be looked up on the computer dubplate is running on.{}", hint())}), false)
+    } else if matches!(path.as_str(), "/api/data/save" | "/api/data/restore") && !owner {
         // the file holds the settings, keys included
-        (json!({"error": "Your data can only be saved or restored on the computer dubplate is running on."}), false)
-    } else if path == "/api/changes/undo" && !here {
+        (json!({"error": format!("Your data can only be saved or restored on the computer dubplate is running on.{}", hint())}), false)
+    } else if matches!(path.as_str(), "/api/data/save" | "/api/data/restore") && crate::home::guest().is_some() {
+        (json!({"error": "This computer uses the home's memory: save or restore it at the home."}), false)
+    } else if path == "/api/changes/undo" && !owner {
         // it deletes files, or puts a stick's library back
-        (json!({"error": "Undo works only on the computer dubplate is running on."}), false)
-    } else if path == "/api/mixxx/sets" && !here {
-        (json!({"error": "Your sets for Mixxx can only be changed on the computer dubplate is running on."}), false)
-    } else if path == "/api/rekordbox" && !here {
-        (json!({"error": "Rekordbox sticks can only be made on the computer dubplate is running on."}), false)
-    } else if path == "/api/slskd/test" && !here {
+        (json!({"error": format!("Undo works only on the computer dubplate is running on.{}", hint())}), false)
+    } else if path == "/api/mixxx/sets" && !owner {
+        (json!({"error": format!("Your sets for Mixxx can only be changed on the computer dubplate is running on.{}", hint())}), false)
+    } else if path == "/api/rekordbox" && !owner {
+        (json!({"error": format!("Rekordbox sticks can only be made on the computer dubplate is running on.{}", hint())}), false)
+    } else if path == "/api/slskd/test" && !owner {
         // it makes this computer contact the address given
-        (json!({"error": "The Soulseek connection can only be tested on the computer dubplate is running on."}), false)
+        (json!({"error": format!("The Soulseek connection can only be tested on the computer dubplate is running on.{}", hint())}), false)
     } else if path == "/api/install_ffmpeg" && !here {
         (json!({"error": "ffmpeg can only be installed on the computer dubplate is running on."}), false)
-    } else if path == "/api/rename" && !here {
-        (json!({"error": "Folders can only be renamed on the computer dubplate is running on."}), false)
+    } else if path == "/api/rename" && !owner {
+        (json!({"error": format!("Folders can only be renamed on the computer dubplate is running on.{}", hint())}), false)
     } else if matches!(path.as_str(), "/api/update/apply" | "/api/update/rollback" | "/api/update/settings") && !here {
         (json!({"error": "dubplate can only be updated on the computer it's running on."}), false)
     } else {
@@ -445,13 +505,18 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
 /// (--host 0.0.0.0) also this machine's own addresses and local names ("myserver",
 /// "myserver.local"). Never a website's domain: that's how a page elsewhere could
 /// trick the browser into talking to dubplate ("DNS rebinding").
-fn host_allowed(host: &str, local_only: bool, allowed: &[String]) -> bool {
+/// the name in a Host header, without the port, in lower case
+fn host_name(host: &str) -> String {
     let h = if let Some(rest) = host.strip_prefix('[') {
         rest.split(']').next().unwrap_or("") // [::1]:8765
     } else {
         host.rsplit_once(':').map(|x| x.0).unwrap_or(host)
     };
-    let h = h.trim_end_matches('.').to_ascii_lowercase(); // "myserver.lan." = "myserver.lan"
+    h.trim_end_matches('.').to_ascii_lowercase() // "myserver.lan." = "myserver.lan"
+}
+
+fn host_allowed(host: &str, local_only: bool, allowed: &[String]) -> bool {
+    let h = host_name(host);
     if matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1") {
         return true;
     }
@@ -473,7 +538,7 @@ fn host_allowed(host: &str, local_only: bool, allowed: &[String]) -> bool {
 }
 
 /// this computer's network name ("dahlias-den"), lower case
-fn machine_name() -> Option<String> {
+pub(crate) fn machine_name() -> Option<String> {
     let n = if WINDOWS {
         std::env::var("COMPUTERNAME").ok()
     } else {
@@ -518,11 +583,100 @@ fn from_this_computer(req: &tiny_http::Request) -> bool {
         "Forwarded",
         "X-Real-IP",
         "X-Forwarded-Host",
+        // Cloudflare's tunnel, wherever cloudflared runs
+        "Cf-Connecting-Ip",
+        "Cf-Ray",
+        "Cf-Access-Jwt-Assertion",
     ]
     .iter()
     .any(|h| header(req, h).is_some());
     let host = header(req, "Host").unwrap_or("");
     peer && !proxied && host_allowed(host, true, &[])
+}
+
+/// arrived through Cloudflare's tunnel or another proxy, or at the address the home is reached at
+/// from outside: from the internet, as far as dubplate can tell
+fn from_internet(req: &tiny_http::Request, host: &str, public: Option<&str>) -> bool {
+    ["Cf-Connecting-Ip", "Cf-Ray", "Cf-Access-Jwt-Assertion", "X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Forwarded-Host"].iter().any(|h| header(req, h).is_some())
+        || public.is_some_and(|p| host_name(host) == p)
+}
+
+/// the browser's login (Settings → Home and guests)
+const LOGIN_COOKIE: &str = "dubplate_login";
+
+fn cookie(req: &tiny_http::Request, name: &str) -> Option<String> {
+    header(req, "Cookie")?.split(';').find_map(|c| c.trim().strip_prefix(name)?.strip_prefix('=').map(str::to_string)).filter(|v| !v.is_empty())
+}
+
+/// the login cookie: only for this site, never readable by the page, only over https when the
+/// tunnel brought it
+fn login_cookie(req: &tiny_http::Request, value: &str, max_age: i64) -> Header {
+    let https = header(req, "X-Forwarded-Proto").is_some_and(|p| p.eq_ignore_ascii_case("https")) || header(req, "Cf-Visitor").is_some_and(|v| v.contains("https"));
+    let c = format!("{LOGIN_COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{}", if https { "; Secure" } else { "" });
+    Header::from_bytes("Set-Cookie", c.as_bytes()).unwrap()
+}
+
+/// Settings → Home and guests: the home's login, pairing code and guests; this computer as a guest
+fn access(path: &str, b: &Value, here: bool, owner: bool) -> Value {
+    let done = |r: Result<(), String>| r.map_or_else(|e| json!({"error": e}), |_| json!({"ok": true}));
+    // the first password is set at the computer itself: nobody elsewhere can be the first
+    if path == "/api/access/password" && !owner || path == "/api/access/password" && !here && !crate::home::has_password() {
+        return json!({"error": "The password is set on the computer dubplate runs on."});
+    }
+    if !owner {
+        return json!({"error": "Log in first, or open dubplate on the computer it runs on."});
+    }
+    match path {
+        "/api/access/password" => done(crate::home::set_password(s(b, "password"))),
+        "/api/access/password/remove" => done(crate::home::remove_password()),
+        "/api/access/code" => crate::home::new_code().map_or_else(|e| json!({"error": e}), |c| json!({"code": c})),
+        "/api/access/unpair" => done(crate::home::unpair(s(b, "id"))),
+        "/api/access/address" => done(crate::home::clean_address(s(b, "address")).map(|a| match a {
+            Some(a) => discover::save_setting("public_address", Value::from(a)),
+            None => discover::remove_setting("public_address"),
+        })),
+        "/api/guest/join" => crate::home::join(s(b, "url"), s(b, "id"), s(b, "secret"), s(b, "code")).map_or_else(|e| json!({"error": e}), |n| json!({"files": n})),
+        "/api/guest/leave" => {
+            crate::home::leave();
+            json!({"ok": true})
+        }
+        "/api/guest/sync" => crate::home::sync().map_or_else(|e| json!({"error": e}), |n| json!({"files": n})),
+        "/api/guest/send" => crate::home::send_collection(true).map_or_else(|e| json!({"error": e}), |n| json!({"songs": n})),
+        _ => json!({"error": "not found"}),
+    }
+}
+
+/// a guest program at the home: it reads and saves the one memory, and sends its Traktor
+/// collection. Nothing else (its key isn't a login).
+fn guest_request(mut req: tiny_http::Request, guest: Option<crate::home::Guest>, path: &str, url: &str) {
+    let Some(g) = guest else {
+        let _ = req.respond(json_response(401, &json!({"error": "This computer isn't paired with the home (or was unpaired there).", "unpaired": true})));
+        return;
+    };
+    if crate::home::guest().is_some() {
+        let _ = req.respond(json_response(200, &json!({"error": "That dubplate uses another home itself."})));
+        return;
+    }
+    let post = *req.method() == Method::Post;
+    let mut body = Vec::new();
+    if post && req.as_reader().take(512 << 20).read_to_end(&mut body).is_err() {
+        let _ = req.respond(json_response(400, &json!({"error": "bad request"})));
+        return;
+    }
+    let v = match (post, path) {
+        (false, "/api/home/data") => crate::home::serve_data(query(url).get("have").map_or("", String::as_str)),
+        (true, "/api/home/data") => {
+            let b: Value = serde_json::from_slice(&body).unwrap_or(json!({}));
+            crate::home::store(s(&b, "name"), s(&b, "base"), b.get("data").cloned().unwrap_or(Value::Null))
+        }
+        (true, "/api/home/collection") => crate::home::take_collection(&g, &body),
+        (true, "/api/home/bye") => crate::home::unpair(&g.id).map_or_else(|e| json!({"error": e}), |_| json!({"ok": true})),
+        _ => {
+            let _ = req.respond(json_response(403, &json!({"error": "A guest only reads and saves through the home."})));
+            return;
+        }
+    };
+    let _ = req.respond(json_response(200, &v));
 }
 
 fn s<'a>(b: &'a Value, k: &str) -> &'a str {
@@ -1921,6 +2075,11 @@ fn traktor_view() -> Value {
 /// Apply what the Settings panel sent. Everything is checked first, so a mistake in one field
 /// changes nothing; fields that weren't sent stay as they are.
 fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
+    if crate::home::guest().is_some() {
+        // most settings are the home's: it has to be reached to save them
+        crate::home::sync().map_err(|e| format!("Nothing was saved: {e}"))?;
+        crate::home::setting_error();
+    }
     // ---- check
     // Mixxx: "" = find it by itself, "off", or the folder with its library
     let mixxx: Option<Option<String>> = match b.get("mixxx_folder").and_then(Value::as_str).map(str::trim) {
@@ -2199,7 +2358,10 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     if rescan {
         lib.start_scan(); // also fine if a scan is running: it goes round once more
     }
-    Ok(())
+    match crate::home::setting_error() {
+        Some(e) => Err(format!("This computer's own settings (folders, DJ apps, Soulseek) are saved; the others are {e}.")),
+        None => Ok(()),
+    }
 }
 
 // ---------------------------------------------------------------------------- Soulseek searches

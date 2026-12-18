@@ -26,6 +26,7 @@ mod enginestick;
 mod folders;
 mod format;
 mod genres;
+mod home;
 mod lookup;
 mod library;
 mod lists;

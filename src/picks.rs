@@ -34,7 +34,7 @@ pub fn key(artist: &str, title: &str) -> Option<String> {
 /// every pick; none when there's no file yet. An error when it can't be read (never treated as
 /// empty when saving, or one bad read would lose every choice)
 fn read() -> Result<Picks, String> {
-    match std::fs::read(paths::longp(&file())) {
+    match crate::home::read("picks.json") {
         Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("{} isn't readable ({e})", file())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Picks::new()),
         Err(e) => Err(format!("Couldn't read {} ({e})", file())),
@@ -67,6 +67,5 @@ pub fn set(artist: &str, title: &str, pick: Option<Pick>) -> Result<(), String> 
         return Ok(());
     }
     let j = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?;
-    let _ = std::fs::create_dir_all(paths::longp(&paths::data_dir()));
-    paths::write_atomic(&file(), &j).map_err(|e| format!("Couldn't save the choice ({e})."))
+    crate::home::write("picks.json", &j).map_err(|e| format!("Couldn't save the choice ({e})."))
 }

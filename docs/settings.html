@@ -97,10 +97,25 @@
 <p>Then open <code>http://computer-name:8765</code> (or the computer's address) on the other device.</p>
 <ul>
 <li>Anyone on your network can then copy songs from your library into a folder on that computer, and browse its folders to pick where. They can't delete anything, and only songs from your library can be copied, never other files. Only turn this on at home, on a network you trust.</li>
-<li>Settings (including testing the Soulseek connection), rekordbox sticks (making and restoring), updates and installing ffmpeg only work on the computer itself, opened as <code>http://localhost:8765</code>; on other devices those controls are switched off.</li>
+<li>Settings (including testing the Soulseek connection), rekordbox sticks (making and restoring), updates and installing ffmpeg only work on the computer itself, opened as <code>http://localhost:8765</code>; on other devices those controls are switched off. With a password set (Settings → Home and guests, below), logging in switches them on again, except updates and ffmpeg.</li>
 <li>Behind a reverse proxy with its own web address, allow that name too: <code>--allow-host dubplate.example.com</code>.</li>
 </ul>
 
+<h2 id="home-and-guests">Home and guests: one memory, from anywhere</h2>
+<p>One dubplate can keep the memory for all your computers: the <strong>home</strong>, usually the dubplate in Docker on your music server. The others are its <strong>guests</strong>. A guest is the normal desktop dubplate: it reads and saves your sets, picks, notes on songs, BPM fixes, the decks' MY SETTINGS, Recent changes and the settings that aren't about one computer through the home, so every computer sees the same ones. Each computer keeps its own music folder, DJ apps, Soulseek connection and updates. A guest also sends the home its Traktor collection whenever it changes, so the cues and beat grids you set in Traktor on that computer reach the home's sticks. Songs are known by their place in the music folder: <code>D:\Music\Artist\Song.flac</code> on a Windows guest and <code>/home/you/Music/Artist/Song.flac</code> at the home are the same song.</p>
+<p>Guests reach the home through your Cloudflare tunnel. Set it up once:</p>
+<ol>
+<li><strong>A web address for the home.</strong> In Cloudflare: Zero Trust → Networks → Tunnels → your tunnel → Public hostname → Add: a name like <code>dubplate.your-domain</code>, service <code>http://dubplate:8765</code> (cloudflared and dubplate on the same Docker network).</li>
+<li><strong>Cloudflare Access in front of it.</strong> Zero Trust → Access → Applications → Add a self-hosted application for that address, with a policy that lets only you in (your email, with Cloudflare's one-time code).</li>
+<li><strong>A service token for guests.</strong> Programs can't type Cloudflare's login, so guests show a service token: Zero Trust → Access → Service credentials → Create service token (keep its Client ID and Client Secret), then add a second policy to the application, action <strong>Service Auth</strong>, including that token.</li>
+<li><strong>At the home</strong>, in its own browser: Settings → Home and guests → <strong>Address from outside</strong> (<code>https://dubplate.your-domain</code>), and a <strong>password</strong> for logging in from other computers.</li>
+<li><strong>Pair each guest.</strong> At the home, <strong>Pair a guest</strong> shows a code for 10 minutes. On the guest: Settings → Home and guests → Use a home, with the address, the service token's ID and secret, and the code. The home lists its guests; <strong>Unpair</strong> shuts one out.</li>
+</ol>
+<ul>
+<li>Through that address nothing answers but a login page until a browser logs in with the home's password or a guest shows the key it got when it was paired, even if Cloudflare Access were switched off. The first password can only be set at the home itself. After five wrong passwords or codes in ten minutes, dubplate waits before it takes more.</li>
+<li>Logged in, a browser anywhere can do what the home's own browser does, except updates and installing ffmpeg. A guest's key only reads and saves the memory and sends its Traktor collection.</li>
+<li>When the home can't be reached, a guest shows its last copy of everything and says what it couldn't save. While a computer is a guest, its own sets and settings from before are kept, unused: <strong>Stop using the home</strong> brings them back. Save and Restore (Your data) are done at the home.</li>
+</ul>
 <h2 id="what-dubplate-keeps">What dubplate keeps</h2>
 <p>In its <strong>data folder</strong>, what you rely on: <code>~/.local/share/dubplate</code> on Linux, <code>%APPDATA%\dubplate</code> on Windows, <code>~/Library/Application Support/dubplate</code> on a Mac.</p>
 <ul>

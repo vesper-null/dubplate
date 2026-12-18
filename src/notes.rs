@@ -14,7 +14,7 @@ fn file() -> String {
 }
 
 fn read() -> Result<HashMap<String, String>, String> {
-    match std::fs::read(paths::longp(&file())) {
+    match crate::home::read("notes.json") {
         Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("{} isn't readable ({e})", file())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(HashMap::new()),
         Err(e) => Err(format!("Couldn't read {} ({e})", file())),
@@ -54,8 +54,7 @@ pub fn set(path: &str, note: &str) -> Result<String, String> {
     let changed = if note.is_empty() { all.remove(&k).is_some() } else { all.insert(k, note.clone()).as_ref() != Some(&note) };
     if changed {
         let j = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?;
-        let _ = std::fs::create_dir_all(paths::longp(&paths::data_dir()));
-        paths::write_atomic(&file(), &j).map_err(|e| format!("Couldn't save the note ({e})."))?;
+        crate::home::write("notes.json", &j).map_err(|e| format!("Couldn't save the note ({e})."))?;
     }
     Ok(note)
 }
