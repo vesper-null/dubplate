@@ -547,6 +547,9 @@ pub struct Row {
     /// one of dubplate's own copies (a set copied into the music folder): its original's path
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copy_of: Option<String>,
+    /// your note on it (crate::notes), "" for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 /// "Not played lately": played before, but not in this many days
@@ -650,6 +653,8 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     // analysis
     let copies = lib.own_copies();
     let n_copies = copies.len();
+    // your notes on songs (a copy has its original's)
+    let (notes, ledger) = (crate::notes::load(), crate::copy::Ledger::copies());
     with_store(|st| {
         lib.each(|t| {
             let orig = copies.get(&t.path);
@@ -781,6 +786,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 last_played,
                 plays_by,
                 copy_of: orig.map(|o| o.path.clone()),
+                note: crate::notes::of(&notes, &ledger, &t.path).unwrap_or_default(),
             });
         });
     });

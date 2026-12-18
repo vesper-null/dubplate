@@ -28,6 +28,22 @@ Each version's notes are shown in dubplate's update card before you install it.
   settings folders beside Mixxx's own (a second Mixxx started with `--settingsPath`, like
   `~/.mixxx-s8`). Settings → DJ apps lists them with their songs and when each was last used, to
   pick one; left to itself, dubplate reads the one used last.
+- **Cue points and loops you save on a Pioneer deck stay on the stick.** Updating a rekordbox
+  stick used to write your DJ app's cue points over the ones saved on the decks. Now dubplate
+  puts the two together, cue by cue: what a deck added or changed stays, what a deck deleted
+  stays deleted, and your DJ app's changes go on beside them (where both changed the same hot
+  cue, the deck's wins). dubplate keeps a small note of what it wrote in the stick's `.dubplate`
+  folder to tell them apart. On a stick made by an older dubplate, cues the DJ app doesn't have
+  are kept too. Not tried on a real deck yet.
+- **Your note on a song shows on the deck.** The song panel in Library has a **Your note** box
+  ("out at the second break"). dubplate keeps it (never in the file), and rekordbox sticks show
+  it as the song's comment, before any comment it had.
+- **Deck settings on rekordbox sticks.** Settings → Sticks → My decks → **On Pioneer decks**:
+  the waveform colour, keys as Camelot (8A) or notes (Am), the overview waveform and where the
+  play marker sits, written into every rekordbox stick dubplate updates (left at "As each stick
+  has it", a stick's own setting stays). And the MY SETTINGS you save on a deck to a stick:
+  dubplate keeps the newest it finds and puts them on the sticks you make next that have none,
+  as rekordbox does.
 
 ## 1.0.0-rc.2
 

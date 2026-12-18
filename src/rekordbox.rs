@@ -614,6 +614,24 @@ pub struct Report {
     pub mp3_moved: usize,
     /// the stick's Engine DJ library, when one was written
     pub engine_library: Option<crate::enginestick::Written>,
+    /// songs that kept the cue points and loops a deck saved on the stick (crate::deckcues)
+    pub deck_cues: usize,
+    /// songs whose note went on as their comment
+    pub noted: usize,
+    /// the deck settings files written (DEVSETTING.DAT, MY SETTINGS: crate::decksettings)
+    pub deck_settings: Vec<String>,
+    /// the MY SETTINGS files dubplate took from this stick, for the next ones
+    pub my_settings_taken: Vec<String>,
+}
+
+/// a stick as the user knows it: its name (the folder it's mounted at), else its path
+fn stick_label(stick: &str) -> String {
+    let name = paths::basename(stick.trim_end_matches(['/', '\\']));
+    if name.is_empty() || name.ends_with(':') {
+        stick.to_string()
+    } else {
+        name.to_string()
+    }
 }
 
 /// the playlist's id in the stick's record of where it came from: the same name each time, so
@@ -861,9 +879,16 @@ pub fn export_set_for(
     let mut errors = Vec::new();
     let (mut with_traktor, mut with_mixxx, mut with_serato, mut with_rekordbox, mut with_virtualdj, mut with_engine) = (0, 0, 0, 0, 0, 0);
     let mut mp3_moved = 0;
+    // your notes on the songs: the deck shows them as the song's comment, before the one it had
+    let (notes, copies) = (crate::notes::load(), crate::copy::Ledger::copies());
+    let mut noted = 0;
     for (((song, r), app), m) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).zip(&found).zip(&moved) {
         match r {
-            Some(Ok(t)) => {
+            Some(Ok(mut t)) => {
+                if let Some(n) = crate::notes::of(&notes, &copies, &song.path) {
+                    t.comment = crate::notes::comment(Some(&n), &t.comment);
+                    noted += 1;
+                }
                 mp3_moved += usize::from(matches!(m, Some(std::borrow::Cow::Owned(_))));
                 match app.map(|(name, _)| name) {
                     Some("Traktor") => with_traktor += 1,
@@ -914,18 +939,24 @@ pub fn export_set_for(
     }
     let n = tracks.len();
     let playlist = SourcePlaylist { id: playlist_id(name), name: name.to_string(), track_indices: (0..n).collect(), ..Default::default() };
+    let _lock = lock_stick(stick)?;
+    settle(stick)?;
+    song_ids(stick, &mut tracks)?;
+    // cue points and loops saved on the decks stay (crate::deckcues)
+    let deck_cues = crate::deckcues::before(stick, &mut tracks);
+    // the MY SETTINGS a deck saved on this stick, kept for the next sticks; the deck settings
+    // from Settings → Sticks → My decks, written with the library (crate::decksettings)
+    let my_settings_taken = crate::decksettings::learn(stick, &stick_label(stick));
+    let settings_files = crate::decksettings::for_stick(stick);
     // add to what the stick holds (other playlists stay), as rekordbox's "Export Playlist" does
     let options = ExportOptions {
         compatibility: convert,
         keep_unlisted: true,
         cache: Some(&conversions),
         db_id_override: Some(STICK_DB_ID),
+        settings_files: &settings_files,
         ..Default::default()
     };
-
-    let _lock = lock_stick(stick)?;
-    settle(stick)?;
-    song_ids(stick, &mut tracks)?;
     // the stick's library as it is now, kept if the export changes it
     let backup = backup(stick)?;
     let before = files_state(&Path::new(stick).join("Contents"));
@@ -997,6 +1028,10 @@ pub fn export_set_for(
         }
         engine_notes.extend(w.left_out.iter().map(|s| format!("Engine DJ library: {s}")));
     }
+    // what each song's cue lists now are, so the next export can tell what a deck changed
+    if let Err(e) = crate::deckcues::after(stick, &deck_cues) {
+        engine_notes.push(format!("dubplate couldn't note the songs' cue points on the stick ({e}); the next update still keeps cue points set on the decks."));
+    }
     // all of it on the stick before it says done: rbxport syncs folders after its renames, and on
     // FAT32 (Linux) that leaves the renamed databases and songs empty on the device for ~30 s
     if let Err(e) = paths::sync_drive(Path::new(stick)) {
@@ -1031,6 +1066,10 @@ pub fn export_set_for(
         engine: with_engine,
         mp3_moved,
         engine_library,
+        deck_cues: deck_cues.kept,
+        noted,
+        deck_settings: settings_files.into_iter().map(|(n, _)| n).collect(),
+        my_settings_taken,
         warnings: warnings_before
             .into_iter()
             .chain(too_fine)
@@ -2287,6 +2326,74 @@ mod tests {
         assert!(copying.windows(2).all(|w| w[0] <= w[1]) && copying.first() == Some(&0), "{copying:?}");
         let last = seen.last().unwrap();
         assert_eq!((last.stage.as_str(), last.done, last.total), ("done", n, n));
+    }
+
+    /// K: cue points and loops saved on a deck stay through the next exports; a song's note is
+    /// its comment on the stick; the deck settings chosen go on; MY SETTINGS saved on a deck are
+    /// kept and go on the next stick
+    #[test]
+    fn what_the_decks_keep() {
+        use rbl_anlz::cues::ExportCue;
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let songs = setup(tmp.path());
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let st = stick.to_string_lossy().into_owned();
+        crate::notes::set(&songs[0].path, "out at the second break").unwrap();
+        crate::discover::save_setting("deck_settings", serde_json::json!({"color": "rgb", "keys": "camelot"}));
+        let r = export_set_for(&st, "Friday", &songs[..2], None, "", &[], &|_| {}).unwrap();
+        assert_eq!((r.noted, r.deck_cues, r.deck_settings.clone()), (1, 0, vec!["DEVSETTING.DAT".to_string()]), "{r:?}");
+        let lib = rbl_export::device_library::read(&stick, rbl_export::device_library::Format::DeviceLibrary).unwrap();
+        assert!(lib.tracks.iter().any(|t| t.comment == "out at the second break"), "{:?}", lib.tracks);
+        let dev = std::fs::read(stick.join("PIONEER/DEVSETTING.DAT")).unwrap();
+        assert_eq!((dev.len(), dev[0x68 + 10], dev[0x68 + 12]), (140, 3, 2));
+        // the first song's analysis files on the stick
+        let dir = {
+            let m = rbl_export::Manifest::load(&stick).unwrap();
+            let t = m.tracks.iter().find(|t| t.source == songs[0].path).unwrap();
+            stick.join(t.anlz_dir.trim_start_matches('/'))
+        };
+        let anlz = |ext: &str| dir.join(format!("ANLZ0000.{ext}"));
+        let cue_times = || {
+            let mut v: Vec<u32> = rbl_anlz::Anlz::read(&anlz("EXT")).unwrap().cue_entries().iter().map(|c| c.time_ms).collect();
+            v.sort_unstable();
+            v
+        };
+        assert_eq!(cue_times(), Vec::<u32>::new());
+        // on the deck: a hot cue and a loop saved on the first song, and MY SETTINGS saved
+        let deck = [
+            ExportCue { kind: 1, time_ms: 2000, ..Default::default() },
+            ExportCue { kind: 0, time_ms: 8000, loop_time_ms: Some(10_000), comment: "build".into(), ..Default::default() },
+        ];
+        for ext in ["DAT", "EXT"] {
+            let mut a = rbl_anlz::Anlz::read(&anlz(ext)).unwrap();
+            a.sections.retain(|s| !s.is_cue_list());
+            a.sections.extend(rbl_anlz::cues::sections(&deck, ext == "EXT"));
+            std::fs::write(anlz(ext), a.to_bytes()).unwrap();
+        }
+        let mine = crate::decksettings::sample_my_setting("MYSETTING.DAT", &[7; 40]);
+        std::fs::write(stick.join("PIONEER/MYSETTING.DAT"), &mine).unwrap();
+        // the next export keeps them, and the one after that too
+        for _ in 0..2 {
+            let r = export_set_for(&st, "Friday", &songs[..2], None, "", &[], &|_| {}).unwrap();
+            assert_eq!(r.deck_cues, 1, "{r:?}");
+            assert_eq!(cue_times(), [2000, 8000]);
+        }
+        // another playlist without it leaves them be, and they stay when it's sent again
+        let r = export_set_for(&st, "Saturday", &songs[1..], None, "", &[], &|_| {}).unwrap();
+        assert_eq!(r.deck_cues, 0, "{r:?}");
+        assert_eq!(cue_times(), [2000, 8000]);
+        let r = export_set_for(&st, "Friday", &songs[..2], None, "", &[], &|_| {}).unwrap();
+        assert_eq!(r.deck_cues, 1, "{r:?}");
+        assert_eq!(cue_times(), [2000, 8000]);
+        // the MY SETTINGS saved on the deck go on a new stick, with the deck settings
+        let stick2 = tmp.path().join("stick2");
+        std::fs::create_dir_all(&stick2).unwrap();
+        let r = export_set_for(&stick2.to_string_lossy(), "Friday", &songs[..1], None, "", &[], &|_| {}).unwrap();
+        assert_eq!(r.deck_settings, ["DEVSETTING.DAT", "MYSETTING.DAT"], "{r:?}");
+        assert_eq!(std::fs::read(stick2.join("PIONEER/MYSETTING.DAT")).unwrap(), mine);
+        crate::discover::remove_setting("deck_settings");
     }
 
     #[test]

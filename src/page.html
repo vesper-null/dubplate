@@ -898,6 +898,9 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
         <h3 class="subh">My decks<button type="button" class="tip" data-tip="Pioneer decks read sticks formatted FAT16, FAT32 or HFS+ on an MBR partition map; only the CDJ-3000 generation (CDJ-3000, CDJ-3000X, XDJ-AZ, OPUS-QUAD, OMNIS-DUO, XDJ-XZ, XDJ-RX3, on current firmware) also reads exFAT, and none reads NTFS. Denon, Numark and RANE decks (Engine DJ) read exFAT, FAT32, NTFS, HFS+ and ext4. FAT32 on MBR plays everywhere.">?</button></h3>
         <p class="small" style="margin:4px 0 0">Tick the decks you play on. dubplate then warns you when a stick is in a format one of them can't read (a stick that shows nothing on the deck), and a rekordbox stick leaves FLAC as it is only when every one of them plays it.</p>
         <div id="decks"></div>
+        <h3 class="subh" style="margin-top:22px">On Pioneer decks<button type="button" class="tip" data-tip="A rekordbox stick tells Pioneer decks how to show things: the waveform colour, keys as Camelot-style numbers (8A, what Pioneer calls alphanumeric) or as notes (Am), the overview waveform and where the play marker sits. dubplate writes your choices into every rekordbox stick it updates; one left at “As each stick has it” isn't touched. A deck that doesn't have a setting ignores it. A stick holds one set of these for every Pioneer deck it's played on.">?</button></h3>
+        <p class="small" style="margin:4px 0 0">What the rekordbox sticks dubplate updates tell the decks.</p>
+        <div id="decksets"></div>
       </div>
       <div class="setsec hidden" data-sec="soul"><h2 class="panelh">Soulseek (slskd)</h2>
   <p class="small" style="margin-top:-4px">Connect your own <a href="https://github.com/slskd/slskd" target="_blank" rel="noopener">slskd</a> to look for missing songs on Soulseek. dubplate searches and shows you what it found; nothing downloads until you confirm.</p>
@@ -960,7 +963,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
         <p class="small" style="margin:14px 0 0">These are kept in this browser and change straight away (no need to save).</p>
       </div>
       <div class="setsec hidden" data-sec="data"><h2 class="panelh">Your data</h2>
-        <p style="margin:0 0 10px">Your settings, sets, picks, Recent changes (for undo), stick backups and the record of what dubplate copied where are kept in <code id="datadir">its data folder</code>. Back that folder up, or save it all to one file here.</p>
+        <p style="margin:0 0 10px">Your settings, sets, picks, notes on songs, the decks' MY SETTINGS, Recent changes (for undo), stick backups and the record of what dubplate copied where are kept in <code id="datadir">its data folder</code>. Back that folder up, or save it all to one file here.</p>
         <div class="row"><button type="button" id="datasave">Save everything to a file</button><button type="button" id="datarestore">Restore from a file…</button><input type="file" id="datafile" accept=".json,application/json" class="hidden"></div>
         <p class="small" id="datamsg" role="status" style="margin:8px 0 0"></p>
         <p class="small" style="margin:12px 0 0">The file holds your settings too, with any keys you typed in (Soulseek, AcoustID, Discogs, Last.fm): keep it to yourself. Restoring puts back everything in the file and restarts dubplate. What you had is kept first, in the data folder, as before-restore-(date).json. Folders named in the settings are those of the computer the file was saved on. Stick backups aren't in the file.</p>
@@ -1935,6 +1938,10 @@ function followRb(job,stick,P,onEnd){P.wrap.classList.remove('hidden');P.bar.sty
    (r.virtualdj?`<br><span class="small">${r.virtualdj} with VirtualDJ's beat grid, key and cue points.</span>`:'')+
    (r.engine?`<br><span class="small">${r.engine} with Engine DJ's beat grid, key and cue points.</span>`:'')+
    (r.mp3_moved?`<br><span class="small">${plural(r.mp3_moved,'MP3')} had them moved by a frame (about 26 ms), to land on the beat on the decks.</span>`:'')+
+   (r.deck_cues?`<br><span class="small">${plural(r.deck_cues,'song')} kept the cue points and loops saved on the decks.</span>`:'')+
+   (r.noted?`<br><span class="small">${plural(r.noted,'song')} show${r.noted===1?'s':''} your note as ${r.noted===1?'its':'their'} comment.</span>`:'')+
+   ((r.deck_settings||[]).length?`<br><span class="small">With ${[(r.deck_settings.includes('DEVSETTING.DAT')?'your deck settings (Settings → Sticks)':''),(r.deck_settings.some(n=>n!=='DEVSETTING.DAT')?'your decks\' MY SETTINGS':'')].filter(Boolean).join(' and ')}.</span>`:'')+
+   ((r.my_settings_taken||[]).length?`<br><span class="small">This stick had MY SETTINGS saved on a deck: dubplate keeps them for the next sticks.</span>`:'')+
    (r.engine_library?`<br><span class="small">For Denon, Numark and RANE decks too: an Engine DJ library (${esc(r.engine_library.version)}) with ${plural(r.engine_library.tracks,'song')} in ${plural(r.engine_library.playlists,'playlist')}.</span>`:'')+
    (r.verified?'':'<br><span class="small">The stick couldn\'t be checked after writing - try it on a deck before the gig.</span>')+
    (r.backup?`<br><span class="small">The stick's library from before is backed up (${esc(r.backup)}); you can restore it.</span>`:'')+
@@ -1972,7 +1979,7 @@ function engineChoice(s){const V=(window.INFO||{}).engine_versions||[];if(!V.len
  const D=(window.INFO||{}).decks||{all:[],chosen:[]},eng=D.all.some(d=>d.engine&&D.chosen.includes(d.id));
  const cur=store.get('rb_engine')??(eng?V[0][0]:'');
  return`<label class="stackl"><span>Also for Denon, Numark and RANE decks<button type="button" class="tip" data-tip="${esc(STTIP.engine)}">?</button></span><select id="st_engine"><option value="">${s.engine_schema?'Yes, as it has now ('+esc(s.engine)+')':'No, Pioneer decks only'}</option>${V.map(([v,l])=>`<option value="${v}" ${!s.engine_schema&&cur===v?'selected':''}>Yes: ${esc(l)}</option>`).join('')}</select></label>`}
-const STTIP={small_art:'Each song\'s cover art goes on the stick as one small picture: a plain JPEG of at most 500 × 500 px, which older decks show without stalling or skipping it. Only the copy on the stick changes: the songs in your library keep their art as it is. Songs whose art is already that small are copied as they are.',name_rb:'The playlist the decks show under PLAYLIST in the stick\'s library browser. Adding a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.',
+const STTIP={note:'A few words for yourself, like where to mix out. dubplate keeps it (never in the file), and the rekordbox sticks it makes from now on show it on Pioneer decks as the song\'s comment, before any comment the song already has.',small_art:'Each song\'s cover art goes on the stick as one small picture: a plain JPEG of at most 500 × 500 px, which older decks show without stalling or skipping it. Only the copy on the stick changes: the songs in your library keep their art as it is. Songs whose art is already that small are copied as they are.',name_rb:'The playlist the decks show under PLAYLIST in the stick\'s library browser. Adding a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.',
  name_usb:'The songs go into this folder on the stick, numbered in your list\'s order (001, 002…), so the deck\'s folder view plays them in order. Use a different name for each set.',
  engine:'Puts an Engine DJ library on the stick beside the rekordbox one, pointing at the same song files, so the stick also plays on Denon (Prime, SC), Numark and RANE decks with the same playlists, beat grids, keys, hot cues, loops and waveforms. Choose the Engine DJ version the decks run (it shows on the deck when it starts). Once a stick has one, every playlist put on it after goes into both. An Engine DJ library dubplate didn\'t make is never changed.',
  conv_rb:'Older decks (CDJ-900/2000, CDJ-2000NXS, XDJ-1000, XDJ-RX…) can\'t play FLAC, ALAC, Ogg or hi-res files. On a rekordbox stick only MP3, and WAV/AIFF at 44.1/48 kHz, are copied as they are; everything else (AAC too) is converted for the stick - your library\'s files are never changed. Opus, WMA, APE and WavPack also need ffmpeg. CDJ-2000NXS2, CDJ-3000 and newer play FLAC: pick “Leave them as they are” for those (Ogg Vorbis files, files above 96 kHz or 24-bit, lossless files below 44.1 kHz and anything below 16 kHz still won\'t play; dubplate warns you about those).',
@@ -2425,7 +2432,7 @@ function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<d
  $('#addslskdfolder').classList.toggle('hidden',!dl||has);if(dl)$('#addslskdfolder').textContent='+ Add slskd’s download folder';
  $('#slskdfolderinfo').textContent=SLSKD&&SLSKD.downloads&&!SLSKD.downloads_here?`slskd saves downloads to “${SLSKD.downloads}”, which isn't a folder on this computer (slskd probably runs in Docker, where folders have other names). Use “+ Add a folder…” to pick the same folder as this computer sees it.`:(dl&&!has?`slskd saves downloads to ${dl}. Add it so songs you download are found.`:'')}
 async function openSettings(msg){SET=await api('/api/settings');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
- $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();buyView();$('#set_key').value='';keyState();gkState();
+ $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();decksetsView();buyView();$('#set_key').value='';keyState();gkState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
  $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true);setSums();setDirty()}
@@ -2435,6 +2442,19 @@ function decksView(){const D=SET.decks||{all:[],chosen:[]},on=new Set(D.chosen);
  $('#decks').innerHTML=`<h3 class="subh" style="margin-top:14px;font-size:14px">Pioneer DJ / AlphaTheta</h3><div class="deckgrid">${D.all.filter(d=>!d.engine).map(box).join('')}</div>`+
   `<h3 class="subh" style="margin-top:14px;font-size:14px">Engine DJ</h3><div class="deckgrid">${D.all.filter(d=>d.engine).map(box).join('')}</div>`}
 const decksTicked=()=>$$('#decks [data-deck]').filter(b=>b.checked).map(b=>b.dataset.deck);
+// On Pioneer decks: what rekordbox sticks tell the decks ("" = as each stick has it), and the
+// decks' MY SETTINGS that dubplate carries to sticks that have none
+const DSETS=[['color','Waveform colour',[['blue','Blue'],['rgb','RGB'],['3band','3-Band']]],['keys','Keys shown as',[['camelot','Camelot (8A)'],['classic','Notes (Am)']]],
+ ['overview','Overview waveform',[['half','Half'],['full','Full']]],['position','Play marker',[['center','In the centre'],['left','On the left']]]];
+function decksetsView(){const D=SET.deck_settings||{chosen:{},my_settings:[]},c=D.chosen||{},my=D.my_settings||[];
+ const sel=([k,l,o])=>`<label class="stackl"><span>${l}</span><select data-dset="${k}"><option value="">As each stick has it</option>${o.map(([v,t])=>`<option value="${v}" ${c[k]===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
+ const names={'MYSETTING.DAT':'player','MYSETTING2.DAT':'player (more)','DJMMYSETTING.DAT':'mixer'};
+ const from=[...new Set(my.map(m=>m.from).filter(Boolean))];
+ $('#decksets').innerHTML=`<div class="deckgrid" style="margin-top:8px">${DSETS.map(sel).join('')}</div>`+
+  `<label style="display:flex;gap:8px;margin-top:12px"><input type="checkbox" data-dset="my_settings" ${c.my_settings===false?'':'checked'}> <span>Put my decks' MY SETTINGS on sticks that have none<button type="button" class="tip" data-tip="On a Pioneer deck you can save your MY SETTINGS (jog mode, quantize, auto cue, the mixer's settings…) to a stick. When dubplate updates a stick that has them, it keeps the newest, and puts them on the sticks you make next that have none, as rekordbox does. A stick with its own keeps them.">?</button></span></label>`+
+  `<p class="small" style="margin:4px 0 0 26px">${my.length?`Kept: the ${my.map(m=>names[m.name]||m.name).join(', ')} settings${from.length?`, from the stick “${from.map(esc).join('”, “')}”`:''}${my[0].seen?` (${esc(my.map(m=>m.seen).sort().pop())})`:''}.`:'None kept yet. Save MY SETTINGS to a stick on your deck, then put a set on that stick here.'}</p>`}
+const decksetsChosen=()=>{const o={};for(const e of $$('#decksets [data-dset]')){if(e.type==='checkbox'){if(!e.checked)o.my_settings=false}else if(e.value)o[e.dataset.dset]=e.value}return o};
+const dsetKey=o=>JSON.stringify(['color','keys','overview','position','my_settings'].map(k=>k==='my_settings'?o[k]!==false:o[k]||''));
 function buyView(){const on=new Set(SET.buy||[]);$('#buyboxes').innerHTML=STORES.map(([id,n,,full])=>`<label><input type="checkbox" data-buy="${id}" ${on.has(id)?'checked':''}> <span>${full||n}</span></label>`).join('')}
 const buyTicked=()=>$$('#buyboxes [data-buy]').filter(b=>b.checked).map(b=>b.dataset.buy);
 function traktorView(){const T=SET.traktor||{};$('#set_djmusic').value=SET.dj_music||'';$('#traktor_off').checked=!!T.off;$('#set_traktor').value=T.off?'':(T.folder||'');$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=!!T.off;
@@ -2521,10 +2541,11 @@ function setDiff(){const body={};if(!SET)return body;
   const ef=$('#engine_off').checked?'off':$('#set_engine').value.trim(),E=SET.engine||{};if(ef!==(E.off?'off':(E.folder||'')))body.engine_folder=ef;
  if(!$('#preferbox').classList.contains('hidden')&&$('#set_prefer').value!==(SET.dj_prefer||'traktor'))body.dj_prefer=$('#set_prefer').value;
  const dk=decksTicked();if(JSON.stringify(dk)!==JSON.stringify((SET.decks||{}).chosen||[]))body.decks=dk;
+ const ds=decksetsChosen();if(dsetKey(ds)!==dsetKey((SET.deck_settings||{}).chosen||{}))body.deck_settings=ds;
  const by=buyTicked();if(JSON.stringify(by)!==JSON.stringify(SET.buy||[]))body.buy=by;
  return body}
 // the Save bar shows once something is changed, with where; and while a message is up
-const SECOF={music:'music',extra_folders:'music',slskd_url:'soul',slskd_key:'soul',move_downloads:'soul',analysis_auto:'analysis',genre_mb:'genres',outside_on:'genres',discogs_token:'genres',lastfm_key:'genres',acoustid_key:'lookup',decks:'sticks',buy:'buy'};
+const SECOF={music:'music',extra_folders:'music',slskd_url:'soul',slskd_key:'soul',move_downloads:'soul',analysis_auto:'analysis',genre_mb:'genres',outside_on:'genres',discogs_token:'genres',lastfm_key:'genres',acoustid_key:'lookup',decks:'sticks',deck_settings:'sticks',buy:'buy'};
 let SETDIRTY=false;
 function setDirty(){if(!SET)return;const keys=Object.keys(setDiff()),n=keys.length>0;
  if(n&&!SETDIRTY&&/✓/.test($('#setmsg').textContent)||!n&&$('#setmsg [style*="--bad"]'))$('#setmsg').textContent='';SETDIRTY=n;
@@ -2535,7 +2556,7 @@ $('#setsave').onclick=async()=>{if($('#set_move').checked&&!$('#set_movef').valu
  const body=setDiff();if(!Object.keys(body).length){$('#setmsg').textContent='Nothing changed.';setDirty();return}
  $('#setmsg').textContent='Saving…';
  const r=await api('/api/settings',body);if(r.error){$('#setmsg').innerHTML=`<span style="color:var(--bad)">${esc(r.error)}</span>`;return}
- SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));$('#set_music').value=SET.music;$('#set_url').value=SET.slskd.url;if(SET.move_downloads)$('#set_movef').value=SET.move_downloads;drawExtras();traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();buyView();$('#set_key').value='';keyState();gkState();
+ SET=r;EXTRAS=r.extra_folders.map(f=>({...f}));$('#set_music').value=SET.music;$('#set_url').value=SET.slskd.url;if(SET.move_downloads)$('#set_movef').value=SET.move_downloads;drawExtras();traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();decksetsView();buyView();$('#set_key').value='';keyState();gkState();
  // new decks: the conversion follows them again, and the sticks' warnings change
  if(body.decks){CONV.rb='';store.set('rb_convert','');}
  $('#setmsg').innerHTML='<span style="color:var(--ok)">✓ Saved.</span> Reading the library again…';await info();if(RESULTS.length)render();if(body.decks&&STICKS.length)loadSticks();
@@ -2701,6 +2722,8 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
   <dt>File</dt><dd class="n"><span class="fmt" style="margin:0">${esc(x.ext.toUpperCase())}</span> ${kb(x.size)}<div class="path">${esc(x.rel)}</div></dd>
   ${x.tk_cues?`<dt>Cues</dt><dd class="n">${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
  </dl>
+ <label class="fieldlabel" for="drnote" style="margin-top:12px">Your note<button type="button" class="tip" data-tip="${esc(STTIP.note)}">?</button></label>
+ <input type="text" id="drnote" maxlength="200" placeholder="e.g. out at the second break" value="${esc(x.note||'')}" style="width:100%"><div class="small" id="drnotemsg" role="status"></div>
  ${x.app&&(x.tk_color||x.tk_rating||x.genre_shown)?`<p class="small">${app}'s colour, stars, genre and comment go on rekordbox sticks too.</p>`:''}
  <div class="row" style="margin-top:10px"><button type="button" class="play big" data-play="${esc(x.path)}" data-label="Listen">▶ Listen</button>${addSetBtn(x)}${TAGEXT.test(x.path)?'<button type="button" data-tagedit title="Change its title, artist, album, genre, year, track, comment or label in the file">Edit tags…</button>':''}</div>
  ${BT?`<div class="dsec"><h3>Between this and the next song</h3><p class="small" style="margin:0 0 6px">Songs that fit both this one and “${esc(BT.next.file.title||BT.next.label)}”. ＋ puts one between them.</p><div id="drbetween" class="small">Looking…</div></div>`:''}
@@ -2708,6 +2731,12 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  <div class="dsec"><h3>Other versions</h3><div id="drversions" class="small">Looking…</div></div>
  <div class="dsec"><h3>Where it is</h3><div id="drwhere" class="small">Looking…</div></div>
  <p class="small" style="margin:16px 0 0">Look it up: ${lookLinks(x)}${genOn()?` · <a href="#" id="drgen">check its genre online</a>`:''}</p></div>`;
+ // your note: kept when it's changed (Enter or leaving the box); a copy's goes on its original
+ const dn=$('#drnote');if(dn){const save=async()=>{const p=x.copy_of||x.path,v=dn.value.trim(),m=$('#drnotemsg');if(v===(x.note||''))return;
+  const r=await api('/api/note',{path:p,note:v}).catch(()=>({error:'dubplate isn\'t answering: the note wasn\'t saved.'}));if(r.error){if(m)m.textContent=r.error;return}
+  for(const o of [x,...LIBROWS.filter(o=>o.path===p||o.copy_of===p)])o.note=r.note;if(document.activeElement!==dn)dn.value=r.note;
+  if(m)m.textContent=r.note?'Saved. Rekordbox sticks get it as the song\'s comment.':'Note taken off.'};
+  dn.onchange=save;dn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save()}}}
  const dg=$('#drgen');if(dg)dg.onclick=async e=>{e.preventDefault();if(dg.textContent!=='check its genre online')return;dg.textContent='checking…';
   const err=await genCheck({paths:[x.path],again:true},x.path);if(err){dg.textContent='check its genre online';dg.title=err}};
  // one line for the name; the whole name under it when it's cut

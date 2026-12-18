@@ -1310,6 +1310,18 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                 Err(e) => json!({"error": e}),
             }
         }
+        // your note on a song (empty: none), for rekordbox sticks' comment
+        "/api/note" => {
+            lib.wait_ready();
+            let known = lib.view().file(s(b, "path")).map(|f| f.path.clone());
+            match known {
+                None => json!({"error": "That file isn't in your library folders."}),
+                Some(p) => match crate::notes::set(&p, s(b, "note")) {
+                    Ok(note) => json!({"ok": true, "note": note}),
+                    Err(e) => json!({"error": e}),
+                },
+            }
+        }
         "/api/search" => {
             lib.wait_ready();
             let prefer = Some(s(b, "prefer"))
@@ -1664,6 +1676,8 @@ fn settings_view(ctx: &Ctx) -> Value {
         "dj_prefer": crate::mixxx::preferred(),
         // the decks the sticks are for (Settings → Sticks → My decks)
         "decks": crate::decks::view(),
+        // what rekordbox sticks tell Pioneer decks: display settings, MY SETTINGS kept
+        "deck_settings": crate::decksettings::view(),
         // where Traktor's / rekordbox's computer has the music folder, for playlist files
         "dj_music": discover::setting_str("dj_music"),
         "analysis_auto": crate::analysis::auto_on(),
@@ -1949,6 +1963,8 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     };
     // the decks the sticks are for: a list of ids from decks::DECKS
     let decks = b.get("decks").map(crate::decks::check_setting).transpose()?;
+    // what rekordbox sticks tell Pioneer decks (waveform colour, keys, MY SETTINGS carried)
+    let deck_settings = b.get("deck_settings").map(crate::decksettings::check_setting).transpose()?;
     // the shops for buy links
     let buy = b.get("buy").map(check_buy).transpose()?;
     let prefer = match b.get("dj_prefer").and_then(Value::as_str) {
@@ -2065,6 +2081,9 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     }
     if let Some(d) = decks {
         discover::save_setting("decks", Value::from(d));
+    }
+    if let Some(d) = deck_settings {
+        discover::save_setting("deck_settings", d);
     }
     match traktor {
         Some(Some(f)) => discover::save_setting("traktor_folder", Value::from(f)),

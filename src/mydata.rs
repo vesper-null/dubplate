@@ -1,6 +1,6 @@
 //! Settings → Your data: everything dubplate keeps that you rely on (`paths::DATA_FILES`: your
-//! settings, sets, picks, what was copied where, Recent changes), saved to one file and put back
-//! from one. What dubplate can make again (the library list, the analysis, waveforms) isn't in it.
+//! settings, sets, picks, notes, the decks' MY SETTINGS, what was copied where, Recent changes), saved
+//! to one file and put back from one. What dubplate can make again (the library list, the analysis, waveforms) isn't in it.
 
 use crate::paths::{self, join};
 use serde_json::{json, Map, Value};

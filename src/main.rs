@@ -16,6 +16,8 @@ mod changes;
 mod copy;
 mod coverart;
 mod decks;
+mod decksettings;
+mod deckcues;
 mod discover;
 mod enginedj;
 mod enginestick;
@@ -28,6 +30,7 @@ mod lists;
 mod mixxx;
 mod mp3;
 mod mydata;
+mod notes;
 mod outside;
 mod paths;
 mod picks;
@@ -866,6 +869,12 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 );
                 if r.traktor > 0 {
                     println!("{}{} with Traktor's beat grid, key and cue points.{}", c.d, r.traktor, c.x);
+                }
+                if r.deck_cues > 0 {
+                    println!("{}{} kept the cue points and loops saved on the decks.{}", c.d, r.deck_cues, c.x);
+                }
+                if r.noted > 0 {
+                    println!("{}{} with your note as the comment.{}", c.d, r.noted, c.x);
                 }
                 if r.mixxx > 0 {
                     println!("{}{} with Mixxx's beat grid, key and cue points.{}", c.d, r.mixxx, c.x);
