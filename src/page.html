@@ -2440,7 +2440,7 @@ function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<d
 async function openSettings(msg){SET=await api('/api/settings');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
  $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;rangeView();$('#set_dbcue').checked=!!SET.downbeat_cue;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();decksetsView();buyView();$('#set_key').value='';keyState();gkState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
- $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
+ $('#musicnote').textContent=SET.docker?'dubplate runs in Docker: its music folder is the one mounted for it (DUBPLATE_MUSIC in the compose file).':SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
  $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true);setSums();setDirty()}
 // My decks: Pioneer, then Engine DJ (Denon, Numark, RANE)
 function decksView(){const D=SET.decks||{all:[],chosen:[]},on=new Set(D.chosen);

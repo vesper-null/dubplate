@@ -196,6 +196,9 @@ pub fn drives() -> Vec<String> {
     } else if cfg!(target_os = "macos") {
         subdirs("/Volumes")
     } else {
+        if let Some(d) = crate::docker::sticks_folder() {
+            return subdirs(&d);
+        }
         let user = std::env::var("USER").unwrap_or_default();
         [format!("/media/{user}"), format!("/run/media/{user}"), "/media".to_string()].iter().flat_map(|d| subdirs(d)).collect()
     }
@@ -280,6 +283,10 @@ pub fn app_base() -> String {
 
 /// dubplate's own folder for its memory: %LOCALAPPDATA%\dubplate or ~/.cache/dubplate
 pub fn app_dir() -> String {
+    // (in Docker: the folder given, DUBPLATE_CACHE)
+    if let Some(d) = crate::docker::folder("DUBPLATE_CACHE") {
+        return d;
+    }
     let base = app_base();
     let dir = join(&base, "dubplate");
     migrate_from_songcopy(&base, &dir);
@@ -325,7 +332,8 @@ const MOVED_MARK: &str = "moved-to-data-folder";
 /// ~/Library/Application Support/dubplate or ~/.local/share/dubplate. The cache folder
 /// (`app_dir`) keeps what can be made again.
 pub fn data_dir() -> String {
-    let dir = join(&data_base(), "dubplate");
+    // (in Docker: the folder given, DUBPLATE_DATA, a volume the server's backup includes)
+    let dir = crate::docker::folder("DUBPLATE_DATA").unwrap_or_else(|| join(&data_base(), "dubplate"));
     let cache = app_dir(); // (brings songcopy's files over first)
     move_to_data_dir(&cache, &dir);
     dir

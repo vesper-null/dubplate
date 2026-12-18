@@ -56,6 +56,12 @@ Each version's notes are shown in dubplate's update card before you install it.
 - **A memory cue on the first downbeat**, if you want it (Settings → Sticks, off unless you turn
   it on): rekordbox sticks give songs that none of your DJ apps has cue points for one memory
   cue on beat 1 of their first bar. One you move or delete on a deck stays that way.
+- **dubplate in Docker, for a home server.** Each release also comes as an image,
+  `ghcr.io/vesper-null/dubplate:<version>`, with ffmpeg inside. Mount your music at the same
+  path as on the server, and pass in the folder where its sticks appear. It runs as your user
+  (uid 1000). An update is a new image: its own updater is off. Formatting a stick stays with
+  the desktop app. Settings and the tag editor work from the server's own browser, at the port
+  published on its `127.0.0.1`.
 
 ## 1.0.0-rc.2
 

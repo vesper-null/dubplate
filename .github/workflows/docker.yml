@@ -1,0 +1,62 @@
+# The image for a home server (Dockerfile; DEVELOPMENT.md, "dubplate in Docker"): the static
+# Linux build with ffmpeg, pushed to GitHub's package store as
+# ghcr.io/vesper-null/dubplate:<version> for each version tag (and :latest for a full release).
+# Linux only, so it never waits for a Mac. Run by hand on a tag to push that version again; on a
+# branch it builds and checks the image without pushing it.
+name: Docker image
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write   # to push to ghcr.io
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        run: |
+          rustup update stable --no-self-update && rustup default stable
+          rustup target add x86_64-unknown-linux-musl
+          sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+
+      - name: Build (static: runs on any Linux)
+        run: |
+          cargo build --release --locked --target x86_64-unknown-linux-musl
+          mkdir -p image && cp target/x86_64-unknown-linux-musl/release/dubplate image/dubplate-linux-x86_64
+
+      - name: Build the image
+        run: docker build -f Dockerfile -t dubplate:check image
+
+      # started the way the server starts it: its page answers, the browser on this machine counts
+      # as "this computer" (through Docker's gateway), updates are off and ffmpeg is there
+      - name: Check it starts and answers
+        run: |
+          docker run -d --name check -p 127.0.0.1:8765:8765 dubplate:check
+          for i in $(seq 30); do curl -fsS http://localhost:8765/api/info >/dev/null 2>&1 && break; sleep 1; done
+          docker logs check
+          curl -fsS http://localhost:8765/api/info | grep -q '"here":true'
+          curl -fsS http://localhost:8765/api/settings | grep -q '"docker":true'
+          curl -fsS http://localhost:8765/api/update/status | grep -q '"paused":"dubplate in Docker'
+          docker exec check ffmpeg -hide_banner -version | head -1
+          docker rm -f check
+
+      - name: Push to GitHub's package store
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          have="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          [ "$v" = "$have" ] || { echo "The tag says $v but Cargo.toml says $have"; exit 1; }
+          img="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag dubplate:check "$img:$v" && docker push "$img:$v"
+          # a test build (1.0.0-rc.3) never becomes :latest
+          case "$v" in *-*) ;; *) docker tag dubplate:check "$img:latest" && docker push "$img:latest" ;; esac

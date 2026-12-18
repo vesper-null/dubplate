@@ -54,7 +54,7 @@ pub struct SetFolder {
 }
 
 /// where USB sticks are on this computer: drive letters other than the system drive (Windows),
-/// mounted drives under /media and /run/media (Linux), /Volumes (Mac)
+/// mounted drives under /media and /run/media (Linux; in Docker the folder DUBPLATE_STICKS), /Volumes (Mac)
 pub fn plugged_in() -> Vec<String> {
     #[cfg(windows)]
     {
@@ -89,6 +89,10 @@ pub fn plugged_in() -> Vec<String> {
         if !user.is_empty() {
             bases.push(format!("/media/{user}"));
             bases.push(format!("/run/media/{user}"));
+        }
+        // in Docker: only the folder passed in, where the server's sticks appear
+        if let Some(d) = crate::docker::sticks_folder() {
+            bases = vec![d];
         }
         let mut v = Vec::new();
         for base in bases {

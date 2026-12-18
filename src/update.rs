@@ -17,6 +17,24 @@ pub const REPO: Option<&str> = Some("vesper-null/dubplate");
 /// what dubplate says about updates while REPO is None
 pub const PAUSED: &str = "Updates are off for now: dubplate has no download page at the moment.";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// where updates come from: none in Docker, where an update is a new image
+pub fn repo() -> Option<&'static str> {
+    if crate::docker::on() {
+        None
+    } else {
+        REPO
+    }
+}
+
+/// why updates are off, when they are
+pub fn paused() -> &'static str {
+    if crate::docker::on() {
+        crate::docker::UPDATES
+    } else {
+        PAUSED
+    }
+}
 const CHECK_EVERY: u64 = 6 * 3600;
 /// after a check that failed, wait this long before trying again by itself
 const RETRY_AFTER: u64 = 30 * 60;
@@ -145,7 +163,7 @@ fn pick_release(list: &[Value], with_tests: bool) -> Option<&Value> {
 
 /// ask GitHub for the newest release (and remember it)
 pub fn check_now() -> Result<(), String> {
-    let Some(repo) = REPO else { return Err(PAUSED.into()) };
+    let Some(repo) = repo() else { return Err(paused().into()) };
     // a failed check isn't tried again at once (offline, or GitHub limiting requests)
     save_setting("update_tried", Value::from(now()));
     let url = format!("https://api.github.com/repos/{repo}/releases?per_page=50");
@@ -289,11 +307,11 @@ pub fn status(force: bool) -> Status {
     let last = if fresh { s.get("update_checked").and_then(Value::as_u64).unwrap_or(0) } else { 0 };
     let tried = s.get("update_tried").and_then(Value::as_u64).unwrap_or(0);
     let due = now().saturating_sub(last) > CHECK_EVERY && now().saturating_sub(tried) > RETRY_AFTER;
-    if REPO.is_some() && (force || (auto_enabled() && due)) {
+    if repo().is_some() && (force || (auto_enabled() && due)) {
         check_in_background();
     }
     // (with updates off, not one found at the old home before)
-    let rel = cached_release().filter(|_| REPO.is_some());
+    let rel = cached_release().filter(|_| repo().is_some());
     let available = rel.as_ref().is_some_and(|r| newer(&r.version, VERSION));
     let why_not = if asset_name().is_none() {
         Some(
@@ -322,7 +340,7 @@ pub fn status(force: bool) -> Status {
         previous: previous().map(|p| p.0),
         can_install: why_not.is_none(),
         why_not,
-        paused: REPO.is_none().then(|| PAUSED.to_string()),
+        paused: repo().is_none().then(|| paused().to_string()),
     }
 }
 
@@ -378,6 +396,9 @@ fn install(new_exe: &[u8], version: &str) -> Result<(), String> {
 /// go back to the version that was kept when updating (the current one is kept in turn,
 /// so you can go forward again)
 pub fn rollback() -> Result<String, String> {
+    if crate::docker::on() {
+        return Err(paused().into());
+    }
     let (v, path) = previous().ok_or("there's no earlier version to go back to")?;
     can_replace_self()?;
     let data = std::fs::read(&path).map_err(|e| e.to_string())?;

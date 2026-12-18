@@ -205,10 +205,14 @@ pub fn serve(o: Options) {
     lib.start_scan();
     crate::analysis::auto_loop(lib.clone());
     println!("\n  Dubplate {} is running at  {url}", update::VERSION);
-    if o.host == "0.0.0.0" {
+    if crate::docker::on() {
+        println!("  (in Docker: open it on the server at the port published for it; music folder {})", o.music);
+    } else if o.host == "0.0.0.0" {
         println!("  (also reachable from other devices on your network at this computer's IP)");
     }
-    println!("  Leave this window open while you use it. Press Ctrl+C (or close it) to stop.\n");
+    if !crate::docker::on() {
+        println!("  Leave this window open while you use it. Press Ctrl+C (or close it) to stop.\n");
+    }
     if !o.no_browser && !restarting && !open_browser(&url) {
         println!("  Open {url} in your browser.\n");
     }
@@ -500,11 +504,14 @@ fn library_file(ctx: &Ctx, p: &str) -> Option<String> {
 }
 
 /// a request from someone at this computer: not from the network, and not passed on by a
-/// reverse proxy running here (which would also arrive from 127.0.0.1)
+/// reverse proxy running here (which would also arrive from 127.0.0.1). In Docker, the server's
+/// own browser arrives through Docker's gateway (the port is published on the server's
+/// 127.0.0.1 only); other containers, cloudflared's included, arrive from their own addresses.
 fn from_this_computer(req: &tiny_http::Request) -> bool {
+    let gateway = crate::docker::host_gateway();
     let peer = req.remote_addr().is_some_and(|a| match a.ip() {
-        std::net::IpAddr::V6(v6) => v6.to_canonical().is_loopback(), // ::ffff:127.0.0.1 too
-        ip => ip.is_loopback(),
+        std::net::IpAddr::V6(v6) => v6.to_canonical().is_loopback() || gateway.is_some_and(|g| g == v6.to_canonical()), // ::ffff:127.0.0.1 too
+        ip => ip.is_loopback() || gateway == Some(ip),
     });
     let proxied = [
         "X-Forwarded-For",
@@ -548,6 +555,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
         "/api/ls" => list_dir(q.get("path").map(String::as_str).unwrap_or("~")),
         // the sticks plugged into this computer, and what's on them
         "/api/sticks" => json!({"sticks": crate::sticks::plugged_in().iter().map(|p| crate::sticks::info(p)).collect::<Vec<_>>()}),
+        "/api/stick/format" if crate::docker::on() => json!({"error": crate::docker::FORMAT}),
         "/api/stick/format" => {
             let raw = q.get("path").map(String::as_str).unwrap_or("").trim();
             match crate::format::inspect(&rekordbox::stick_path(raw), &format_keep(ctx)) {
@@ -956,6 +964,9 @@ fn format_keep(ctx: &Ctx) -> Vec<(&'static str, String)> {
 
 /// Sticks → Format this stick as FAT32 (MBR), once the user typed "confirm"
 fn format_stick(ctx: &Ctx, b: &Value) -> Value {
+    if crate::docker::on() {
+        return json!({"error": crate::docker::FORMAT});
+    }
     let path = rekordbox::stick_path(s(b, "path"));
     if s(b, "confirm").trim().to_lowercase() != crate::format::CONFIRM {
         return json!({"error": format!("Type {} to format the stick.", crate::format::CONFIRM)});
@@ -1110,7 +1121,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                 // the saved key only ever goes to the saved address
                 (Some(u), None) => {
                     let saved = discover::setting_str("slskd_url")
-                        .unwrap_or_else(|| slskd::DEFAULT_URL.into());
+                        .unwrap_or_else(|| slskd::default_url().into());
                     if u.trim().trim_end_matches('/') == saved.trim_end_matches('/') {
                         slskd::Conn::from_settings()
                     } else {
@@ -1677,6 +1688,7 @@ fn settings_view(ctx: &Ctx) -> Value {
     json!({
         "music": lib.root(),
         "music_from_cli": ctx.music_from_cli,
+        "docker": crate::docker::on(),
         "extra_folders": discover::setting_list("extra_folders").iter()
             .map(|f| json!({"path": f, "exists": paths::isdir(f)})).collect::<Vec<_>>(),
         "traktor": traktor_view(),
@@ -1699,7 +1711,7 @@ fn settings_view(ctx: &Ctx) -> Value {
         "downbeat_cue": discover::load_settings().get("downbeat_cue").and_then(Value::as_bool) == Some(true),
         "move_downloads": slskd::move_folder(),
         "slskd": {
-            "url": discover::setting_str("slskd_url").unwrap_or_else(|| slskd::DEFAULT_URL.into()),
+            "url": discover::setting_str("slskd_url").unwrap_or_else(|| slskd::default_url().into()),
             "key_set": discover::setting_str("slskd_key").is_some(), // the key itself never leaves
         },
         // where genres are checked online; the token and key never leave either

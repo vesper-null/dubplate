@@ -66,7 +66,8 @@ cargo build --release  # target/release/dubplate
 - **Where dubplate is published:** github.com/vesper-null/dubplate (from 1.0.0-rc.1). If it ever
   moves, point these at the new home: `update::REPO` (owner/name of a GitHub repository with
   releases as below; `None` turns updates off), the "releases page" links in `docs/install.html`,
-  the README's links, the guide's own link in `tools/make-guide.py`, and this line. Copies from
+  the README's links, the guide's own link in `tools/make-guide.py`, the image name in
+  `Dockerfile`'s label and `.github/workflows/docker.yml`, and this line. Copies from
   before 1.0.0-rc.1 ask the old home, which is gone: they need one download by hand.
 - **Releases.** Bump the version in `Cargo.toml`, add its notes to `CHANGELOG.md` (the
   updater shows them), then:
@@ -77,9 +78,27 @@ cargo build --release  # target/release/dubplate
 
   The release gets the programs (Windows, Mac, Linux: what the updater downloads), the Windows
   and Mac zips with the guide (`tools/make-mac-app.sh` makes the Mac app), `dubplate-guide.html`,
-  and a `SHA256SUMS` file the updater checks downloads against.
+  and a `SHA256SUMS` file the updater checks downloads against. The same tag has
+  `.github/workflows/docker.yml` push the Docker image (below), on Linux only, so it never waits
+  for a Mac.
   Alpha, beta and rc tags (anything with a `-`) are published as **pre-releases**: only test
   copies (alpha, beta or rc) are offered them. A plain tag (`v1.0.0`) is a regular release, offered
   to everyone.
+- **dubplate in Docker** (a home server). `Dockerfile` puts the static Linux build and ffmpeg
+  on Alpine; `.github/workflows/docker.yml` builds it for each version tag, checks it starts and
+  answers, and pushes `ghcr.io/vesper-null/dubplate:<version>` (and `:latest` for a full
+  release). By hand: build `x86_64-unknown-linux-musl`, copy the program into an empty folder as
+  `dubplate-linux-x86_64`, then `docker build -f Dockerfile -t dubplate <that folder>`.
+  In the image (`src/docker.rs`; `DUBPLATE_DOCKER=1`): updates are off (an update is a new
+  image), formatting a stick is refused (the desktop app does it), slskd's address defaults to
+  `http://slskd:5030`, and the server's own browser, which arrives through Docker's gateway,
+  counts as "this computer" for what only works there (Settings, tags, updates). So publish the
+  port on the server's `127.0.0.1` only: other containers (a tunnel's included) arrive from their
+  own addresses, and anything passed on by a proxy never counts. Its folders come from the
+  environment: `DUBPLATE_DATA` (what you rely on: a volume the backup includes),
+  `DUBPLATE_CACHE` (what can be made again), `DUBPLATE_MUSIC` (mount the music at the same path
+  as on the server, so saved paths still match) and `DUBPLATE_STICKS` (where sticks appear on
+  the server, e.g. `/media/<you>`; mount it with bind propagation `rslave` so sticks plugged in
+  later show up). It runs as uid 1000.
 
 Versions before 2.0 were a single Python script; it's in the git history.

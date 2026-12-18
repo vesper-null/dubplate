@@ -12,7 +12,16 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
-pub const DEFAULT_URL: &str = "http://localhost:5030";
+const DEFAULT_URL: &str = "http://localhost:5030";
+
+/// slskd's address until one is set: in Docker, slskd's container on the same network
+pub fn default_url() -> &'static str {
+    if crate::docker::on() {
+        "http://slskd:5030"
+    } else {
+        DEFAULT_URL
+    }
+}
 
 /// how long a request keeps being sent again while slskd says it's busy
 const BUSY_PATIENCE: Duration = Duration::from_secs(60);
@@ -48,7 +57,7 @@ impl Conn {
         let key = setting_str("slskd_key").ok_or(
             "Soulseek isn't set up yet: add your slskd address and API key in Settings → Soulseek.",
         )?;
-        let url = setting_str("slskd_url").unwrap_or_else(|| DEFAULT_URL.into());
+        let url = setting_str("slskd_url").unwrap_or_else(|| default_url().into());
         Ok(Conn::new(&url, &key))
     }
 

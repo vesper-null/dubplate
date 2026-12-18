@@ -20,6 +20,7 @@ mod decks;
 mod decksettings;
 mod deckcues;
 mod discover;
+mod docker;
 mod enginedj;
 mod enginestick;
 mod folders;
@@ -347,7 +348,11 @@ fn main() {
     std::process::exit(code);
 }
 
-fn run(cli: Cli) -> i32 {
+fn run(mut cli: Cli) -> i32 {
+    // in Docker the music folder is the one mounted for it, given as DUBPLATE_MUSIC: like --music
+    if cli.music.is_none() {
+        cli.music = docker::folder("DUBPLATE_MUSIC");
+    }
     let cmd = cli.cmd.unwrap_or(Cmd::Serve(ServeArgs {
         port: 8765,
         host: "127.0.0.1".into(),
@@ -470,8 +475,8 @@ fn update_cmd(check: bool, rollback: bool) -> i32 {
             }
         };
     }
-    if update::REPO.is_none() {
-        println!("{}", update::PAUSED);
+    if update::repo().is_none() {
+        println!("{}", update::paused());
         return 0;
     }
     if let Err(e) = update::check_now() {
