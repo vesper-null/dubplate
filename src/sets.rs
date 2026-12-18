@@ -43,7 +43,7 @@ pub struct Set {
 static LOCK: Mutex<()> = Mutex::new(());
 
 fn file() -> String {
-    join(&paths::app_dir(), "sets.json")
+    paths::data_file("sets.json")
 }
 
 /// the file to choose in Mixxx
@@ -211,7 +211,7 @@ const MAX_SONGS: usize = 5000;
 const MAX_NAME: usize = 200;
 
 fn mine_file() -> String {
-    join(&paths::app_dir(), "my-sets.json")
+    paths::data_file("my-sets.json")
 }
 
 fn now() -> u64 {

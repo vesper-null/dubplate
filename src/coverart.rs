@@ -234,7 +234,7 @@ fn kept_dir() -> String {
     if let Some(d) = TEST_DIR.with(|d| d.borrow().clone()) {
         return d;
     }
-    paths::join(&paths::app_dir(), "cover-art-undo")
+    paths::data_file("cover-art-undo")
 }
 
 /// keep a song's cover pictures as its file holds them; their name ("" for none)

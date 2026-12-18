@@ -286,6 +286,144 @@ pub fn app_dir() -> String {
     dir
 }
 
+/// where programs keep what people rely on (not a cache): %APPDATA% on Windows, Application
+/// Support on a Mac, ~/.local/share (XDG_DATA_HOME) elsewhere
+fn data_base() -> String {
+    // (tests keep it beside their own cache folder, never in the real one)
+    #[cfg(test)]
+    if let Some(l) = std::env::var("LOCALAPPDATA").ok().filter(|s| !s.is_empty()) {
+        return join(&l, "data");
+    }
+    if WINDOWS {
+        if let Some(a) = std::env::var("APPDATA").ok().filter(|s| !s.is_empty()) {
+            return a;
+        }
+        return join(&join(&home(), "AppData"), "Roaming");
+    }
+    if cfg!(target_os = "macos") {
+        return join(&home(), "Library/Application Support");
+    }
+    xdg_data_base()
+}
+
+fn xdg_data_base() -> String {
+    std::env::var("XDG_DATA_HOME")
+        .ok()
+        .filter(|v| v.starts_with('/'))
+        .unwrap_or_else(|| join(&join(&home(), ".local"), "share"))
+}
+
+/// what dubplate keeps that you rely on, moved out of its cache folder (cleanup tools may empty
+/// that, and backups skip it): your settings, sets, picks, what was copied where and Recent
+/// changes. Its folders: the pictures Recent changes keeps for undo, and the sticks' backups.
+pub const DATA_FILES: &[&str] = &["settings.json", "my-sets.json", "sets.json", "picks.json", "copied.json", "changes.json"];
+const DATA_FOLDERS: &[&str] = &["cover-art-undo", "stick-backups"];
+/// in the cache folder: its files are in the data folder now
+const MOVED_MARK: &str = "moved-to-data-folder";
+
+/// dubplate's folder for what you rely on (`DATA_FILES`): %APPDATA%\dubplate,
+/// ~/Library/Application Support/dubplate or ~/.local/share/dubplate. The cache folder
+/// (`app_dir`) keeps what can be made again.
+pub fn data_dir() -> String {
+    let dir = join(&data_base(), "dubplate");
+    let cache = app_dir(); // (brings songcopy's files over first)
+    move_to_data_dir(&cache, &dir);
+    dir
+}
+
+/// one of dubplate's own files or folders (`DATA_FILES`, `DATA_FOLDERS`): in the data folder,
+/// unless it couldn't be moved there yet, then still in the cache folder (where it's read and
+/// written until it's moved, at a later start)
+pub fn data_file(name: &str) -> String {
+    let dir = data_dir();
+    let cache = app_dir();
+    let (new, old) = (join(&dir, name), join(&cache, name));
+    if exists(&new) || !exists(&old) || exists(&join(&cache, MOVED_MARK)) || normcase(&dir) == normcase(&cache) {
+        new
+    } else {
+        old
+    }
+}
+
+/// the data folders this process has tried to move its files into (once per start)
+static MOVED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// on the first start of a dubplate that has a data folder: copy dubplate's own files there from
+/// its cache folder (and on a Mac the stick backups from ~/.local/share/dubplate, where they were
+/// before). The cache keeps its copies as they were, so an older dubplate (after a rollback)
+/// still finds your settings and sets; a mark there says they're moved, and they're never
+/// copied again. A file already in the data folder is never replaced. Something that can't be
+/// copied now stays in use where it is (`data_file`) and is tried again at the next start.
+fn move_to_data_dir(cache: &str, dir: &str) {
+    let mut moved = MOVED.lock().unwrap_or_else(|e| e.into_inner());
+    if moved.iter().any(|d| d == dir) {
+        return;
+    }
+    moved.push(dir.to_string());
+    if normcase(cache) == normcase(dir) || exists(&join(cache, MOVED_MARK)) {
+        return;
+    }
+    let mut from: Vec<(String, Vec<&str>)> = vec![(cache.to_string(), DATA_FILES.iter().chain(DATA_FOLDERS).copied().collect())];
+    if cfg!(target_os = "macos") && !cfg!(test) {
+        from.push((join(&xdg_data_base(), "dubplate"), vec!["stick-backups"]));
+    }
+    let mut all_ok = true;
+    for (old, names) in &from {
+        if normcase(old) == normcase(dir) || !isdir(old) {
+            continue;
+        }
+        for name in names {
+            let (src, dst) = (join(old, name), join(dir, name));
+            if !exists(&src) || exists(&dst) {
+                continue;
+            }
+            if let Err(e) = std::fs::create_dir_all(longp(dir)).and_then(|()| copy_into_place(&src, &dst)) {
+                eprintln!("dubplate couldn't copy {src} to {dst} ({e}); it's used where it is, and tried again next time");
+                all_ok = false;
+            }
+        }
+    }
+    if all_ok && isdir(cache) {
+        let _ = std::fs::write(
+            join(cache, MOVED_MARK),
+            format!("dubplate's settings, sets and memory are in {dir} now: these are copies as they were then\n"),
+        );
+    }
+}
+
+/// copy a file or a folder to `dst`, under a temporary name until the copy is complete and on
+/// the disk; never over something already at `dst`
+fn copy_into_place(src: &str, dst: &str) -> std::io::Result<()> {
+    let tmp = join(dirname(dst), &format!(".moving-{}", basename(dst)));
+    let remove = |p: &str| if isdir(p) { std::fs::remove_dir_all(longp(p)) } else { std::fs::remove_file(longp(p)) };
+    if exists(&tmp) {
+        remove(&tmp)?;
+    }
+    let done = copy_all(Path::new(&longp(src)), Path::new(&longp(&tmp))).and_then(|()| match rename_noreplace(&tmp, dst) {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()), // another dubplate was quicker: its copy stays
+        r => r,
+    });
+    if exists(&tmp) {
+        let _ = remove(&tmp);
+    }
+    done?;
+    sync_path(Path::new(&longp(dst)))
+}
+
+fn copy_all(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if src.is_dir() {
+        std::fs::create_dir_all(dst)?;
+        for e in std::fs::read_dir(src)? {
+            let e = e?;
+            copy_all(&e.path(), &dst.join(e.file_name()))?;
+        }
+        Ok(())
+    } else {
+        std::fs::copy(src, dst)?;
+        sync_path(dst)
+    }
+}
+
 static MIGRATION: std::sync::Mutex<()> = std::sync::Mutex::new(());
 const MIGRATED_MARK: &str = "moved-to-dubplate";
 

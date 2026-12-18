@@ -59,7 +59,7 @@ pub struct Change {
 }
 
 fn file() -> String {
-    paths::join(&paths::app_dir(), "changes.json")
+    paths::data_file("changes.json")
 }
 
 /// every change remembered, newest first

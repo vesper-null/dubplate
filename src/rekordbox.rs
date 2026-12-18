@@ -1090,19 +1090,6 @@ fn settle(stick: &str) -> Result<(), String> {
 
 // ---------------------------------------------------------------------------- backups
 
-/// where dubplate keeps what you rely on, not a cache: %LOCALAPPDATA%\dubplate on Windows,
-/// ~/.local/share/dubplate (XDG_DATA_HOME) elsewhere
-fn data_dir() -> String {
-    if paths::WINDOWS || std::env::var("LOCALAPPDATA").is_ok_and(|v| !v.is_empty()) {
-        return paths::app_dir();
-    }
-    let base = std::env::var("XDG_DATA_HOME")
-        .ok()
-        .filter(|v| v.starts_with('/'))
-        .unwrap_or_else(|| join(&join(&paths::home(), ".local"), "share"));
-    join(&base, "dubplate")
-}
-
 /// the serial number the stick got when it was formatted, when the system tells it: a stick
 /// made by copying another stick's files has the same files but its own serial. The same on
 /// Windows and Linux: the last 8 hex digits (Windows gives FAT/exFAT/NTFS sticks' 32-bit serial,
@@ -1242,7 +1229,7 @@ fn stick_id(stick: &str, make: bool) -> Result<Option<String>, String> {
 }
 
 fn backups_base(id: &str) -> String {
-    join(&join(&data_dir(), "stick-backups"), id)
+    join(&paths::data_file("stick-backups"), id)
 }
 
 /// rbxport's own safekeeping inside its folder (`rbxport/recovered-*`: files it set aside while

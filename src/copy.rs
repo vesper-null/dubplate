@@ -8,7 +8,7 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::process::Command;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 static BAD_CHARS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"[<>:"/\\|?*\x00-\x1f]"#).unwrap());
@@ -723,7 +723,7 @@ static LEDGER_LOCK: Mutex<()> = Mutex::new(());
 
 impl Ledger {
     fn file() -> String {
-        join(&paths::app_dir(), "copied.json")
+        paths::data_file("copied.json")
     }
 
     fn key(dest: &str) -> String {
@@ -750,11 +750,17 @@ impl Ledger {
         let _g = LEDGER_LOCK.lock().unwrap();
         let mut d = Self::load();
         let m = d.entry(Self::key(dest)).or_default();
+        // a copy made now under a name an older copy had (that one was deleted since): the
+        // older record goes, so a copy never has two songs it came from
+        let new_copies: HashSet<String> = pairs.iter().map(|(_, t)| normcase(t)).collect();
+        let new_srcs: HashSet<&String> = pairs.iter().map(|(s, _)| s).collect();
+        m.retain(|s, t| new_srcs.contains(s) || !new_copies.contains(&normcase(t)));
         for (s, t) in pairs {
             m.insert(s.clone(), t.clone());
         }
         if let Ok(j) = serde_json::to_vec(&d) {
             let _ = paths::write_atomic(&Self::file(), &j);
+            LEDGER_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }
 
@@ -837,9 +843,84 @@ impl Ledger {
         }
         if let Ok(j) = serde_json::to_vec(&out) {
             let _ = paths::write_atomic(&Self::file(), &j);
+            LEDGER_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }
+
+    /// which version of the record this is: changes when dubplate records a copy, and when the
+    /// file changes otherwise (restored from a saved file)
+    pub fn stamp() -> LedgerStamp {
+        let m = std::fs::metadata(paths::longp(&Self::file())).ok();
+        let t = m.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+        (LEDGER_GEN.load(std::sync::atomic::Ordering::SeqCst), m.map_or(0, |m| m.len()), t)
+    }
+
+    /// every copy dubplate made, wherever it is: {normcase(copy): the song it was copied from}
+    pub fn copies() -> CopyMap {
+        static MEMO: Mutex<Option<(LedgerStamp, CopyMap)>> = Mutex::new(None);
+        let now = Self::stamp();
+        let mut memo = MEMO.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, m)) = memo.as_ref().filter(|(st, _)| *st == now) {
+            return m.clone();
+        }
+        let mut by_copy: HashMap<String, Vec<String>> = HashMap::new();
+        for (src, copy) in Self::all().into_values().flatten() {
+            if normcase(&src) != normcase(&copy) {
+                by_copy.entry(normcase(&copy)).or_default().push(src);
+            }
+        }
+        let mut m = HashMap::new();
+        for (copy, mut srcs) in by_copy {
+            srcs.sort();
+            srcs.dedup();
+            // recorded for more than one song (by a dubplate before 1.0.0-rc.3, when an older
+            // copy was deleted and another song copied under its name): the one the copy is
+            // still the size of, if only one is; else it's no one's copy
+            if srcs.len() > 1 {
+                let size = paths::getsize(&copy).ok();
+                srcs.retain(|s| size.is_some() && paths::getsize(s).ok() == size);
+            }
+            if let [src] = &srcs[..] {
+                m.insert(copy, src.clone());
+            }
+        }
+        let m = Arc::new(m);
+        *memo = Some((now, m.clone()));
+        m
+    }
+
+    /// the songs a copy dubplate made was copied from, nearest first (a copy of a copy: its
+    /// source, then that one's); empty when it isn't one of dubplate's copies
+    pub fn sources(copies: &HashMap<String, String>, path: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut at = normcase(path);
+        while let Some(src) = copies.get(&at) {
+            if out.len() >= 8 || normcase(src) == normcase(path) || out.iter().any(|o| normcase(o) == normcase(src)) {
+                break; // (a loop: a song copied back over where it came from)
+            }
+            out.push(src.clone());
+            at = normcase(src);
+        }
+        out
+    }
+
+    /// the original song of a copy dubplate made: the song it came from (for a copy of a copy,
+    /// the first one), or the nearest copy of it that still exists. None for a song dubplate didn't copy, and for a
+    /// copy whose original is gone (that copy is the song now)
+    pub fn original(path: &str) -> Option<String> {
+        let copies = Self::copies();
+        let chain = Self::sources(&copies, path);
+        chain.iter().rev().find(|s| paths::exists(s)).cloned()
+    }
 }
+
+/// {normcase(copy): the song it was copied from} (`Ledger::copies`)
+pub type CopyMap = Arc<HashMap<String, String>>;
+
+/// which version of the record of copies this is (`Ledger::stamp`)
+pub type LedgerStamp = (u64, u64, u128);
+
+static LEDGER_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[derive(Default, Serialize, Clone)]
 pub struct Transfer {

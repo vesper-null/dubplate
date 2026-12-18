@@ -27,6 +27,7 @@ mod library;
 mod lists;
 mod mixxx;
 mod mp3;
+mod mydata;
 mod outside;
 mod paths;
 mod picks;

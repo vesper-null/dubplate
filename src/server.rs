@@ -79,6 +79,8 @@ struct RbJob {
 }
 static RB_JOBS: LazyLock<Mutex<HashMap<String, RbJob>>> = LazyLock::new(Default::default);
 /// one rekordbox export at a time: they're heavy, and two on one stick would fight
+/// when this dubplate started (ms since 1970): the page sees a restart by it changing
+static STARTED: LazyLock<u64> = LazyLock::new(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64));
 static RB_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// dubplate restarts (update / settings) as soon as no stick is being written
 static RESTART_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -156,6 +158,7 @@ pub fn already_running(port: u16) -> bool {
 pub fn serve(o: Options) {
     let url = format!("http://localhost:{}", o.port);
     let restarting = crate::update::is_restart();
+    LazyLock::force(&STARTED);
     if !paths::isdir(&paths::abspath(&paths::expanduser(&o.music))) {
         eprintln!("Can't open the music folder: {}", o.music);
         std::process::exit(1);
@@ -398,6 +401,9 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
     } else if matches!(path.as_str(), "/api/tags/lookup" | "/api/tags/lookup/stop") && !here {
         // it sends the songs' names (and the user's keys) to MusicBrainz, AcoustID or Discogs
         (json!({"error": "Songs can only be looked up on the computer dubplate is running on."}), false)
+    } else if matches!(path.as_str(), "/api/data/save" | "/api/data/restore") && !here {
+        // the file holds the settings, keys included
+        (json!({"error": "Your data can only be saved or restored on the computer dubplate is running on."}), false)
     } else if path == "/api/changes/undo" && !here {
         // it deletes files, or puts a stick's library back
         (json!({"error": "Undo works only on the computer dubplate is running on."}), false)
@@ -528,10 +534,10 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             let same = |a: &str, b: &str| paths::normcase(a.trim_end_matches(['/', '\\'])) == paths::normcase(b.trim_end_matches(['/', '\\']));
             let music_away = discover::setting_str("music").filter(|m| !ctx.music_from_cli && !same(m, &lib.root()));
             json!({
-                "root": lib.root(), "count": lib.len(), "ready": lib.is_ready(), "music_away": music_away,
+                "root": lib.root(), "count": lib.len().saturating_sub(lib.own_copies().len()), "ready": lib.is_ready(), "music_away": music_away,
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "engine_versions": crate::enginestick::VERSIONS.iter().map(|v| [v.0, v.1]).collect::<Vec<_>>(), "decks": crate::decks::view(), "buy": buy_stores(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "datadir": paths::data_dir(), "started": *STARTED, "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "engine_versions": crate::enginestick::VERSIONS.iter().map(|v| [v.0, v.1]).collect::<Vec<_>>(), "decks": crate::decks::view(), "buy": buy_stores(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -941,6 +947,7 @@ fn format_keep(ctx: &Ctx) -> Vec<(&'static str, String)> {
         }
     }
     v.push(("dubplate's own folder", crate::paths::app_dir()));
+    v.push(("dubplate's data folder", crate::paths::data_dir()));
     if let Ok(e) = std::env::current_exe() {
         v.push(("dubplate itself", e.to_string_lossy().into_owned()));
     }
@@ -1320,6 +1327,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             let busy: Vec<String> = JOBS.lock().unwrap().values().filter(|j| !j.finished).map(|j| j.dest.clone()).collect();
             let mut keep = lib.roots();
             keep.push(paths::app_dir());
+            keep.push(paths::data_dir());
             if RB_BUSY.load(std::sync::atomic::Ordering::SeqCst) {
                 json!({"error": "A stick is being made right now. Rename the folder once that's done."})
             } else {
@@ -1358,7 +1366,7 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     .collect();
                 (stamps, scope)
             };
-            let todo = crate::analysis::todo(&all);
+            let todo = crate::analysis::todo(&all, &lib.own_copies());
             if todo.is_empty() {
                 json!({"started": 0, "message": if all.is_empty() { "There are no songs there." } else { "Every song there is already analysed." }})
             } else {
@@ -1468,6 +1476,17 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         "/api/stick/format" => format_stick(ctx, b),
         "/api/stick/restore" => restore_stick(ctx, s(b, "stick"), s(b, "backup"), b.get("force").and_then(Value::as_bool).unwrap_or(false)),
         "/api/changes/undo" => undo_change(ctx, b),
+        "/api/data/save" => json!({"name": crate::mydata::file_name(), "data": crate::mydata::bundle()}),
+        "/api/data/restore" => {
+            let copying = JOBS.lock().unwrap().values().any(|j| !j.finished);
+            if copying || RB_BUSY.load(Ordering::SeqCst) || FORMATTING.load(Ordering::SeqCst) || tags_busy() {
+                return (json!({"error": "dubplate is busy (copying, making a stick or changing tags). Restore once that's done."}), false);
+            }
+            return match crate::mydata::restore(b.get("data").unwrap_or(&Value::Null)) {
+                Ok(done) => (json!({"ok": true, "restored": done}), true),
+                Err(e) => (json!({"error": e}), false),
+            };
+        }
         "/api/tags" => tags_read(ctx, b),
         "/api/puppi3/install" => crate::puppi3::start_install(),
         "/api/tags/write" => tags_write(ctx, b),
@@ -1718,6 +1737,16 @@ fn mixxx_view() -> Value {
     let set = discover::setting_str("mixxx_folder");
     let off = set.as_deref() == Some("off");
     let mut v = json!({"off": off, "folder": set.filter(|s| s != "off")});
+    // every library found, to pick from: its folder, songs, when it was last used, the one in use
+    let using = crate::mixxx::library_file().ok().flatten().map(|u| paths::normcase(&u));
+    v["found"] = crate::mixxx::find_libraries()
+        .into_iter()
+        .map(|f| {
+            let day = std::fs::metadata(paths::longp(&f)).and_then(|m| m.modified()).ok().map(|t| chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%d").to_string());
+            let in_use = using.as_deref() == Some(paths::normcase(&f).as_str());
+            json!({"folder": paths::dirname(&f), "songs": crate::mixxx::count_songs(&f), "used": day, "in_use": in_use})
+        })
+        .collect();
     match crate::mixxx::library_file() {
         Ok(None) => {}
         Err(e) => v["error"] = Value::from(crate::rekordbox::sentence(&e)),

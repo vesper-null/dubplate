@@ -103,23 +103,74 @@ pub fn beatgrid(blob: &[u8]) -> Option<(f64, i64)> {
     (bpm.is_finite() && bpm > 20.0 && bpm < 400.0).then_some((bpm, first))
 }
 
-/// where Mixxx keeps its library on this computer
+/// where Mixxx keeps its library on this computer: of `find_libraries`, the one used last
 pub fn find_library() -> Option<String> {
-    let home = paths::home();
+    find_libraries().into_iter().next()
+}
+
+/// every Mixxx library on this computer, the one used last first: in Mixxx's usual places, and
+/// in settings folders beside them that another Mixxx uses (one started with --settingsPath,
+/// like a patched build's ~/.mixxx-s8)
+pub fn find_libraries() -> Vec<String> {
+    find_libraries_in(&paths::home())
+}
+
+fn find_libraries_in(home: &str) -> Vec<String> {
+    let home = home.to_string();
     let mut c: Vec<String> = Vec::new();
+    // (a folder to look in for other settings folders, how their names start)
+    let mut near: Vec<(String, &str)> = Vec::new();
     if paths::WINDOWS {
         if let Ok(la) = std::env::var("LOCALAPPDATA") {
             c.push(join(&join(&la, "Mixxx"), "mixxxdb.sqlite"));
+            near.push((la, "mixxx"));
         }
     } else if cfg!(target_os = "macos") {
         c.push(join(&home, "Library/Containers/org.mixxx.mixxx/Data/Library/Application Support/Mixxx/mixxxdb.sqlite"));
         c.push(join(&home, "Library/Application Support/Mixxx/mixxxdb.sqlite"));
+        near.push((join(&home, "Library/Application Support"), "mixxx"));
     } else {
         c.push(join(&home, ".mixxx/mixxxdb.sqlite"));
         c.push(join(&home, ".var/app/org.mixxx.Mixxx/.mixxx/mixxxdb.sqlite")); // Flatpak
         c.push(join(&home, ".local/share/mixxx/mixxxdb.sqlite"));
+        near.push((home.clone(), ".mixxx"));
+        near.push((join(&home, ".local/share"), "mixxx"));
     }
-    c.into_iter().find(|f| paths::isfile(f))
+    for (dir, start) in near {
+        let Ok(rd) = std::fs::read_dir(paths::longp(&dir)) else { continue };
+        let mut found: Vec<String> = rd
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().to_lowercase().starts_with(start) && e.path().is_dir())
+            .map(|e| join(&join(&dir, &e.file_name().to_string_lossy()), "mixxxdb.sqlite"))
+            .collect();
+        found.sort();
+        c.extend(found);
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut v: Vec<(u64, String)> = c
+        .into_iter()
+        .filter(|f| seen.insert(paths::normcase(f)) && paths::isfile(f))
+        .map(|f| {
+            let t = std::fs::metadata(paths::longp(&f)).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            (t, f)
+        })
+        .collect();
+    v.sort_by_key(|x| std::cmp::Reverse(x.0)); // (stable: the usual place first when both are as recent)
+    v.into_iter().map(|x| x.1).collect()
+}
+
+/// the songs in a Mixxx library, counted (quickly, for Settings); None if it can't be read
+pub fn count_songs(file: &str) -> Option<usize> {
+    use rusqlite::OpenFlags;
+    let db = rusqlite::Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
+    db.query_row(
+        "SELECT COUNT(*) FROM library l JOIN track_locations tl ON tl.id = l.location
+          WHERE COALESCE(l.mixxx_deleted, 0) = 0 AND COALESCE(tl.fs_deleted, 0) = 0",
+        [],
+        |r| r.get::<_, i64>(0),
+    )
+    .ok()
+    .map(|n| n.max(0) as usize)
 }
 
 /// Settings: "mixxx_folder" is the folder with mixxxdb.sqlite (or the file itself), "off" to not
@@ -534,6 +585,25 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
+    fn finds_every_mixxx_library_the_one_used_last_first() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().to_string_lossy().into_owned();
+        let at = |dir: &str, secs: u64| {
+            let d = join(&home, dir);
+            std::fs::create_dir_all(&d).unwrap();
+            let f = std::fs::File::options().create(true).append(true).open(join(&d, "mixxxdb.sqlite")).unwrap();
+            f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs)).unwrap();
+        };
+        at(".mixxx", 2_000_000_000);
+        at(".mixxx-s8", 1_000_000_000);
+        std::fs::create_dir_all(join(&home, ".mixxx-empty")).unwrap(); // no library in it
+        assert_eq!(find_libraries_in(&home), vec![join(&home, ".mixxx/mixxxdb.sqlite"), join(&home, ".mixxx-s8/mixxxdb.sqlite")]);
+        at(".mixxx-s8", 2_100_000_000);
+        assert_eq!(find_libraries_in(&home)[0], join(&home, ".mixxx-s8/mixxxdb.sqlite"), "the one used last");
+    }
+
+    #[test]
     fn reads_a_library() {
         let tmp = tempfile::tempdir().unwrap();
         let f = tmp.path().join("mixxxdb.sqlite");
@@ -558,6 +628,7 @@ mod tests {
         .unwrap();
         drop(db);
         let nml = load(&f.to_string_lossy()).unwrap();
+        assert_eq!(count_songs(&f.to_string_lossy()), Some(nml.entries.len()));
         let a = &nml.entries["/music/a.flac"];
         assert_eq!((a.bpm, a.key.as_deref(), a.size_kb), (Some(150.0), Some("Am"), 2000));
         assert_eq!((a.genre.as_str(), a.rating, a.hype()), ("Techno", 4, Some(8)));

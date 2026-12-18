@@ -1,10 +1,10 @@
 //! Settings: dubplate's own settings file (folders, slskd, DJ apps, analysis).
 
-use crate::paths::{self, join};
+use crate::paths;
 use serde_json::{Map, Value};
 
 pub fn settings_file() -> String {
-    join(&paths::app_dir(), "settings.json")
+    paths::data_file("settings.json")
 }
 
 pub fn load_settings() -> Map<String, Value> {

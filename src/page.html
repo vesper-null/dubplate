@@ -659,7 +659,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
 <h3>It remembers what it copied</h3>
 <p>Each destination has its own memory. Songs already copied to that folder (or that stick) are marked <b>already there</b> and left unticked, so after you've added missing songs to your library you can load the same list again and only the new ones are copied. A song you copied to your DJ folder still shows up for the USB, because the stick has its own memory. Tick one to copy it again, or click <b>Hide songs already there</b> to leave them out of the list.</p>
 <h3>It never changes your library</h3>
-<p>dubplate only ever copies. It never moves, deletes or overwrites a file: if a file with the same name is already there it's left alone, and a different one gets " (2)" added. (On a rekordbox stick dubplate keeps the stick's library tidy as rekordbox does: a song that's in no playlist on the stick any more has its copy on the stick removed. Your library is never touched, and the stick is backed up first. The one change dubplate makes to your songs is a tag you edit yourself, with Edit tags in a song's panel or the Library.) Its own memory and settings live in <code id="appdir">its settings folder</code>.</p>
+<p>dubplate only ever copies. It never moves, deletes or overwrites a file: if a file with the same name is already there it's left alone, and a different one gets " (2)" added. (On a rekordbox stick dubplate keeps the stick's library tidy as rekordbox does: a song that's in no playlist on the stick any more has its copy on the stick removed. Your library is never touched, and the stick is backed up first. The one change dubplate makes to your songs is a tag you edit yourself, with Edit tags in a song's panel or the Library.) Its settings and what it remembers live in <code id="appdir">its data folder</code> (Settings → Your data).</p>
 
 <h3>Sticks</h3>
 <p>The <b>Sticks</b> view shows what's on your USB sticks (their rekordbox playlists or set folders), what the decks played and their backups. <b>Put a set on it…</b> and <b>Put a folder on it…</b> (a whole folder, no list needed) open Set's Where to with that stick.</p>
@@ -822,6 +822,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       <a href="#settings" data-sec="genres">Genres</a>
       <a href="#settings" data-sec="lookup">Look up</a>
       <a href="#settings" data-sec="display">Display</a>
+      <a href="#settings" data-sec="data">Your data</a>
       <a href="#settings" data-sec="updates">Updates</a>
     </nav>
     <section class="card" id="setcard">
@@ -855,6 +856,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       <div class="browser" id="br_set_mixxx"></div>
       <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="mixxx_off"> Don't use Mixxx</label>
       <p class="small" id="mixxxinfo" style="margin:4px 0 0"></p>
+      <div class="small" id="mixxxfound" style="margin:6px 0 0"></div>
       <div id="mxsets" style="margin-top:14px"></div>
       <h3 class="subh" style="margin-top:22px">Serato</h3>
       <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Serato's beat grid, key, cue points and saved loops</b> for songs in your Serato library, and its crates can be loaded in Set. dubplate only reads the library and Serato's data in the songs, never changes them (Edit tags leaves that data as it is).</p>
@@ -956,6 +958,13 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
         <select id="set_keynote"><option value="camelot">Camelot: 8A (as Mixed In Key and dubplate's analysis)</option><option value="open">Open Key: 1m (as Traktor shows them)</option><option value="musical">Musical: Am</option></select>
         <p class="small" style="margin:6px 0 0">Hover over a key anywhere to see all three.</p>
         <p class="small" style="margin:14px 0 0">These are kept in this browser and change straight away (no need to save).</p>
+      </div>
+      <div class="setsec hidden" data-sec="data"><h2 class="panelh">Your data</h2>
+        <p style="margin:0 0 10px">Your settings, sets, picks, Recent changes (for undo), stick backups and the record of what dubplate copied where are kept in <code id="datadir">its data folder</code>. Back that folder up, or save it all to one file here.</p>
+        <div class="row"><button type="button" id="datasave">Save everything to a file</button><button type="button" id="datarestore">Restore from a file…</button><input type="file" id="datafile" accept=".json,application/json" class="hidden"></div>
+        <p class="small" id="datamsg" role="status" style="margin:8px 0 0"></p>
+        <p class="small" style="margin:12px 0 0">The file holds your settings too, with any keys you typed in (Soulseek, AcoustID, Discogs, Last.fm): keep it to yourself. Restoring puts back everything in the file and restarts dubplate. What you had is kept first, in the data folder, as before-restore-(date).json. Folders named in the settings are those of the computer the file was saved on. Stick backups aren't in the file.</p>
+        <p class="small" style="margin:8px 0 0">What dubplate can make again (the list of your songs, the analysis, waveforms, converted copies) stays in <code id="appdir2">its cache folder</code>.</p>
       </div>
       <div class="setsec hidden" data-sec="updates"><h2 class="panelh">Updates</h2>
         <div class="madeby"><i class="vnglyph" aria-hidden="true"></i><div><b id="ver"></b><span>made by Vesper Null · Montréal, QC</span></div></div>
@@ -1104,7 +1113,7 @@ async function info(){const i=await api('/api/info');$('#root').textContent=i.ro
  if(i.music_away)$('#nomusic').innerHTML=`<b>Your music folder ${esc(i.music_away)} can't be opened right now.</b> If it's on another computer, is that computer on, and on this network? Until it is, dubplate uses ${esc(i.root)}. Once it's back, restart dubplate. To use another folder, go to <a href="#settings" data-goto="music">Settings → Music folders</a>.`;
  else if(none)$('#nomusic').innerHTML=`<b>No songs found in ${esc(i.root)}.</b> Choose where your music is in <a href="#settings" data-goto="music">Settings → Music folders</a>: a folder on this computer, another drive, or a shared folder on another computer (like <code>${i.windows?'\\\\myserver\\music':'/mnt/music'}</code>).`;
  window.INFO=i;remoteLimits();plHint();if(!DEST&&i.dest){DEST=i.dest;$('#dest').value=i.dest}$('#dest').placeholder=i.example;
- if(i.appdir)$('#appdir').textContent=i.appdir;
+ if(i.datadir)$('#appdir').textContent=$('#datadir').textContent=i.datadir;if(i.appdir)$('#appdir2').textContent=i.appdir;if(!window.STARTED)window.STARTED=i.started;
  drawFfmpeg();
  if(i.ffmpeg_installing)setTimeout(info,2000);
  $('#ver').textContent='dubplate '+i.version;if(!window.VER)window.VER=i.version;
@@ -1195,7 +1204,8 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
  $('#libtiles2').innerHTML=(r.traktor&&r.differs?st('differs','warn',r.differs,`${r.differs===1?'differs':'differ'} from ${esc(app)}`,`Songs where ${app}'s BPM or key isn't what dubplate heard. Rekordbox sticks get ${app}'s.`):'')+
   (r.genre_differs?st('genre','warn',r.genre_differs,'genre differs',`Songs whose own genre says something else than the genres found online (${(r.genre_checked||0).toLocaleString()} songs have some)`):'')+
   (r.suspect?st('suspect','warn',r.suspect,'suspect','Songs that may not sound as good as their files say: the sound stops early, like a low-bitrate MP3 (open one to see why)'):'')+
-  (r.errors?st('errors','bad',r.errors,'can\'t be read','Songs dubplate couldn\'t read: open one to see why'):'');
+  (r.errors?st('errors','bad',r.errors,'can\'t be read','Songs dubplate couldn\'t read: open one to see why'):'')+
+  (r.copies?st('copies','ok',r.copies,r.copies===1?'set copy':'set copies','Copies dubplate made of your songs for sets, inside your music folder: each counts once, as its original, with its BPM and key. Show them'):'');
  const running=!!j.running;$('#anago').classList.toggle('hidden',running);$('#anascope').classList.toggle('hidden',running);
  $('#anapause').classList.toggle('hidden',!running);$('#anastop').classList.toggle('hidden',!running);$('#anapause').textContent=j.paused?'Go on':'Pause';
  $('#anaprog').classList.toggle('hidden',!running);
@@ -1210,7 +1220,7 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
    `<div style="margin-top:14px"><b>Keys</b> <span class="small">(analysed songs)</span></div><div class="libwheel">${wheelSvg(null,Object.fromEntries(r.keys),true)}</div><div class="full-only"><div style="margin-top:6px"><b>Most common keys</b> <span class="small">(click one to show its songs)</span></div><div class="kbars">${r.keys.slice(0,8).map(([k,n])=>`<span><button type="button" class="cam keytip" data-key="${esc(k)}" data-tip="${esc(keyTip(k))}">${esc(keyText(k))}</button></span><i style="width:${100*n/r.keys[0][1]}%"></i><span>${n.toLocaleString()}</span>`).join('')}</div></div>`}
  else $('#chartbody').textContent='Analyse your library to see its BPMs and keys here.';
  $('#hypebox').classList.toggle('hidden',!r.hyped&&!$('#hypef').value);
- $('#libchips').innerHTML=[['','All'],['analysed','Analysed'],['never','Never analysed'],['stale','Needs a refresh'],['differs',`Differs from ${app}`],['genre','Genre differs'],['suspect','Suspect'],['played','Played'],['notlately',`Not played in ${Math.round((r.not_lately_days||90)/30)} months`],['errors','Couldn\'t be read']].filter(([k])=>(k!=='played'&&k!=='notlately'||r.played||LIBQ.show===k)&&(k!=='stale'||r.stale||LIBQ.show==='stale')&&(k!=='differs'||r.traktor)&&(k!=='genre'||r.genre_checked||LIBQ.show==='genre')&&(k!=='suspect'||r.suspect||LIBQ.show==='suspect'))
+ $('#libchips').innerHTML=[['','All'],['analysed','Analysed'],['never','Never analysed'],['stale','Needs a refresh'],['differs',`Differs from ${app}`],['genre','Genre differs'],['suspect','Suspect'],['played','Played'],['notlately',`Not played in ${Math.round((r.not_lately_days||90)/30)} months`],['errors','Couldn\'t be read'],['copies','Set copies']].filter(([k])=>k!=='copies'||r.copies||LIBQ.show==='copies').filter(([k])=>(k!=='played'&&k!=='notlately'||r.played||LIBQ.show===k)&&(k!=='stale'||r.stale||LIBQ.show==='stale')&&(k!=='differs'||r.traktor)&&(k!=='genre'||r.genre_checked||LIBQ.show==='genre')&&(k!=='suspect'||r.suspect||LIBQ.show==='suspect'))
   .map(([k,t])=>`<button type="button" class="fc ${LIBQ.show===k?'on':''}" data-show="${k}">${esc(t)}</button>`).join('')}
 // the browse column: what the songs (under the other filters) are filed under, with counts
 function drawGroups(){const box=$('#grouplist'),G=GROUPS[LIBQ.group];
@@ -1236,7 +1246,7 @@ const playedTip=x=>x.plays||x.last_played?[x.last_played?'Last played '+fmtDay(x
 const highs=x=>x.suspect?`<span class="tag guess" title="${esc(x.suspect)}">suspect</span>${x.cut?' '+kHz(x.cut):''}`:x.cut?kHz(x.cut):x.cut===0?'<span title="No sharp cut: the sound goes on to the top, or fades out gently">no cut</span>':'';
 function drawLibTable(){const r=LIB,hy=r.hyped>0||!!$('#hypef').value,pl=r.played>0||LIBQ.sort==='plays',col=(k,t,c)=>`<th data-sort="${k}" class="${LIBQ.sort===k?'on':''} ${c||''}">${t}${LIBQ.sort===k?(LIBQ.desc?' ↓':' ↑'):''}</th>`;
  $('#libres').innerHTML=LIBROWS.length?`<table class="plain libt"><thead><tr><th class="c-play"></th>${col('title','Song','c-song')}${col('bpm','BPM','c-bpm')}${col('key','Key','c-key')}${hy?col('hype','Hype','c-hype'):''}${col('lufs','Loudness','c-lufs full-only')}${col('cut','<span title="Where the sound stops. An MP3 encoder cuts the highs off: a sharp stop below 19 kHz is suspect.">Highs</span>','c-highs full-only')}${col('secs','Length','c-len')}${pl?col('plays','<span title="How often your DJ apps played it">Played</span>','c-plays'):''}</tr></thead><tbody>`+
-  LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td class="c-song" title="${esc([x.artist,x.title].filter(Boolean).join(' – '))}">${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.genre_differs?` <span class="tag intk" title="${esc('Found online: '+x.online.genres.join(', '))}">genre differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
+  LIBROWS.map((x,k)=>`<tr data-k="${k}" class="${LIBSEL&&LIBSEL.path===x.path?'sel':''}"><td><button class="play" data-play="${esc(x.path)}" title="Listen">▶</button></td><td class="c-song" title="${esc([x.artist,x.title].filter(Boolean).join(' – '))}">${cdot(x.tk_color)}<b>${esc(x.title)}</b> <span class="small">${esc(x.artist)}</span>${x.copy_of?` <span class="tag" title="${esc('A copy dubplate made for a set, of '+x.copy_of)}">set copy</span>`:''}${genreChip(x.genre_shown)}${x.differs?` <span class="tag intk" title="${esc(x.app||'Traktor')} has another BPM or key">${esc(x.app||'Traktor')} differs</span>`:''}${x.genre_differs?` <span class="tag intk" title="${esc('Found online: '+x.online.genres.join(', '))}">genre differs</span>`:''}${x.error?' <span class="tag missing" title="'+esc(x.error)+'">can\'t read</span>':''}</td>`+
    `<td class="small">${fmtBpm(x.bpm)}</td><td>${keyChip(x.camelot)}</td>${hy?`<td>${hypeChip(x.tk_hype)}</td>`:''}<td class="small c-lufs full-only">${fmtLufs(x.lufs)}</td><td class="small c-highs full-only">${highs(x)}</td><td class="small c-len">${fmtSecs(x.secs)}</td>${pl?`<td class="small c-plays" title="${esc(playedTip(x))}">${x.plays||(x.last_played?'·':'')}</td>`:''}</tr>`).join('')+'</tbody></table>'
   :`<p class="small emptymark">${r.total?'No songs match.':'Your library is empty, or still being read.'}</p>`;
  $('#libcount').textContent=r.matched?`${LIBROWS.length.toLocaleString()} of ${r.matched.toLocaleString()} songs`:'';
@@ -2431,7 +2441,10 @@ function traktorView(){const T=SET.traktor||{};$('#set_djmusic').value=SET.dj_mu
  $('#traktorinfo').innerHTML=T.off?'Not used.':T.error?`<span style="color:var(--bad)">${esc(T.error)}</span>`:T.file?`<span style="color:var(--ok)">✓ ${T.songs.toLocaleString()} songs</span> in ${esc(T.file)}${T.folder?'':' (found automatically)'}`:'No Traktor collection found on this computer. Choose its folder if you use Traktor.'}
 $('#traktor_off').onchange=e=>{$('#set_traktor').disabled=$('[data-browse=set_traktor]').disabled=e.target.checked};
 function mixxxView(){mxSetsUI();const M=SET.mixxx||{};$('#mixxx_off').checked=!!M.off;$('#set_mixxx').value=M.off?'':(M.folder||'');$('#set_mixxx').disabled=$('[data-browse=set_mixxx]').disabled=!!M.off;
- $('#mixxxinfo').innerHTML=M.off?'Not used.':M.error?`<span style="color:var(--bad)">${esc(M.error)}</span>`:M.file?`<span style="color:var(--ok)">✓ ${M.songs.toLocaleString()} songs, ${plural(M.playlists||0,'playlist')} and crates with songs</span> in ${esc(M.file)}${M.folder?'':' (found automatically)'}`:'No Mixxx library found on this computer. Choose its folder if you use Mixxx.';
+ $('#mixxxinfo').innerHTML=M.off?'Not used.':M.error?`<span style="color:var(--bad)">${esc(M.error)}</span>`:M.file?`<span style="color:var(--ok)">✓ ${M.songs.toLocaleString()} songs, ${plural(M.playlists||0,'playlist')} and crates with songs</span> in ${esc(M.file)}${M.folder?'':' (found automatically: the one used last)'}`:'No Mixxx library found on this computer. Choose its folder if you use Mixxx.';
+ // every Mixxx library on this computer (a second Mixxx keeps its own, like ~/.mixxx-s8): pick one
+ const fd=M.found||[];
+ $('#mixxxfound').innerHTML=!M.off&&fd.length>1?'Mixxx libraries on this computer:'+fd.map(f=>`<div class="row" style="gap:8px;margin-top:4px"><span class="path">${esc(f.folder)}</span><span>${f.songs!=null?plural(f.songs,'song'):'can\'t be read'}${f.used?', last used '+f.used:''}</span>${f.in_use?'<span class="tag done">in use</span>':`<button type="button" class="mini" data-mxuse="${esc(f.folder)}">Use this one</button>`}</div>`).join(''):'';
  }
 function seratoView(){const S=SET.serato||{};$('#serato_off').checked=!!S.off;$('#set_serato').value=S.off?'':(S.folder||'');$('#set_serato').disabled=$('[data-browse=set_serato]').disabled=!!S.off;
  $('#seratoinfo').innerHTML=S.off?'Not used.':S.error?`<span style="color:var(--bad)">${esc(S.error)}</span>`:S.folders?`<span style="color:var(--ok)">✓ ${(S.songs||0).toLocaleString()} songs, ${plural(S.playlists||0,'crate')} with songs</span> in ${S.folders.map(esc).join(', ')}${S.folder?'':' (found automatically)'}`:'No Serato library found on this computer or its drives. Choose its _Serato_ folder if you use Serato.';
@@ -2454,6 +2467,8 @@ $('#rekordbox_off').onchange=e=>{$('#set_rekordbox').disabled=$('[data-browse=se
 document.querySelector('[data-browse=set_rekordbox]').onclick=()=>pick($('#br_set_rekordbox'),$('#set_rekordbox').value||'~','Use this folder',f=>$('#set_rekordbox').value=f);
 $('#serato_off').onchange=e=>{$('#set_serato').disabled=$('[data-browse=set_serato]').disabled=e.target.checked};
 document.querySelector('[data-browse=set_serato]').onclick=()=>pick($('#br_set_serato'),$('#set_serato').value||'~','Use this folder',f=>$('#set_serato').value=f);
+$('#mixxxfound').onclick=e=>{const b=e.target.closest('[data-mxuse]');if(!b)return;$('#set_mixxx').value=b.dataset.mxuse;
+ $('#mixxxfound').querySelectorAll('[data-mxuse]').forEach(x=>x.disabled=x===b);setDirty()};
 $('#mixxx_off').onchange=e=>{$('#set_mixxx').disabled=$('[data-browse=set_mixxx]').disabled=e.target.checked};
 document.querySelector('[data-browse=set_mixxx]').onclick=()=>pick($('#br_set_mixxx'),$('#set_mixxx').value||'~','Use this folder',f=>$('#set_mixxx').value=f);
 document.querySelector('[data-browse=set_traktor]').onclick=()=>pick($('#br_set_traktor'),$('#set_traktor').value||'~','Use this folder',f=>$('#set_traktor').value=f);
@@ -2573,6 +2588,22 @@ $('#updgo').onclick=()=>install('/api/update/apply','Updating to '+(UPD&&UPD.lat
 $('#updlater').onclick=()=>{try{sessionStorage.setItem('sc_later',UPD.latest)}catch(e){}$('#updcard').classList.add('hidden')};
 $('#updcheck').onclick=e=>{e.preventDefault();$('#updstatus').textContent='Checking for updates…';upd(true)};
 $('#updauto').onchange=e=>api('/api/update/settings',{auto:e.target.checked});
+// ---- Settings → Your data: everything dubplate keeps that you rely on, to one file and back
+$('#datasave').onclick=async()=>{const m=$('#datamsg');m.textContent='Saving…';let r;try{r=await api('/api/data/save',{})}catch(e){m.textContent='dubplate didn\'t answer.';return}
+ if(r.error){m.textContent=r.error;return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(r.data,null,1)],{type:'application/json'}));a.download=r.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+ const n=Object.keys(r.data.files||{}).length,bad=r.data.unreadable||[];
+ m.textContent=`Saved ${r.name} (${plural(n,'file')}) where your browser saves downloads.`+(bad.length?` Left out because dubplate can't read it: ${bad.join(', ')}.`:'')};
+$('#datarestore').onclick=()=>$('#datafile').click();
+$('#datafile').onchange=async e=>{const f=e.target.files[0],m=$('#datamsg');e.target.value='';if(!f)return;let d;
+ try{d=JSON.parse(await f.text())}catch(x){m.textContent=`${f.name} isn't a file dubplate saved.`;return}
+ const names=Object.keys(d&&d.files||{});
+ if(!confirm(`Restore from ${f.name}${d&&d.saved?` (saved ${d.saved})`:''}?\n\nIt puts back ${names.length?names.join(', '):'nothing'}. What you have now is kept first, then dubplate restarts.`))return;
+ m.textContent='Restoring…';let r;try{r=await api('/api/data/restore',{data:d})}catch(x){m.textContent='dubplate didn\'t answer.';return}
+ if(r.error){m.textContent=r.error;return}
+ m.textContent=`Restored ${r.restored.join(', ')}. dubplate is restarting…`;
+ const was=window.STARTED,start=Date.now(),wait=async()=>{try{const i=await api('/api/info');if(i.started&&i.started!==was){location.reload();return}}catch(x){}
+  if(Date.now()-start>60000){m.textContent='Restored, but dubplate hasn\'t come back yet. Start it again.';return}setTimeout(wait,1000)};setTimeout(wait,800)};
 // ---- Library filters: typed in the search box (bpm:150-160 key:9A~ genre:metal format:flac
 // color:red hype:7) or set with the controls under it; each shows as a chip with ✕
 // a key in any notation (8A, 1m, Am, A minor, Ebm, C#) -> its Camelot code ('' if it isn't one)
@@ -2644,6 +2675,7 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  const canPrev=sv?sk>0:k>0,canNext=sv?sk>=0&&sk<sv.length-1:k>=0&&(k<LIBROWS.length-1||more);
  // what's for the user to decide about this song: shown only when there's something
  const needs=[];
+ if(x.copy_of)needs.push(`A copy dubplate made for a set: it counts once, as <a href="#" data-open="${esc(x.copy_of)}">its original</a>, and has its BPM and key.`);
  if(x.error)needs.push(`dubplate couldn't read it: ${esc(x.error)}`);
  else if(x.todo)needs.push(x.bpm?`It was analysed by an older dubplate, so its BPM, key and highs may be off. <button type="button" class="mini" data-reana>Analyse it again</button>`:`It isn't analysed yet. <button type="button" class="mini" data-reana>Analyse it</button>`);
  if(x.suspect)needs.push(`<b style="display:inline;color:var(--warn)">Suspect:</b> ${esc(x.suspect)}. An encoder cuts the highs off, and a FLAC made of the file later doesn't bring them back. Not proven fake: listen to the hi-hats on a good system before you play it out.`);

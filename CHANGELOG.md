@@ -2,6 +2,33 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
+## Not released yet (for 1.0.0-rc.3)
+
+- **Your data, out of the cache.** Your settings, sets, picks, Recent changes (with its undo
+  pictures), the record of what was copied where and the stick backups now live in a data
+  folder: `~/.local/share/dubplate` on Linux, `%APPDATA%\dubplate` on Windows,
+  `~/Library/Application Support/dubplate` on a Mac. They used to be in dubplate's cache folder
+  (`~/.cache/dubplate`, `%LOCALAPPDATA%\dubplate`), which cleanup tools may empty and backups
+  usually skip. They move there by themselves the first time this version starts; what can be
+  made again (the list of your songs, the analysis, waveforms, converted copies) stays in the
+  cache.
+- **Settings → Your data: Save everything to a file, and Restore from a file.** One `.json` file
+  with all of the above but the stick backups, to keep somewhere safe or to take to another
+  computer. Restoring keeps what you had first (`before-restore-<date>.json` in the data
+  folder), then restarts dubplate. The file holds your settings with the keys you typed in: keep
+  it to yourself.
+- **dubplate's own set copies inside your music folder are copies, not new songs.** When you
+  copy a set into a folder in your music folder, dubplate knows those files are copies (from its
+  record of what it copied where). Library counts each song once and lists the copies under
+  **Set copies**; they have their original's BPM and key and are never analysed again; Duplicates
+  doesn't show them as duplicates of their original; songs that fit never offer one; and matching
+  a list always picks the original. A copy whose original you've since deleted is the song from
+  then on.
+- **Every Mixxx library on this computer.** dubplate now also finds Mixxx libraries in other
+  settings folders beside Mixxx's own (a second Mixxx started with `--settingsPath`, like
+  `~/.mixxx-s8`). Settings → DJ apps lists them with their songs and when each was last used, to
+  pick one; left to itself, dubplate reads the one used last.
+
 ## 1.0.0-rc.2
 
 Since 1.0.0-rc.1:

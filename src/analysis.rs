@@ -132,6 +132,16 @@ pub fn retagged(songs: &[(String, (u64, u64))]) {
 /// the song's analysis, if it has one for the file as it is now: Ok(facts), Err(why it couldn't
 /// be analysed), or None (not analysed yet)
 pub fn lookup(path: &str, size: u64, mtime: u64) -> Option<Result<Facts, String>> {
+    if let Some(r) = lookup_own(path, size, mtime) {
+        return Some(r);
+    }
+    // one of dubplate's own copies: the same song as its original, analysed once
+    let o = crate::copy::Ledger::original(path)?;
+    let (size, mtime) = stamp(&o)?;
+    lookup_own(&o, size, mtime)
+}
+
+fn lookup_own(path: &str, size: u64, mtime: u64) -> Option<Result<Facts, String>> {
     with_store(|s| {
         let e = s.map.get(path).filter(|e| e.size == size && e.mtime == mtime)?;
         Some(match (&e.facts, &e.error) {
@@ -384,7 +394,15 @@ pub fn stop() {
 }
 
 /// the files of `all` that have no analysis for their current state
-pub fn todo(all: &[(String, u64, u64)]) -> Vec<String> {
+pub fn todo(all: &[(String, u64, u64)], copies: &crate::library::Copies) -> Vec<String> {
+    // dubplate's own copies in the library are analysed as their originals (once), as the
+    // Library shows them
+    let mut seen = std::collections::HashSet::new();
+    let all: Vec<(String, u64, u64)> = all
+        .iter()
+        .map(|(p, size, mtime)| copies.get(p).map_or_else(|| (p.clone(), *size, *mtime), |o| (o.path.clone(), o.size, o.mtime)))
+        .filter(|(p, _, _)| seen.insert(p.clone()))
+        .collect();
     with_store(|s| all.iter().filter(|(p, size, mtime)| !s.map.get(p).is_some_and(|e| e.size == *size && e.mtime == *mtime && (e.v >= VERSION || e.error.is_some()))).map(|(p, _, _)| p.clone()).collect())
 }
 
@@ -468,7 +486,7 @@ pub fn auto_loop(lib: std::sync::Arc<crate::library::Library>) {
         if !auto_on() || !lib.is_ready() || lib.scanning.load(Ordering::SeqCst) || job().running {
             continue;
         }
-        let todo = todo(&lib.file_stamps());
+        let todo = todo(&lib.file_stamps(), &lib.own_copies());
         if !todo.is_empty() {
             let _ = start(todo, "new songs");
         }
@@ -526,6 +544,9 @@ pub struct Row {
     pub plays: u32,
     pub last_played: String,
     pub plays_by: String,
+    /// one of dubplate's own copies (a set copied into the music folder): its original's path
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy_of: Option<String>,
 }
 
 /// "Not played lately": played before, but not in this many days
@@ -624,14 +645,28 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     const NO_GENRE: &str = "(no genre)";
     let mut genre_groups: HashMap<String, (usize, HashMap<String, usize>)> = HashMap::new();
     let chosen_key = chosen.as_deref().filter(|_| group == "genre").map(|c| if c == NO_GENRE { c.to_string() } else { crate::genres::key(c) });
+    // dubplate's own copies are the same songs as their originals: listed only when asked for
+    // (show: copies), when browsing their folder, or opened by their path, with the original's
+    // analysis
+    let copies = lib.own_copies();
+    let n_copies = copies.len();
     with_store(|st| {
         lib.each(|t| {
+            let orig = copies.get(&t.path);
+            if show == "copies" {
+                if orig.is_none() {
+                    return;
+                }
+            } else if orig.is_some() && group != "folder" && only != t.path {
+                return;
+            }
             total += 1;
-            let e = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime);
+            let (key, size, mtime) = orig.map_or((&t.path, t.size, t.mtime), |o| (&o.path, o.size, o.mtime));
+            let e = st.map.get(key).filter(|e| e.size == size && e.mtime == mtime);
             // what "Analyse" would do: songs never analysed, or analysed by an older version
             let todo_here = e.is_none_or(|e| e.v < VERSION && e.error.is_none());
             pending += usize::from(todo_here);
-            let stale_here = todo_here && st.map.contains_key(&t.path);
+            let stale_here = todo_here && st.map.contains_key(key);
             stale += usize::from(stale_here);
             *fmt_counts.entry(t.ext.trim_start_matches('.').to_lowercase()).or_default() += 1;
             let facts = e.and_then(|e| e.facts.as_ref());
@@ -745,6 +780,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 plays,
                 last_played,
                 plays_by,
+                copy_of: orig.map(|o| o.path.clone()),
             });
         });
     });
@@ -792,7 +828,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let mut keys_sorted: Vec<(String, usize)> = key_counts.into_iter().collect();
     keys_sorted.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     json!({
-        "total": total, "analysed": analysed, "pending": pending, "stale": stale, "never": pending - stale, "formats": fmt_counts, "errors": errors, "differs": differ, "hyped": hyped, "played": played, "not_lately": not_lately, "not_lately_days": NOT_LATELY_DAYS,
+        "total": total, "analysed": analysed, "pending": pending, "stale": stale, "never": pending - stale, "formats": fmt_counts, "errors": errors, "differs": differ, "hyped": hyped, "played": played, "not_lately": not_lately, "not_lately_days": NOT_LATELY_DAYS, "copies": n_copies,
         "genre_checked": checked, "genre_differs": genre_differ, "suspect": suspects,
         "traktor": !apps.is_empty(), "apps": apps.iter().map(|(n, _)| *n).collect::<Vec<_>>(), "groups": groups,
         "bpm_bins": bins, "keys": keys_sorted, "matched": matched, "rows": page, "job": job(), "auto": auto_on(),
@@ -983,6 +1019,11 @@ fn pick(mut found: Vec<Fit>, set: &SetGenres, counts: &GenreCounts, known: bool,
 /// the Camelot wheel, about as loud, and in the set's genres (its telling ones: "Psytrance", not
 /// "Electronic"). Best first.
 pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Value {
+    // dubplate's own copies are their originals: a set song that's one stands for it, and none is
+    // offered
+    let copies = lib.own_copies();
+    let set: Vec<String> = set.iter().map(|p| copies.get(p).map_or_else(|| p.clone(), |o| o.path.clone())).collect();
+    let set = &set[..];
     // what the DJ app knows (Traktor's, Mixxx's or Serato's genre, puppi3's hype), else the file
     let (apps, _) = crate::mixxx::dj_collections();
     let app_entry = |path: &str, size: u64| apps.iter().find_map(|(_, c)| c.find_listed(path, size));
@@ -1025,6 +1066,9 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
     let (mut counts, mut unread, mut analysed) = (GenreCounts::default(), 0usize, 0usize);
     with_store(|st| {
         lib.each(|t| {
+            if copies.contains_key(&t.path) {
+                return;
+            }
             let e = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime);
             let facts = e.and_then(|e| e.facts.as_ref());
             let app = app_entry(&t.path, t.size);
@@ -1096,6 +1140,8 @@ fn main_genres(has: Vec<(String, String, f32)>, set: &[Vec<(String, String)>]) -
 /// have a genre. Its songs don't need to be analysed for this; their genre tags do.
 pub fn set_genres(lib: &crate::library::Library, set: &[String]) -> Vec<(String, String, f32)> {
     let (apps, _) = crate::mixxx::dj_collections();
+    let copies = lib.own_copies();
+    let set: Vec<String> = set.iter().map(|p| copies.get(p).map_or_else(|| p.clone(), |o| o.path.clone())).collect();
     let set_at: HashMap<&String, usize> = set.iter().enumerate().map(|(i, p)| (p, i)).collect();
     let mut of_set = vec![Vec::new(); set.len()];
     let mut counts = GenreCounts::default();
@@ -1104,6 +1150,9 @@ pub fn set_genres(lib: &crate::library::Library, set: &[String]) -> Vec<(String,
     let mut memo = crate::genres::Memo::default();
     with_store(|st| {
         lib.each(|t| {
+            if copies.contains_key(&t.path) {
+                return;
+            }
             let facts = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime).and_then(|e| e.facts.as_ref());
             let app = apps.iter().find_map(|(_, c)| c.find_listed(&t.path, t.size));
             let parts = with_online(genre_parts(genre_of(app, facts)), memo.online(&online, &t.n_artist, &t.n_album));
@@ -1227,8 +1276,13 @@ pub fn duplicates(lib: &crate::library::Library) -> Value {
     let mut songs: Vec<Song> = Vec::new();
     let mut total = 0;
     let main_folder = paths::normcase(&lib.root());
+    // dubplate's own copies are their originals again, never a duplicate of them
+    let copies = lib.own_copies();
     with_store(|st| {
         lib.each(|t| {
+            if copies.contains_key(&t.path) {
+                return;
+            }
             total += 1;
             let Some(e) = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime && !e.fp.is_empty()) else { return };
             let Some(f) = &e.facts else { return };

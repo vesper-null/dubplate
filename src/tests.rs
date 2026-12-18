@@ -399,7 +399,7 @@ fn brings_songcopy_settings_and_memory_along() {
         crate::discover::setting_str("server").as_deref(),
         Some("myserver.local")
     );
-    assert!(paths::isfile(&join(&dir, "copied.json")));
+    assert!(paths::isfile(&paths::data_file("copied.json")));
     assert!(paths::isfile(&join(&old, "settings.json"))); // the old folder is left as it was
     std::fs::write(join(&old, "settings.json"), br#"{"server": "changed"}"#).unwrap();
     assert_eq!(
@@ -806,9 +806,75 @@ fn a_choice_is_remembered_and_used_by_every_match() {
     drop(v);
 
     // a picks file that can't be read is never written over (that would lose every choice)
-    let pf = join(&paths::app_dir(), "picks.json");
+    let pf = paths::data_file("picks.json");
     std::fs::write(&pf, b"{not json").unwrap();
     assert!(picks::set("A", "B", Some(Pick { path: "x".into(), how: "pick".into() })).is_err());
     assert_eq!(std::fs::read(&pf).unwrap(), b"{not json");
     assert_eq!(m(&f, "Depeche Mode", "Enjoy the Slience").status, "guess", "matching still works without picks");
+}
+
+#[test]
+fn dubplates_own_copies_in_the_library_are_their_originals() {
+    let f = fixture();
+    let orig = join(&f.root, &"Me/Robyn/Robyn Is Here (1995)/Robyn - Robyn Is Here - 08 - Don't Want You Back.flac".replace('/', &paths::SEP.to_string()));
+    let set = join(&join(&f.root, "Sets"), "Gig");
+    let copy = join(&set, "Robyn - Robyn Is Here - 08 - Don't Want You Back.flac");
+    std::fs::create_dir_all(&set).unwrap();
+    std::fs::copy(&orig, &copy).unwrap();
+    // and a copy of that copy, on a "stick"
+    let stick = join(&f.tmp.path().to_string_lossy(), "stick");
+    let copy2 = join(&stick, "Robyn - Don't Want You Back.flac");
+    std::fs::create_dir_all(&stick).unwrap();
+    std::fs::copy(&copy, &copy2).unwrap();
+    Ledger::record(&set, &[(orig.clone(), copy.clone())]);
+    Ledger::record(&stick, &[(copy.clone(), copy2.clone())]);
+    f.lib.scan(|_| {});
+
+    assert_eq!(Ledger::original(&copy).as_deref(), Some(orig.as_str()));
+    assert_eq!(Ledger::original(&copy2).as_deref(), Some(orig.as_str()), "a copy of a copy: the first original");
+    assert_eq!(Ledger::original(&orig), None);
+    let own = f.lib.own_copies();
+    assert_eq!(own.len(), 1);
+    assert_eq!(own[&copy].path, orig);
+
+    // matched: the original, never the copy (which has the same name and tags)
+    let r = m(&f, "Robyn", "Don't Want You Back");
+    assert_eq!(r.file.as_ref().map(|x| x.path.as_str()), Some(orig.as_str()));
+    assert!(r.alternatives.iter().all(|x| x.path != copy));
+    // the Library counts it once, shows copies when asked, and the song panel opens one
+    let all = crate::analysis::library(&f.lib, &serde_json::json!({"limit": 500}));
+    assert_eq!(all["copies"], 1);
+    assert_eq!(all["total"], f.lib.len() - 1, "the copy isn't counted");
+    assert!(all["rows"].as_array().unwrap().iter().all(|r| r["path"] != copy.as_str()));
+    let copies = crate::analysis::library(&f.lib, &serde_json::json!({"show": "copies"}));
+    assert_eq!(copies["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(copies["rows"][0]["copy_of"], orig.as_str());
+    let one = crate::analysis::library(&f.lib, &serde_json::json!({"path": copy}));
+    assert_eq!(one["rows"][0]["copy_of"], orig.as_str());
+    // analysing it analyses the original, once
+    let stamp = |p: &str| {
+        let m = std::fs::metadata(p).unwrap();
+        (p.to_string(), m.len(), m.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs())
+    };
+    assert_eq!(crate::analysis::todo(&[stamp(&copy), stamp(&orig)], &f.lib.own_copies()), vec![orig.clone()]);
+
+    // a copy recorded for two songs (an older one deleted, another copied under its name): the
+    // one it's still the size of
+    let other = join(&f.root, &"Me/HEALTH/GET COLOR (2009)/HEALTH - GET COLOR - 09 - IN VIOLET.flac".replace('/', &paths::SEP.to_string()));
+    let mut all = Ledger::all();
+    all.get_mut(&paths::normcase(&set)).unwrap().insert(other.clone(), copy.clone());
+    std::fs::write(paths::data_file("copied.json"), serde_json::to_vec(&all).unwrap()).unwrap();
+    assert_eq!(Ledger::original(&copy).as_deref(), Some(orig.as_str()));
+    // and recording a copy again under that name forgets the older record
+    Ledger::record(&set, &[(other.clone(), copy.clone())]);
+    assert_eq!(Ledger::all()[&paths::normcase(&set)].len(), 1);
+    assert_eq!(Ledger::original(&copy).as_deref(), Some(other.as_str()));
+    Ledger::record(&set, &[(orig.clone(), copy.clone())]);
+
+    // once the original is gone, the copy is the song
+    std::fs::remove_file(&orig).unwrap();
+    f.lib.scan(|_| {});
+    assert!(f.lib.own_copies().is_empty());
+    assert_eq!(Ledger::original(&copy2).as_deref(), Some(copy.as_str()), "the nearest copy that's left");
+    assert_eq!(m(&f, "Robyn", "Don't Want You Back").file.map(|x| x.path), Some(copy));
 }

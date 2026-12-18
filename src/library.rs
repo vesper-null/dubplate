@@ -211,7 +211,29 @@ struct Data {
     by_name: HashMap<String, Vec<u32>>,
     index: HashMap<String, Vec<u32>>,
     scanned_at: Option<chrono::NaiveDateTime>,
+    /// which song list this is (a new one after each scan or tag change)
+    gen: u64,
 }
+
+static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+impl Data {
+    /// a library file by its path, as normcase gives it
+    fn find_norm(&self, want: &str) -> Option<&Track> {
+        self.by_name.get(&basename(want).to_lowercase())?.iter().map(|&i| &self.files[i as usize]).find(|f| paths::normcase(&f.path) == want)
+    }
+}
+
+/// the song in the library a copy dubplate made came from (its file as it is now)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Original {
+    pub path: String,
+    pub size: u64,
+    pub mtime: u64,
+}
+
+/// {copy's path: its original}, see `Library::own_copies`
+pub type Copies = std::sync::Arc<HashMap<String, Original>>;
 
 pub struct Library {
     /// the main music folder (changeable in Settings)
@@ -224,6 +246,8 @@ pub struct Library {
     again: AtomicBool,
     pub progress: AtomicUsize,
     ready: (Mutex<bool>, Condvar),
+    /// `own_copies`, for the song list and copy record it was worked out from
+    copies: Mutex<Option<((crate::copy::LedgerStamp, u64), Copies)>>,
 }
 
 type Scored<'a> = Vec<(f64, &'a Track, u32)>;
@@ -234,6 +258,8 @@ pub struct View<'a> {
     root: String,
     /// the user's choices, read when the first song is matched
     picks: std::cell::OnceCell<crate::picks::Picks>,
+    /// dubplate's own copies in the library: never matched (their original is)
+    copies: Copies,
 }
 
 impl Library {
@@ -246,7 +272,35 @@ impl Library {
             again: AtomicBool::new(false),
             progress: AtomicUsize::new(0),
             ready: (Mutex::new(false), Condvar::new()),
+            copies: Mutex::new(None),
         }
+    }
+
+    /// dubplate's own copies inside the library (a set copied into a folder in the music
+    /// folder): {copy's path: its original}, for each copy whose original is in the library too.
+    /// Such a copy is the same song, not another one: it isn't matched, counted as a duplicate,
+    /// analysed again or offered as a song that fits. A copy whose original is gone is the song
+    /// now, and isn't in here.
+    pub fn own_copies(&self) -> Copies {
+        let d = self.data.read().unwrap();
+        let key = (crate::copy::Ledger::stamp(), d.gen);
+        let mut memo = self.copies.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, m)) = memo.as_ref().filter(|(k, _)| *k == key) {
+            return m.clone();
+        }
+        let ledger = crate::copy::Ledger::copies();
+        let mut m = HashMap::new();
+        for copy in ledger.keys() {
+            let Some(t) = d.find_norm(copy) else { continue };
+            let chain = crate::copy::Ledger::sources(&ledger, &t.path);
+            // the song it came from, or the nearest copy of it the library still has
+            if let Some(o) = chain.iter().rev().find_map(|s| d.find_norm(&paths::normcase(s))) {
+                m.insert(t.path.clone(), Original { path: o.path.clone(), size: o.size, mtime: o.mtime });
+            }
+        }
+        let m: Copies = std::sync::Arc::new(m);
+        *memo = Some((key, m.clone()));
+        m
     }
 
     /// the main music folder
@@ -340,10 +394,12 @@ impl Library {
     }
 
     pub fn view(&self) -> View<'_> {
+        let copies = self.own_copies();
         View {
             d: self.data.read().unwrap(),
             root: self.root(),
             picks: std::cell::OnceCell::new(),
+            copies,
         }
     }
 
@@ -602,6 +658,7 @@ fn indexed(mut files: Vec<Track>, when: Option<chrono::NaiveDateTime>) -> Data {
         by_name,
         index,
         scanned_at: Some(when.unwrap_or_else(|| chrono::Local::now().naive_local())),
+        gen: GEN.fetch_add(1, Ordering::SeqCst),
     }
 }
 
@@ -802,6 +859,7 @@ impl View<'_> {
             _ => &[],
         };
         let fmt_rank = |f: &Track| pref.iter().position(|e| *e == f.ext).unwrap_or(pref.len());
+        let idxs = self.not_copies(idxs);
         let mut scored: Scored = idxs
             .iter()
             .map(|&i| {
@@ -824,6 +882,13 @@ impl View<'_> {
             }
         });
         scored
+    }
+
+    /// these songs without dubplate's own copies (their originals are in the library too), unless
+    /// that leaves none
+    fn not_copies(&self, idxs: &[u32]) -> Vec<u32> {
+        let v: Vec<u32> = idxs.iter().copied().filter(|&i| !self.copies.contains_key(&self.d.files[i as usize].path)).collect();
+        if v.is_empty() { idxs.to_vec() } else { v }
     }
 
     fn finish(res: &mut MatchResult, scored: &Scored, status: &str, note: &str) {
@@ -981,7 +1046,8 @@ impl View<'_> {
                 .get(&base)
                 .or_else(|| self.d.by_name.get(splitext(&base).0));
             if let Some(hits) = hits {
-                let scored: Scored = hits
+                let scored: Scored = self
+                    .not_copies(hits)
                     .iter()
                     .map(|&i| (1.0, &self.d.files[i as usize], i))
                     .collect();

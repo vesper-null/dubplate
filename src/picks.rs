@@ -20,7 +20,7 @@ pub struct Pick {
 pub type Picks = HashMap<String, Pick>;
 
 fn file() -> String {
-    paths::join(&paths::app_dir(), "picks.json")
+    paths::data_file("picks.json")
 }
 
 /// the song a pick is for: artist and title as read from the list, in any case or spelling of
@@ -67,6 +67,6 @@ pub fn set(artist: &str, title: &str, pick: Option<Pick>) -> Result<(), String> 
         return Ok(());
     }
     let j = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?;
-    let _ = std::fs::create_dir_all(paths::longp(&paths::app_dir()));
+    let _ = std::fs::create_dir_all(paths::longp(&paths::data_dir()));
     paths::write_atomic(&file(), &j).map_err(|e| format!("Couldn't save the choice ({e})."))
 }
