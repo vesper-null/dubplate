@@ -60,6 +60,9 @@ struct Entry {
     facts: Option<Facts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+    /// the BPM range it was analysed in, when not the default (see `range`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    r: Option<(u16, u16)>,
 }
 
 #[derive(Default)]
@@ -152,10 +155,28 @@ fn lookup_own(path: &str, size: u64, mtime: u64) -> Option<Result<Facts, String>
     })
 }
 
-/// the same, looking the file up on disk
+/// the same, looking the file up on disk, with your BPM for it if you gave one (crate::bpmfix)
 pub fn facts_of(path: &str) -> Option<Facts> {
     let (size, mtime) = stamp(path)?;
-    lookup(path, size, mtime)?.ok()
+    let mut f = lookup(path, size, mtime)?.ok()?;
+    if let Some(b) = crate::bpmfix::of_song(path) {
+        f.bpm = b;
+    }
+    Some(f)
+}
+
+/// the BPM the analysis heard in a song, whatever you gave it
+pub fn heard_bpm(path: &str) -> Option<f32> {
+    let (size, mtime) = stamp(path)?;
+    lookup(path, size, mtime)?.ok().map(|f| f.bpm)
+}
+
+/// a song's facts with your BPM for it, if you gave one, and the BPM the analysis heard then
+fn with_fix<'a>(facts: Option<&'a Facts>, fix: Option<f32>) -> (Option<std::borrow::Cow<'a, Facts>>, Option<f32>) {
+    match (facts, fix) {
+        (Some(f), Some(b)) if (f.bpm - b).abs() > 0.004 => (Some(std::borrow::Cow::Owned(Facts { bpm: b, ..f.clone() })), Some(f.bpm)),
+        (f, _) => (f.map(std::borrow::Cow::Borrowed), None),
+    }
 }
 
 /// of these songs, the ones that may not sound as good as their files say ({path, why}), and the
@@ -168,9 +189,10 @@ pub fn suspects(songs: &[String], measure: bool) -> Value {
         // Some(facts) analysed (None: it couldn't be), None not yet (or before its highs were measured)
         let mut facts = with_store(|s| s.map.get(p).filter(|e| e.size == size && e.mtime == mtime && (e.v >= VERSION || e.error.is_some())).map(|e| e.facts.clone()));
         if facts.is_none() && measure {
-            let r = std::panic::catch_unwind(|| analyse(p)).unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into()));
+            let range = range();
+            let r = std::panic::catch_unwind(|| analyse(p, range)).unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into()));
             facts = Some(r.as_ref().ok().map(|a| a.facts.clone()));
-            record(p, size, mtime, r);
+            record(p, size, mtime, Some(range), r);
             analysed = true;
         }
         match facts {
@@ -189,13 +211,15 @@ pub fn suspects(songs: &[String], measure: bool) -> Value {
     json!({"suspect": suspect, "unchecked": unchecked, "analysing": job().running})
 }
 
-fn record(path: &str, size: u64, mtime: u64, r: Result<Analysed, String>) {
+/// keep a song's analysis (`range`: the BPM range its BPM is from)
+fn record(path: &str, size: u64, mtime: u64, range: Option<(u16, u16)>, r: Result<Analysed, String>) {
     let save = with_store(|s| {
         let (facts, error, fp) = match r {
             Ok(a) => (Some(a.facts), None, b64(&a.fp)),
             Err(e) => (None, Some(e), String::new()),
         };
-        s.map.insert(path.to_string(), Entry { size, mtime, v: VERSION, fp, facts, error });
+        let r = range.filter(|r| *r != DEFAULT_RANGE);
+        s.map.insert(path.to_string(), Entry { size, mtime, v: VERSION, fp, facts, error, r });
         s.unsaved += 1;
         // the file grows with the library: saved every few hundred songs or minute or two
         s.unsaved >= 300 || s.saved_at.is_none_or(|t| t.elapsed().as_secs() >= 90)
@@ -274,8 +298,9 @@ const FP_BLOCK: usize = 40;
 /// how much audio the fingerprint needs: up to the end of the last block, and a little more
 const FP_SECS: f32 = 140.0;
 
-/// analyse one file: BPM, key, loudness and length, and its fingerprint
-pub fn analyse(path: &str) -> Result<Analysed, String> {
+/// analyse one file: BPM (heard in `range`, see `range()`), key, loudness and length, and its
+/// fingerprint
+pub fn analyse(path: &str, range: (u16, u16)) -> Result<Analysed, String> {
     let mut stream = rbl_audio::MonoStream::open(std::path::Path::new(&paths::longp(path))).map_err(|e| format!("can't read the audio ({e})"))?;
     let rate = stream.sample_rate();
     let cap = (crate::rekordbox::DECODE_CAP_SECS * f64::from(rate)) as usize;
@@ -321,7 +346,7 @@ pub fn analyse(path: &str) -> Result<Analysed, String> {
     if head.is_empty() {
         return Err("the file has no audio in it".into());
     }
-    let analysis = rbl_analysis::analyse_with(&head, rate, rbl_analysis::AnalysisPreset::Rekordbox.options());
+    let analysis = rbl_analysis::analyse_with(&head, rate, options_for(range));
     let finite = |v: f64| (v.is_finite() && v > -70.0).then_some(v as f32);
     let (lufs, lra) = meter.map_or((None, None), |m| (m.loudness_global().ok().and_then(finite), m.loudness_range().ok().filter(|v| v.is_finite()).map(|v| v as f32)));
     let key = analysis.key.as_ref();
@@ -403,7 +428,13 @@ pub fn todo(all: &[(String, u64, u64)], copies: &crate::library::Copies) -> Vec<
         .map(|(p, size, mtime)| copies.get(p).map_or_else(|| (p.clone(), *size, *mtime), |o| (o.path.clone(), o.size, o.mtime)))
         .filter(|(p, _, _)| seen.insert(p.clone()))
         .collect();
-    with_store(|s| all.iter().filter(|(p, size, mtime)| !s.map.get(p).is_some_and(|e| e.size == *size && e.mtime == *mtime && (e.v >= VERSION || e.error.is_some()))).map(|(p, _, _)| p.clone()).collect())
+    let range = range();
+    with_store(|s| {
+        all.iter()
+            .filter(|(p, size, mtime)| !s.map.get(p).is_some_and(|e| e.size == *size && e.mtime == *mtime && (e.v >= VERSION || e.error.is_some()) && !again_in(e, range)))
+            .map(|(p, _, _)| p.clone())
+            .collect()
+    })
 }
 
 /// analyse these files, several at a time, in the background
@@ -417,6 +448,7 @@ pub fn start(paths: Vec<String>, scope: &str) -> Result<usize, String> {
     STOP.store(false, Ordering::SeqCst);
     PAUSE.store(false, Ordering::SeqCst);
     let n = paths.len();
+    let range = range();
     std::thread::spawn(move || {
         let next = AtomicUsize::new(0);
         let workers = crate::rekordbox::analysis_workers().min(paths.len().max(1));
@@ -438,24 +470,28 @@ pub fn start(paths: Vec<String>, scope: &str) -> Result<usize, String> {
                     let name = paths::basename(p).to_string();
                     JOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).current.push(name.clone());
                     // analysed before all its genres were kept, or before its highs were measured:
-                    // only its tags are read again, and its sound decoded (no BPM or key)
+                    // only its tags are read again, and its sound decoded (no BPM or key), unless
+                    // the BPM range was changed in a way that may change its BPM
                     let earlier = with_store(|st| {
-                        st.map.get(p).filter(|e| e.size == size && e.mtime == mtime && (3..VERSION).contains(&e.v) && !e.fp.is_empty()).and_then(|e| Some((e.facts.clone()?, e.fp.clone())))
+                        st.map
+                            .get(p)
+                            .filter(|e| e.size == size && e.mtime == mtime && (3..VERSION).contains(&e.v) && !e.fp.is_empty() && !again_in(e, range))
+                            .and_then(|e| Some((e.facts.clone()?, e.fp.clone(), e.r)))
                     });
-                    let r = match earlier {
-                        Some((mut facts, fp)) => {
+                    let (r, its_range) = match earlier {
+                        Some((mut facts, fp, was)) => {
                             let tags = crate::rekordbox::read_tags(p);
                             facts.genre = tags.genres;
                             facts.year = tags.year;
                             facts.kbps = tags.bitrate;
                             facts.cut = std::panic::catch_unwind(|| measure_cut(p)).ok().flatten();
-                            Ok(Analysed { facts, fp: unb64(&fp) })
+                            (Ok(Analysed { facts, fp: unb64(&fp) }), was)
                         }
                         // a file that trips up the decoder is recorded as unreadable, the rest go on
-                        None => std::panic::catch_unwind(|| analyse(p)).unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into())),
+                        None => (std::panic::catch_unwind(|| analyse(p, range)).unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into())), Some(range)),
                     };
                     let failed = r.is_err();
-                    record(p, size, mtime, r);
+                    record(p, size, mtime, its_range, r);
                     let mut j = JOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     j.done += 1;
                     j.errors += usize::from(failed);
@@ -491,6 +527,43 @@ pub fn auto_loop(lib: std::sync::Arc<crate::library::Library>) {
             let _ = start(todo, "new songs");
         }
     });
+}
+
+// ---------------------------------------------------------------------------- the BPM range
+
+/// the BPM ranges songs can be analysed in (Settings → Analysis). A song is heard at a tempo
+/// inside the range: one faster than its top comes out at half (190 BPM is 95 in 70-180), one
+/// slower than its bottom at double. 70-180 is rbxport's and rekordbox's, and the default.
+pub const RANGES: [(u16, u16); 4] = [(70, 180), (90, 180), (100, 200), (110, 220)];
+pub const DEFAULT_RANGE: (u16, u16) = RANGES[0];
+
+/// the range chosen in Settings ("analysis_range": [low, high])
+pub fn range() -> (u16, u16) {
+    range_in(&crate::discover::load_settings())
+}
+
+pub fn range_in(settings: &serde_json::Map<String, Value>) -> (u16, u16) {
+    let r = settings.get("analysis_range").and_then(Value::as_array).and_then(|a| Some((u16::try_from(a.first()?.as_u64()?).ok()?, u16::try_from(a.get(1)?.as_u64()?).ok()?)));
+    r.filter(|r| RANGES.contains(r)).unwrap_or(DEFAULT_RANGE)
+}
+
+/// the analysis's settings: rbxport's for sticks like rekordbox's, in this BPM range
+pub fn options_for((lo, hi): (u16, u16)) -> rbl_analysis::AnalysisOptions {
+    let mut o = rbl_analysis::AnalysisPreset::Rekordbox.options();
+    if (lo, hi) != DEFAULT_RANGE {
+        o.tempo.min_bpm = f64::from(lo);
+        o.tempo.max_bpm = f64::from(hi);
+    }
+    o
+}
+
+/// is a song's BPM, heard in another range, one the range now chosen may hear differently? It
+/// is when it's outside this range, or half or double of it is inside: that's the octave the
+/// range decides. The rest keep their BPM, so a new range doesn't mean analysing everything.
+fn again_in(e: &Entry, range: (u16, u16)) -> bool {
+    let Some(f) = e.facts.as_ref().filter(|_| e.r.unwrap_or(DEFAULT_RANGE) != range) else { return false };
+    let inside = |b: f32| b >= f32::from(range.0) - 0.5 && b <= f32::from(range.1) + 0.5;
+    !inside(f.bpm) || inside(f.bpm * 2.0) || inside(f.bpm / 2.0)
 }
 
 // ---------------------------------------------------------------------------- for the page
@@ -550,6 +623,16 @@ pub struct Row {
     /// your note on it (crate::notes), "" for none
     #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// the BPM the analysis heard, when you gave it another (crate::bpmfix; `bpm` is yours)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bpm_heard: Option<f32>,
+    /// a DJ app has a beat grid for it in its collection (rekordbox sticks get that, not
+    /// dubplate's); Serato's, in the song's own tags, only the song panel's waveform reads
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tk_grid: bool,
+    /// to be analysed again because of the BPM range chosen in Settings
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub range_again: bool,
 }
 
 /// "Not played lately": played before, but not in this many days
@@ -655,6 +738,8 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let n_copies = copies.len();
     // your notes on songs (a copy has its original's)
     let (notes, ledger) = (crate::notes::load(), crate::copy::Ledger::copies());
+    // your BPMs for songs the analysis heard wrong, and the range songs are heard in
+    let (fixes, range) = (crate::bpmfix::load(), range());
     with_store(|st| {
         lib.each(|t| {
             let orig = copies.get(&t.path);
@@ -669,12 +754,14 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             let (key, size, mtime) = orig.map_or((&t.path, t.size, t.mtime), |o| (&o.path, o.size, o.mtime));
             let e = st.map.get(key).filter(|e| e.size == size && e.mtime == mtime);
             // what "Analyse" would do: songs never analysed, or analysed by an older version
-            let todo_here = e.is_none_or(|e| e.v < VERSION && e.error.is_none());
+            let range_again = e.is_some_and(|e| again_in(e, range));
+            let todo_here = e.is_none_or(|e| e.v < VERSION && e.error.is_none()) || range_again;
             pending += usize::from(todo_here);
             let stale_here = todo_here && st.map.contains_key(key);
             stale += usize::from(stale_here);
             *fmt_counts.entry(t.ext.trim_start_matches('.').to_lowercase()).or_default() += 1;
-            let facts = e.and_then(|e| e.facts.as_ref());
+            let (fixed, bpm_heard) = with_fix(e.and_then(|e| e.facts.as_ref()), crate::bpmfix::of(&fixes, &ledger, &t.path));
+            let facts = fixed.as_deref();
             let error = e.and_then(|e| e.error.as_ref());
             let sus = facts.and_then(|f| crate::quality::suspect(&t.ext, f.kbps, f.cut));
             suspects += usize::from(sus.is_some());
@@ -769,6 +856,9 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 size: t.size,
                 facts: facts.cloned(),
                 error: error.cloned(),
+                bpm_heard,
+                tk_grid: tk.is_some_and(|e| e.bpm.zip(e.grid_ms).is_some_and(|(b, a)| crate::traktor::grid_ok(b, a))),
+                range_again,
                 genre_shown: genre.to_string(),
                 app: found.map(|(name, _)| name),
                 tk_bpm: tk.and_then(|e| e.bpm),
@@ -1030,6 +1120,8 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
     let copies = lib.own_copies();
     let set: Vec<String> = set.iter().map(|p| copies.get(p).map_or_else(|| p.clone(), |o| o.path.clone())).collect();
     let set = &set[..];
+    // your BPMs for songs the analysis heard wrong (a copy isn't offered, so no copies' needed)
+    let (fixes, ledger) = (crate::bpmfix::load(), HashMap::new());
     // what the DJ app knows (Traktor's, Mixxx's or Serato's genre, puppi3's hype), else the file
     let (apps, _) = crate::mixxx::dj_collections();
     let app_entry = |path: &str, size: u64| apps.iter().find_map(|(_, c)| c.find_listed(path, size));
@@ -1076,7 +1168,8 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
                 return;
             }
             let e = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime);
-            let facts = e.and_then(|e| e.facts.as_ref());
+            let fixed = with_fix(e.and_then(|e| e.facts.as_ref()), crate::bpmfix::of(&fixes, &ledger, &t.path)).0;
+            let facts = fixed.as_deref();
             let app = app_entry(&t.path, t.size);
             let genre = genre_of(app, facts);
             let parts = with_online(genre_parts(genre), memo.online(&online_genres, &t.n_artist, &t.n_album));
@@ -1476,8 +1569,8 @@ mod tests {
             std::fs::write(&p, h).unwrap();
             p.to_string_lossy().into_owned()
         };
-        let a = analyse(&wav("a.wav", 1)).unwrap();
-        let b = analyse(&wav("b.wav", 99)).unwrap(); // the same music, other noise
+        let a = analyse(&wav("a.wav", 1), DEFAULT_RANGE).unwrap();
+        let b = analyse(&wav("b.wav", 99), DEFAULT_RANGE).unwrap(); // the same music, other noise
         assert_eq!(a.fp.len(), 2 * FP_BLOCK, "blocks at 8 s and 40 s of a 50 s song");
         assert!(same_audio(&a.fp, &b.fp), "{:?}", distance(&a.fp, &b.fp));
         assert!((a.facts.secs - 50.0).abs() < 0.1);
@@ -1689,5 +1782,56 @@ mod tests {
         assert!(!differs(&f, &tk(64.0, "Am")), "half time is the same tempo");
         assert!(differs(&f, &tk(124.0, "Am")));
         assert!(differs(&f, &tk(128.0, "Em")));
+    }
+
+    /// D: a new BPM range analyses again only the songs it may hear at another tempo, once
+    #[test]
+    fn a_new_range_redoes_only_what_it_may_change() {
+        let e = |bpm: f32, r: Option<(u16, u16)>| Entry { size: 1, mtime: 1, v: VERSION, fp: String::new(), facts: Some(Facts { bpm, ..Default::default() }), error: None, r };
+        let fast = (100, 200);
+        // heard in 70-180: 94 is outside 100-200, 140 and 110 are the only octave in it, 85 is
+        // outside 90-180 and 175 the only octave there (87.5 isn't in it either)
+        assert!(again_in(&e(94.0, None), fast));
+        assert!(!again_in(&e(140.0, None), fast) && !again_in(&e(110.0, None), fast));
+        assert!(again_in(&e(85.0, None), (90, 180)) && !again_in(&e(175.0, None), (90, 180)));
+        // heard in the range chosen: never again
+        assert!(!again_in(&e(188.0, Some(fast)), fast) && !again_in(&e(94.0, None), DEFAULT_RANGE));
+        // back to the default: 188 is outside it, 150's half is inside, 130 stays
+        assert!(again_in(&e(188.0, Some(fast)), DEFAULT_RANGE) && again_in(&e(150.0, Some(fast)), DEFAULT_RANGE));
+        assert!(!again_in(&e(130.0, Some(fast)), DEFAULT_RANGE));
+        // couldn't be analysed: nothing to redo
+        assert!(!again_in(&Entry { facts: None, error: Some("x".into()), ..e(0.0, None) }, fast));
+        // only ranges dubplate offers are taken from the settings
+        let set = |v: Value| range_in(v.as_object().unwrap());
+        assert_eq!((set(json!({"analysis_range": [100, 200]})), set(json!({"analysis_range": [10, 20]})), set(json!({}))), (fast, DEFAULT_RANGE, DEFAULT_RANGE));
+        assert_eq!(options_for(fast).tempo.max_bpm, 200.0);
+        assert_eq!(options_for(DEFAULT_RANGE).tempo.min_bpm, rbl_analysis::AnalysisPreset::Rekordbox.options().tempo.min_bpm);
+    }
+
+    /// what each BPM range hears in real songs. DUBPLATE_BPMTEST: a JSON list of [BPM heard in
+    /// 70-180, the right BPM, …, path]. Run in release (the analysis is slow unoptimised):
+    /// DUBPLATE_BPMTEST=list.json cargo test --release -- --ignored ranges_on_real_songs --nocapture
+    #[test]
+    #[ignore = "needs real songs: set DUBPLATE_BPMTEST"]
+    fn ranges_on_real_songs() {
+        let Ok(list) = std::env::var("DUBPLATE_BPMTEST") else { return };
+        let songs: Vec<Value> = serde_json::from_slice(&std::fs::read(list).unwrap()).unwrap();
+        let mut right = [0usize; RANGES.len()];
+        for song in &songs {
+            let (Some(right_bpm), Some(path)) = (song[1].as_f64(), song.as_array().and_then(|a| a.last()).and_then(Value::as_str)) else { continue };
+            let mut stream = rbl_audio::MonoStream::open(std::path::Path::new(path)).unwrap();
+            let rate = stream.sample_rate();
+            let mut head = Vec::new();
+            while let Some((chunk, _)) = stream.next_frames() {
+                head.extend_from_slice(chunk);
+            }
+            let heard: Vec<f64> = RANGES.iter().map(|r| rbl_analysis::analyse_with(&head, rate, options_for(*r)).tempo.bpm).collect();
+            for (i, b) in heard.iter().enumerate() {
+                right[i] += usize::from((b - right_bpm).abs() < 1.5);
+            }
+            let shown: Vec<String> = heard.iter().map(|b| format!("{b:6.1}")).collect();
+            println!("{right_bpm:6.1} | {} | {}", shown.join(" "), crate::paths::basename(path));
+        }
+        println!("right of {}: {:?} in {:?}", songs.len(), right, RANGES);
     }
 }

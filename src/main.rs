@@ -12,6 +12,7 @@
 //! It only ever COPIES: it never moves, deletes or overwrites a file.
 
 mod analysis;
+mod bpmfix;
 mod changes;
 mod copy;
 mod coverart;
@@ -875,6 +876,9 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 }
                 if r.noted > 0 {
                     println!("{}{} with your note as the comment.{}", c.d, r.noted, c.x);
+                }
+                if r.downbeat_cues > 0 {
+                    println!("{}{} with a memory cue on the first downbeat.{}", c.d, r.downbeat_cues, c.x);
                 }
                 if r.mixxx > 0 {
                     println!("{}{} with Mixxx's beat grid, key and cue points.{}", c.d, r.mixxx, c.x);

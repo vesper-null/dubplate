@@ -1322,6 +1322,18 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                 },
             }
         }
+        // your BPM for a song the analysis heard wrong (null: the analysis's again)
+        "/api/bpm" => {
+            lib.wait_ready();
+            let known = lib.view().file(s(b, "path")).map(|f| f.path.clone());
+            match known {
+                None => json!({"error": "That file isn't in your library folders."}),
+                Some(p) => match crate::bpmfix::set(&p, b.get("bpm").and_then(Value::as_f64)) {
+                    Ok(bpm) => json!({"ok": true, "bpm": bpm, "heard": crate::analysis::heard_bpm(&p)}),
+                    Err(e) => json!({"error": e}),
+                },
+            }
+        }
         "/api/search" => {
             lib.wait_ready();
             let prefer = Some(s(b, "prefer"))
@@ -1681,6 +1693,10 @@ fn settings_view(ctx: &Ctx) -> Value {
         // where Traktor's / rekordbox's computer has the music folder, for playlist files
         "dj_music": discover::setting_str("dj_music"),
         "analysis_auto": crate::analysis::auto_on(),
+        // the BPM range songs are heard in, and the ones there are
+        "analysis_range": crate::analysis::range(),
+        "analysis_ranges": crate::analysis::RANGES,
+        "downbeat_cue": discover::load_settings().get("downbeat_cue").and_then(Value::as_bool) == Some(true),
         "move_downloads": slskd::move_folder(),
         "slskd": {
             "url": discover::setting_str("slskd_url").unwrap_or_else(|| slskd::DEFAULT_URL.into()),
@@ -1967,6 +1983,14 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     let deck_settings = b.get("deck_settings").map(crate::decksettings::check_setting).transpose()?;
     // the shops for buy links
     let buy = b.get("buy").map(check_buy).transpose()?;
+    // the BPM range songs are heard in: one of crate::analysis::RANGES
+    let range = match b.get("analysis_range") {
+        None => None,
+        Some(v) => match serde_json::from_value::<(u16, u16)>(v.clone()) {
+            Ok(r) if crate::analysis::RANGES.contains(&r) => Some(r),
+            _ => return Err("That BPM range isn't one dubplate offers.".into()),
+        },
+    };
     let prefer = match b.get("dj_prefer").and_then(Value::as_str) {
         None => None,
         Some(p @ ("traktor" | "mixxx" | "serato" | "rekordbox" | "virtualdj" | "engine")) => Some(p.to_string()),
@@ -2140,6 +2164,12 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     }
     if let Some(on) = b.get("analysis_auto").and_then(Value::as_bool) {
         discover::save_setting("analysis_auto", Value::from(on));
+    }
+    if let Some(r) = range {
+        discover::save_setting("analysis_range", json!(r));
+    }
+    if let Some(on) = b.get("downbeat_cue").and_then(Value::as_bool) {
+        discover::save_setting("downbeat_cue", Value::from(on));
     }
     if let Some(on) = b.get("genre_mb").and_then(Value::as_bool) {
         discover::save_setting("genre_mb", Value::from(on));

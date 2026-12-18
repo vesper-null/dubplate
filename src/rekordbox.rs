@@ -158,17 +158,18 @@ pub(crate) fn read_tags(path: &str) -> Tags {
 
 /// decode the file and analyse it the way rekordbox's Normal analysis does (one tempo fitted to
 /// the whole song): beat grid, BPM, key, and every waveform the decks draw
-fn analyse_file(path: &Path) -> Result<Analysed, String> {
+/// (its BPM heard in `range`, crate::analysis::range)
+fn analyse_file(path: &Path, range: (u16, u16)) -> Result<Analysed, String> {
     let stream = rbl_audio::MonoStream::open(path).map_err(|e| format!("can't read the audio ({e})"))?;
-    analyse_stream(stream, std::fs::metadata(path).map_or(0, |m| m.len()))
+    analyse_stream(stream, std::fs::metadata(path).map_or(0, |m| m.len()), range)
 }
 
 /// the beat grid, waveforms and length in seconds of a song
 type Analysed = (rbl_analysis::Analysis, rbl_anlz::RekordboxWaves, f64);
 
 /// `analyse_file` on a file already open (`bytes` long)
-fn analyse_stream(mut stream: rbl_audio::MonoStream, bytes: u64) -> Result<Analysed, String> {
-    let options = rbl_analysis::AnalysisPreset::Rekordbox.options();
+fn analyse_stream(mut stream: rbl_audio::MonoStream, bytes: u64, range: (u16, u16)) -> Result<Analysed, String> {
+    let options = crate::analysis::options_for(range);
     let rate = stream.sample_rate();
     let mut creator = rbl_analysis::wave_creator::WaveCreator::new(rate);
     // (an estimate is only trusted up to what the file's size allows: a broken header can claim
@@ -235,13 +236,13 @@ fn analyse_stream(mut stream: rbl_audio::MonoStream, bytes: u64) -> Result<Analy
     Ok((analysis, waves, duration))
 }
 
-/// where the analysis of this exact file (path, size, date) is kept; `grid` is the Traktor beat
-/// grid it was made with, if any (another grid is another analysis), and `converted` rbxport's
+/// where the analysis of this exact file (path, size, date) is kept; `made` what else it was made
+/// with, if anything (`made_with`: another grid is another analysis), and `converted` rbxport's
 /// name for the conversion the stick gets, if any (that analysis is of the converted file)
-fn cache_key(path: &str, grid: &str, converted: &str) -> Option<String> {
+fn cache_key(path: &str, made: &str, converted: &str) -> Option<String> {
     let m = std::fs::metadata(path).ok()?;
     let mtime = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
-    let grid = if grid.is_empty() { String::new() } else { format!("\ntraktor {grid}") };
+    let grid = made;
     let converted = if converted.is_empty() { String::new() } else { format!("\nconverted {converted}") };
     let h = sha1_smol::Sha1::from(format!("{CACHE_VERSION}\n{path}\n{}\n{mtime}{grid}{converted}", m.len())).digest().to_string();
     Some(join(&join(&paths::app_dir(), "analysis"), &h[..2]).to_string() + &format!("{}{}", paths::SEP, &h[2..]))
@@ -442,10 +443,10 @@ fn audio_format(c: CompatibilityFormat) -> rbl_audio::compatibility::Format {
 /// A converted file has its own timeline: a FLAC's MP3 plays 51 ms later, an MP3's AIFF earlier.
 /// With the analysis comes how far a time in the file moves on the stick, in ms: the DJ apps'
 /// grids and cues for it move that much.
-fn analyse_for_stick(path: &str, convert: Convert) -> Result<(Analysed, f64), String> {
+fn analyse_for_stick(path: &str, convert: Convert, range: (u16, u16)) -> Result<(Analysed, f64), String> {
     let p = Path::new(path);
     let Some((format, cache)) = convert.filter(|(_, c)| c.needs_conversion(p).unwrap_or(false)) else {
-        return analyse_file(p).map(|a| (a, 0.0));
+        return analyse_file(p, range).map(|a| (a, 0.0));
     };
     // opened while the cache holds the file and read after: another song's conversion may clear
     // it out meanwhile, and an open file stays readable
@@ -464,22 +465,53 @@ fn analyse_for_stick(path: &str, convert: Convert) -> Result<(Analysed, f64), St
             let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let out = std::env::temp_dir().join(format!("dubplate-{}-{n}.{}", std::process::id(), format.extension()));
             let made = rbl_audio::compatibility::convert(p, &out, format).map_err(|e| format!("can't convert it ({e})"));
-            let a = made.and_then(|_| analyse_file(&out)).map(|a| (a, crate::mp3::deck_lead_ms(&out) - crate::mp3::deck_lead_ms(p)));
+            let a = made.and_then(|_| analyse_file(&out, range)).map(|a| (a, crate::mp3::deck_lead_ms(&out) - crate::mp3::deck_lead_ms(p)));
             let _ = std::fs::remove_file(&out);
             return a;
         }
         Err(e) => return Err(format!("can't convert it ({e})")),
     };
-    Ok((analyse_stream(stream, bytes)?, lead - crate::mp3::deck_lead_ms(p)))
+    Ok((analyse_stream(stream, bytes, range)?, lead - crate::mp3::deck_lead_ms(p)))
 }
 
-pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>, convert: Convert) -> Result<SourceTrack, String> {
+/// how dubplate's own beat grid for a song is made: the BPM range it's heard in (Settings →
+/// Analysis) and your BPM for it, if you gave one (crate::bpmfix)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tempo {
+    pub range: (u16, u16),
+    pub fix: Option<f32>,
+}
+
+impl Default for Tempo {
+    fn default() -> Self {
+        Self { range: crate::analysis::DEFAULT_RANGE, fix: None }
+    }
+}
+
+/// what a song's saved analysis was made with besides the file: the DJ app's beat grid, else the
+/// BPM range and your BPM where they aren't the default (with the DJ app's grid they change
+/// nothing on the stick). Nothing for the default, so analyses saved before stay good.
+fn made_with(grid: Option<(f64, f64)>, tempo: Tempo) -> String {
+    if let Some((b, a)) = grid {
+        return format!("\ntraktor {b} {a}");
+    }
+    let mut made = String::new();
+    if tempo.range != crate::analysis::DEFAULT_RANGE {
+        made += &format!("\nrange {}-{}", tempo.range.0, tempo.range.1);
+    }
+    if let Some(b) = tempo.fix {
+        made += &format!("\nbpm {b}");
+    }
+    made
+}
+
+pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>, convert: Convert, tempo: Tempo) -> Result<SourceTrack, String> {
     // Traktor's beat grid, when the collection has one for this song
     let grid = tk.and_then(|e| Some((e.bpm?, e.grid_ms?))).filter(|&(b, a)| crate::traktor::grid_ok(b, a));
     // a song the stick gets converted has the converted file's analysis (one it can't tell
     // about is taken to be converted: it goes on the stick from ffmpeg's FLAC copy)
     let converted = convert.filter(|(_, c)| c.needs_conversion(Path::new(&song.path)).unwrap_or(true));
-    let key = cache_key(&song.path, &grid.map(|(b, a)| format!("{b} {a}")).unwrap_or_default(), converted.map_or("", |(f, _)| f.profile()));
+    let key = cache_key(&song.path, &made_with(grid, tempo), converted.map_or("", |(f, _)| f.profile()));
     // the DJ app's grid and cues, moved as the song's times move on the stick
     let moved = |shift: f64| tk.map(|e| crate::mp3::moved(e, shift));
     if let Some((t, shift)) = key.as_deref().and_then(load_cached) {
@@ -488,7 +520,7 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>, convert: Convert
     let mut tags = read_tags(&song.path);
     // a format the analyser can't decode (Opus, WMA, DSD, …) goes on the stick from a FLAC copy
     // ffmpeg makes; a damaged file of a kind it does read is reported as it is
-    let (source, ((analysis, waves, duration), shift)) = match analyse_for_stick(&song.path, convert) {
+    let (source, ((analysis, waves, duration), shift)) = match analyse_for_stick(&song.path, convert, tempo.range) {
         Ok(a) => (song.path.clone(), a),
         Err(first) => {
             // a format it doesn't decode goes through ffmpeg (which is named if it's missing);
@@ -505,7 +537,7 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>, convert: Convert
                 return Err(first);
             }
             let copy = decoded_copy(&song.path).map_err(|e| format!("{first}; {e}"))?;
-            match analyse_for_stick(&copy, convert) {
+            match analyse_for_stick(&copy, convert, tempo.range) {
                 Ok(a) => {
                     tags.fill_from(read_tags(&copy)); // what the copy says, where the original said nothing
                     (copy, a)
@@ -518,14 +550,14 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>, convert: Convert
         }
     };
     let path = Path::new(&source);
-    let beats: Vec<rbl_anlz::Beat> = match grid {
-        Some((bpm, anchor)) => crate::traktor::beats(bpm, anchor + shift, duration * 1000.0),
-        None => analysis
-            .tempo
-            .beats
-            .iter()
-            .map(|b| rbl_anlz::Beat { beat_number: b.beat_number, tempo_x100: b.tempo_x100, time_ms: b.time_ms })
-            .collect(),
+    let heard = || -> Vec<rbl_anlz::Beat> {
+        analysis.tempo.beats.iter().map(|b| rbl_anlz::Beat { beat_number: b.beat_number, tempo_x100: b.tempo_x100, time_ms: b.time_ms }).collect()
+    };
+    // the DJ app's grid, else dubplate's: at your BPM from its first downbeat, or as it was heard
+    let beats: Vec<rbl_anlz::Beat> = match (grid, tempo.fix) {
+        (Some((bpm, anchor)), _) => crate::traktor::beats(bpm, anchor + shift, duration * 1000.0),
+        (None, Some(bpm)) => crate::bpmfix::beats(bpm, &heard(), duration * 1000.0),
+        (None, None) => heard(),
     };
     let files = rbl_anlz::author_with_rekordbox_waves(
         "/pending", // rbl-export fills in the real path on the stick
@@ -545,7 +577,7 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>, convert: Convert
         key: analysis.key.as_ref().map_or(tags.key, |k| k.name.clone()),
         comment: tags.comment,
         duration_sec: duration.round().clamp(0.0, f64::from(u16::MAX)) as u16,
-        bpm_x100: (analysis.tempo.bpm * 100.0).round().clamp(0.0, f64::from(u32::MAX)) as u32,
+        bpm_x100: (tempo.fix.map_or(analysis.tempo.bpm, f64::from) * 100.0).round().clamp(0.0, f64::from(u32::MAX)) as u32,
         bitrate: tags.bitrate,
         sample_rate: tags.sample_rate,
         file_size: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
@@ -618,6 +650,8 @@ pub struct Report {
     pub deck_cues: usize,
     /// songs whose note went on as their comment
     pub noted: usize,
+    /// songs no DJ app had cued that got a memory cue on their first downbeat (Settings → Sticks)
+    pub downbeat_cues: usize,
     /// the deck settings files written (DEVSETTING.DAT, MY SETTINGS: crate::decksettings)
     pub deck_settings: Vec<String>,
     /// the MY SETTINGS files dubplate took from this stick, for the next ones
@@ -841,6 +875,13 @@ pub fn export_set_for(
     let moved: Vec<Option<std::borrow::Cow<crate::traktor::Entry>>> =
         songs.iter().zip(&found).map(|(s, f)| f.map(|(name, e)| crate::mp3::on_deck_timeline(&s.path, name, e))).collect();
     let tk: Vec<Option<&crate::traktor::Entry>> = moved.iter().map(Option::as_deref).collect();
+    // dubplate's own grids: heard in the BPM range chosen in Settings, at your BPM where you gave
+    // one (a set copy has its original's)
+    let settings = crate::discover::load_settings();
+    let range = crate::analysis::range_in(&settings);
+    let fixes = crate::bpmfix::load();
+    let ledger = crate::copy::Ledger::copies();
+    let tempos: Vec<Tempo> = songs.iter().map(|s| Tempo { range, fix: crate::bpmfix::of(&fixes, &ledger, &s.path) }).collect();
     // converted songs are kept (up to CONVERTED_KEEP) for the next stick: a backup stick with the
     // same set is copied, not converted again. They're converted while the songs are analysed
     // (the analysis is of the converted file). A full disk here only means converting on the stick.
@@ -866,7 +907,7 @@ pub fn export_set_for(
                     progress(Progress { stage: "analysing".into(), done: g.1, total, current: current.clone() });
                 }
                 // a file that trips up the decoder leaves out that song, not the whole set
-                let r = std::panic::catch_unwind(|| prepare(songs[i], tk[i], conv))
+                let r = std::panic::catch_unwind(|| prepare(songs[i], tk[i], conv, tempos[i]))
                     .unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into()));
                 let mut g = results.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 g.0[i] = Some(r);
@@ -882,12 +923,22 @@ pub fn export_set_for(
     // your notes on the songs: the deck shows them as the song's comment, before the one it had
     let (notes, copies) = (crate::notes::load(), crate::copy::Ledger::copies());
     let mut noted = 0;
+    // a memory cue on the first downbeat of songs no DJ app has cued, if that's on (Settings →
+    // Sticks). It counts as the DJ app's (crate::deckcues): one a deck moved or took off stays so
+    let downbeat = settings.get("downbeat_cue").and_then(serde_json::Value::as_bool) == Some(true);
+    let mut downbeat_cues = 0;
     for (((song, r), app), m) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).zip(&found).zip(&moved) {
         match r {
             Some(Ok(mut t)) => {
                 if let Some(n) = crate::notes::of(&notes, &copies, &song.path) {
                     t.comment = crate::notes::comment(Some(&n), &t.comment);
                     noted += 1;
+                }
+                if downbeat && t.cues.as_ref().is_none_or(Vec::is_empty) {
+                    if let Some(ms) = t.analysis.iter().find(|(ext, _)| ext == "DAT").and_then(|(_, dat)| crate::bpmfix::first_downbeat(dat)) {
+                        t.cues = Some(vec![rbl_anlz::cues::ExportCue { kind: 0, time_ms: ms, ..Default::default() }]);
+                        downbeat_cues += 1;
+                    }
                 }
                 mp3_moved += usize::from(matches!(m, Some(std::borrow::Cow::Owned(_))));
                 match app.map(|(name, _)| name) {
@@ -1068,6 +1119,7 @@ pub fn export_set_for(
         engine_library,
         deck_cues: deck_cues.kept,
         noted,
+        downbeat_cues,
         deck_settings: settings_files.into_iter().map(|(n, _)| n).collect(),
         my_settings_taken,
         warnings: warnings_before
@@ -2044,7 +2096,7 @@ mod tests {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                     let Some((lead, path, bpm, anchor)) = jobs.get(i) else { break };
                     let Ok(rate) = rbl_audio::MonoStream::open(Path::new(path)).map(|s| s.sample_rate()) else { continue };
-                    let Ok((a, _, _)) = analyse_file(Path::new(path)) else { continue };
+                    let Ok((a, _, _)) = analyse_file(Path::new(path), crate::analysis::DEFAULT_RANGE) else { continue };
                     if (a.tempo.bpm - bpm).abs() / bpm > 0.01 {
                         continue; // a different tempo: the phase means nothing
                     }
@@ -2203,7 +2255,7 @@ mod tests {
         let traktor = |grid: f64, cue: f64| Entry { bpm: Some(120.0), grid_ms: Some(grid), cues: vec![hot(cue)], ..Default::default() };
 
         // FLAC-like (PCM) -> MP3: the MP3 plays 51 ms later on the decks, its grid and cue with it
-        let t = prepare(&song(&src), Some(&traktor(300.0, 2300.0)), Some((Format::Mp3, &cache))).unwrap();
+        let t = prepare(&song(&src), Some(&traktor(300.0, 2300.0)), Some((Format::Mp3, &cache)), Tempo::default()).unwrap();
         let (mp3, reused) = stick_file(&src, Format::Mp3);
         assert!(reused, "converted once, for the analysis, and the stick takes that file");
         assert!((crate::mp3::deck_lead_ms(&mp3) - 2257.0 / 44.1).abs() < 0.01, "{}", crate::mp3::deck_lead_ms(&mp3));
@@ -2214,11 +2266,11 @@ mod tests {
         let cue = t.cues.as_ref().unwrap()[0].time_ms;
         assert!((f64::from(cue) - clicks[4]).abs() <= 2.0, "cue {cue}, click {}", clicks[4]);
         // the analyser's own grid sits on the stick's clicks as it does on the song's
-        let own = median(grid_errors(&prepare(&song(&src), None, None).unwrap(), &clicks_ms(&src)));
-        let stick = median(grid_errors(&prepare(&song(&src), None, Some((Format::Mp3, &cache))).unwrap(), &clicks));
+        let own = median(grid_errors(&prepare(&song(&src), None, None, Tempo::default()).unwrap(), &clicks_ms(&src)));
+        let stick = median(grid_errors(&prepare(&song(&src), None, Some((Format::Mp3, &cache)), Tempo::default()).unwrap(), &clicks));
         assert!((stick - own).abs() <= 2.0, "analysed grid: {own} ms from the song's clicks, {stick} from the stick's");
         // saved: the same again without converting or analysing
-        let again = prepare(&song(&src), Some(&traktor(300.0, 2300.0)), Some((Format::Mp3, &cache))).unwrap();
+        let again = prepare(&song(&src), Some(&traktor(300.0, 2300.0)), Some((Format::Mp3, &cache)), Tempo::default()).unwrap();
         assert_eq!((again.analysis, again.cues), (t.analysis, t.cues));
 
         // an MP3 the decks don't play (22.05 kHz) -> AIFF: the AIFF starts earlier than the MP3
@@ -2228,7 +2280,7 @@ mod tests {
         };
         let low = Path::new(&low);
         let first = clicks_ms(low)[0]; // Traktor's times, on the MP3's deck timeline
-        let t = prepare(&song(low), Some(&traktor(first, first + 2000.0)), Some((Format::Aiff, &cache))).unwrap();
+        let t = prepare(&song(low), Some(&traktor(first, first + 2000.0)), Some((Format::Aiff, &cache)), Tempo::default()).unwrap();
         let clicks = clicks_ms(&stick_file(low, Format::Aiff).0);
         assert!(clicks[0] < first - 40.0, "the AIFF's first click at {}, the MP3's at {first}", clicks[0]);
         let errors = grid_errors(&t, &clicks);
@@ -2326,6 +2378,64 @@ mod tests {
         assert!(copying.windows(2).all(|w| w[0] <= w[1]) && copying.first() == Some(&0), "{copying:?}");
         let last = seen.last().unwrap();
         assert_eq!((last.stage.as_str(), last.done, last.total), ("done", n, n));
+    }
+
+    /// D: your BPM for a song gives the stick a grid at that tempo from the first downbeat heard
+    /// (and the deck's BPM); taken back, the grid heard again. With the setting on, songs no DJ
+    /// app cued get a memory cue on that downbeat, which a deck can take off for good.
+    #[test]
+    fn your_bpm_and_the_first_downbeat_on_the_stick() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let songs = setup(tmp.path());
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let st = stick.to_string_lossy().into_owned();
+        crate::discover::save_setting("downbeat_cue", serde_json::json!(true));
+        let heard = export_set_for(&st, "Friday", &songs[..2], None, "", &[], &|_| {}).unwrap();
+        assert_eq!(heard.downbeat_cues, 2, "{heard:?}");
+        let dir = || {
+            let m = rbl_export::Manifest::load(&stick).unwrap();
+            let t = m.tracks.iter().find(|t| t.source == songs[0].path).unwrap();
+            stick.join(t.anlz_dir.trim_start_matches('/'))
+        };
+        let grid = || rbl_anlz::Anlz::read(&dir().join("ANLZ0000.DAT")).unwrap().beat_grid().unwrap();
+        let cues = || rbl_anlz::Anlz::read(&dir().join("ANLZ0000.EXT")).unwrap().cue_entries().iter().map(|c| c.time_ms).collect::<Vec<u32>>();
+        let deck_bpm = || {
+            let lib = rbl_export::device_library::read(&stick, rbl_export::device_library::Format::DeviceLibrary).unwrap();
+            lib.tracks.iter().find(|t| t.title == "First").unwrap().bpm_x100
+        };
+        // heard at 120: a beat every 500 ms, the memory cue on its first downbeat
+        let was = grid();
+        let one = was.iter().find(|b| b.beat_number == 1).unwrap().time_ms;
+        assert!((f64::from(was[9].time_ms) - f64::from(was[8].time_ms) - 500.0).abs() < 2.0, "{:?}", &was[..10]);
+        assert_eq!((deck_bpm(), cues()), (12000, vec![one]));
+        // ×2: 240 BPM, beat 1 still on that downbeat, the cue too; from the saved analysis the next time
+        crate::bpmfix::set(&songs[0].path, Some(240.0)).unwrap();
+        for _ in 0..2 {
+            export_set_for(&st, "Friday", &songs[..2], None, "", &[], &|_| {}).unwrap();
+            let g = grid();
+            assert!((f64::from(g[9].time_ms) - f64::from(g[8].time_ms) - 250.0).abs() < 2.0, "{:?}", &g[..10]);
+            assert!(g.iter().any(|b| b.time_ms == one && b.beat_number == 1) && g.iter().all(|b| b.tempo_x100 == 24000));
+            assert_eq!((deck_bpm(), cues()), (24000, vec![one]));
+        }
+        // a deck takes the cue off: it stays off
+        for ext in ["DAT", "EXT"] {
+            let f = dir().join(format!("ANLZ0000.{ext}"));
+            let mut a = rbl_anlz::Anlz::read(&f).unwrap();
+            a.sections.retain(|s| !s.is_cue_list());
+            a.sections.extend(rbl_anlz::cues::sections(&[], ext == "EXT"));
+            std::fs::write(f, a.to_bytes()).unwrap();
+        }
+        export_set_for(&st, "Friday", &songs[..2], None, "", &[], &|_| {}).unwrap();
+        assert_eq!(cues(), Vec::<u32>::new());
+        // taken back: the grid heard, the BPM heard
+        crate::bpmfix::set(&songs[0].path, None).unwrap();
+        export_set_for(&st, "Friday", &songs[..2], None, "", &[], &|_| {}).unwrap();
+        assert_eq!((grid(), deck_bpm()), (was, 12000));
+        crate::discover::remove_setting("downbeat_cue");
+        let off = export_set_for(&st, "Friday", &songs[1..2], None, "", &[], &|_| {}).unwrap();
+        assert_eq!(off.downbeat_cues, 0);
     }
 
     /// K: cue points and loops saved on a deck stay through the next exports; a song's note is
@@ -2552,7 +2662,7 @@ mod tests {
         std::fs::create_dir_all(&stick).unwrap();
         let st = stick.to_string_lossy().into_owned();
         // what an older dubplate wrote: songs with no id, known to rbxport by path only
-        let old: Vec<SourceTrack> = songs[..2].iter().map(|s| prepare(s, None, None).unwrap()).collect();
+        let old: Vec<SourceTrack> = songs[..2].iter().map(|s| prepare(s, None, None, Tempo::default()).unwrap()).collect();
         assert!(old.iter().all(|t| t.id == 0));
         let list = SourcePlaylist { id: playlist_id("Old"), name: "Old".into(), track_indices: vec![0, 1], ..Default::default() };
         let options = ExportOptions { keep_unlisted: true, ..Default::default() };
@@ -2608,7 +2718,7 @@ mod tests {
         let v = rbl_export::verify(&stick).unwrap();
         assert!(v.is_ok() && v.tracks == 2 && v.playlists == 1 && v.analysis_present == 2, "{v:?}");
         // the analysis found the tempo
-        let t = prepare(&songs[1], None, None).unwrap();
+        let t = prepare(&songs[1], None, None, Tempo::default()).unwrap();
         assert!((t.bpm_x100 as i32 - 12800).abs() <= 100, "bpm {}", t.bpm_x100);
         // a second set goes next to the first; the stick is backed up first
         let r2 = export_set(&st, "Saturday", &songs[..1], None, &[], &|_| {}).unwrap();

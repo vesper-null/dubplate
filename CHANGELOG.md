@@ -44,6 +44,18 @@ Each version's notes are shown in dubplate's update card before you install it.
   has it", a stick's own setting stays). And the MY SETTINGS you save on a deck to a stick:
   dubplate keeps the newest it finds and puts them on the sticks you make next that have none,
   as rekordbox does.
+- **Fix a song's BPM.** When dubplate heard a song at half or double its tempo (a 190 BPM song
+  at 95), click **×2** or **÷2** under its BPM in the Library's song panel, or type the right one.
+  dubplate keeps it (never in the file): the Library, songs that fit and your sets go by it, and
+  rekordbox sticks get a beat grid at that tempo from the first downbeat dubplate heard. Songs
+  your DJ app has a beat grid for still get the DJ app's on sticks.
+- **A faster BPM range.** Settings → Analysis → **BPM range**: 70–180 (rekordbox's, the default),
+  90–180, 100–200 or 110–220. Songs faster than the top of the range come out at half, slower
+  than the bottom at double. After a change, only the songs it could hear differently are
+  analysed again; rekordbox sticks get the new grids the next time you update them.
+- **A memory cue on the first downbeat**, if you want it (Settings → Sticks, off unless you turn
+  it on): rekordbox sticks give songs that none of your DJ apps has cue points for one memory
+  cue on beat 1 of their first bar. One you move or delete on a deck stays that way.
 
 ## 1.0.0-rc.2
 

@@ -901,6 +901,8 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
         <h3 class="subh" style="margin-top:22px">On Pioneer decks<button type="button" class="tip" data-tip="A rekordbox stick tells Pioneer decks how to show things: the waveform colour, keys as Camelot-style numbers (8A, what Pioneer calls alphanumeric) or as notes (Am), the overview waveform and where the play marker sits. dubplate writes your choices into every rekordbox stick it updates; one left at “As each stick has it” isn't touched. A deck that doesn't have a setting ignores it. A stick holds one set of these for every Pioneer deck it's played on.">?</button></h3>
         <p class="small" style="margin:4px 0 0">What the rekordbox sticks dubplate updates tell the decks.</p>
         <div id="decksets"></div>
+        <h3 class="subh" style="margin-top:22px">Cue points</h3>
+        <label style="cursor:pointer;display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="set_dbcue" style="margin-top:4px"> <span>A memory cue on the first downbeat of songs no DJ app has cued<br><span class="small">On rekordbox sticks (and the Engine DJ sticks made from them), a song none of your DJ apps has cue points for gets one memory cue on beat 1 of its first bar, from the beat grid it goes on the stick with. One you move or delete on a deck stays that way. Songs with cue points from a DJ app get only those.</span></span></label>
       </div>
       <div class="setsec hidden" data-sec="soul"><h2 class="panelh">Soulseek (slskd)</h2>
   <p class="small" style="margin-top:-4px">Connect your own <a href="https://github.com/slskd/slskd" target="_blank" rel="noopener">slskd</a> to look for missing songs on Soulseek. dubplate searches and shows you what it found; nothing downloads until you confirm.</p>
@@ -932,6 +934,9 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       </div>
       <div class="setsec hidden" data-sec="analysis"><h2 class="panelh">Analysis</h2>
         <label style="cursor:pointer;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="set_auto" style="margin-top:4px"> <span>Analyse new songs automatically<br><span class="small">When dubplate finds new or changed songs in your library (for example ones you downloaded), it works out their BPM, key and loudness in the background. Off: only when you click <b>Analyse</b> in the Library view.</span></span></label>
+        <label class="fieldlabel" for="set_range" style="margin-top:16px">BPM range</label>
+        <select id="set_range" style="max-width:320px"></select>
+        <p class="small" style="margin:4px 0 0">A song is heard at a tempo inside this range: one faster than its top comes out at half (a 190 BPM song is 95 in 70–180), one slower than its bottom at double. If most of your music is fast, a faster range gets more of it right. A song it still gets wrong can be fixed in its panel in the Library: ×2, ÷2 or type its BPM. After a change, the songs it could hear differently (outside the new range, or with double or half their BPM inside it) show under <b>Needs a refresh</b> in the Library and are analysed again when you click <b>Analyse</b> (or by themselves, if that's on); the rest keep their BPM. Rekordbox sticks get the new beat grids the next time you update them.</p>
         <p class="small" style="margin:12px 0 0">Up to 8 songs are analysed at once, depending on your computer; a first full run takes about an hour and a half for 25,000 songs and can be paused. Only the results are kept (a few hundred bytes a song). Where your Traktor collection has a BPM, key or cue points for a song, rekordbox sticks get Traktor's.</p>
       </div>
       <div class="setsec hidden" data-sec="genres"><h2 class="panelh">Genres</h2>
@@ -1203,7 +1208,7 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
  // one slim line: the counts (each one a filter; the ones at 0 left out), the analysis between them
  $('#libtiles').innerHTML=st('','ok',r.total,'songs','Every song in your music folders'+(F.length?': '+F.slice(0,4).map(([f,n])=>`${f.toUpperCase()} ${pct(n)||'<1'}%`).join(' · '):''))+
   (never?st('never','acc',never,'never analysed','Songs dubplate hasn\'t analysed yet: show them'):r.total&&!r.pending?'<span class="stat">all analysed</span>':'')+
-  (stale?st('stale','warn',stale,stale===1?'needs a refresh':'need a refresh','Analysed by an older dubplate, or changed since: show them'):'');
+  (stale?st('stale','warn',stale,stale===1?'needs a refresh':'need a refresh','Analysed by an older dubplate, in another BPM range, or changed since: show them'):'');
  $('#libtiles2').innerHTML=(r.traktor&&r.differs?st('differs','warn',r.differs,`${r.differs===1?'differs':'differ'} from ${esc(app)}`,`Songs where ${app}'s BPM or key isn't what dubplate heard. Rekordbox sticks get ${app}'s.`):'')+
   (r.genre_differs?st('genre','warn',r.genre_differs,'genre differs',`Songs whose own genre says something else than the genres found online (${(r.genre_checked||0).toLocaleString()} songs have some)`):'')+
   (r.suspect?st('suspect','warn',r.suspect,'suspect','Songs that may not sound as good as their files say: the sound stops early, like a low-bitrate MP3 (open one to see why)'):'')+
@@ -1940,6 +1945,7 @@ function followRb(job,stick,P,onEnd){P.wrap.classList.remove('hidden');P.bar.sty
    (r.mp3_moved?`<br><span class="small">${plural(r.mp3_moved,'MP3')} had them moved by a frame (about 26 ms), to land on the beat on the decks.</span>`:'')+
    (r.deck_cues?`<br><span class="small">${plural(r.deck_cues,'song')} kept the cue points and loops saved on the decks.</span>`:'')+
    (r.noted?`<br><span class="small">${plural(r.noted,'song')} show${r.noted===1?'s':''} your note as ${r.noted===1?'its':'their'} comment.</span>`:'')+
+   (r.downbeat_cues?`<br><span class="small">${plural(r.downbeat_cues,'song')} no DJ app had cued got a memory cue on the first downbeat.</span>`:'')+
    ((r.deck_settings||[]).length?`<br><span class="small">With ${[(r.deck_settings.includes('DEVSETTING.DAT')?'your deck settings (Settings → Sticks)':''),(r.deck_settings.some(n=>n!=='DEVSETTING.DAT')?'your decks\' MY SETTINGS':'')].filter(Boolean).join(' and ')}.</span>`:'')+
    ((r.my_settings_taken||[]).length?`<br><span class="small">This stick had MY SETTINGS saved on a deck: dubplate keeps them for the next sticks.</span>`:'')+
    (r.engine_library?`<br><span class="small">For Denon, Numark and RANE decks too: an Engine DJ library (${esc(r.engine_library.version)}) with ${plural(r.engine_library.tracks,'song')} in ${plural(r.engine_library.playlists,'playlist')}.</span>`:'')+
@@ -1979,7 +1985,7 @@ function engineChoice(s){const V=(window.INFO||{}).engine_versions||[];if(!V.len
  const D=(window.INFO||{}).decks||{all:[],chosen:[]},eng=D.all.some(d=>d.engine&&D.chosen.includes(d.id));
  const cur=store.get('rb_engine')??(eng?V[0][0]:'');
  return`<label class="stackl"><span>Also for Denon, Numark and RANE decks<button type="button" class="tip" data-tip="${esc(STTIP.engine)}">?</button></span><select id="st_engine"><option value="">${s.engine_schema?'Yes, as it has now ('+esc(s.engine)+')':'No, Pioneer decks only'}</option>${V.map(([v,l])=>`<option value="${v}" ${!s.engine_schema&&cur===v?'selected':''}>Yes: ${esc(l)}</option>`).join('')}</select></label>`}
-const STTIP={note:'A few words for yourself, like where to mix out. dubplate keeps it (never in the file), and the rekordbox sticks it makes from now on show it on Pioneer decks as the song\'s comment, before any comment the song already has.',small_art:'Each song\'s cover art goes on the stick as one small picture: a plain JPEG of at most 500 × 500 px, which older decks show without stalling or skipping it. Only the copy on the stick changes: the songs in your library keep their art as it is. Songs whose art is already that small are copied as they are.',name_rb:'The playlist the decks show under PLAYLIST in the stick\'s library browser. Adding a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.',
+const STTIP={bpm:'When dubplate heard a song at half or double its tempo (or a little off), give it the right one: ×2, ÷2 or type it. dubplate keeps it (never in the file): the Library, songs that fit and your sets go by it, and rekordbox sticks get a beat grid at that tempo from the first downbeat dubplate heard. Songs your DJ app has a beat grid for get the DJ app\'s on sticks, as before. To change the range every song is heard in, see Settings → Analysis.',note:'A few words for yourself, like where to mix out. dubplate keeps it (never in the file), and the rekordbox sticks it makes from now on show it on Pioneer decks as the song\'s comment, before any comment the song already has.',small_art:'Each song\'s cover art goes on the stick as one small picture: a plain JPEG of at most 500 × 500 px, which older decks show without stalling or skipping it. Only the copy on the stick changes: the songs in your library keep their art as it is. Songs whose art is already that small are copied as they are.',name_rb:'The playlist the decks show under PLAYLIST in the stick\'s library browser. Adding a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.',
  name_usb:'The songs go into this folder on the stick, numbered in your list\'s order (001, 002…), so the deck\'s folder view plays them in order. Use a different name for each set.',
  engine:'Puts an Engine DJ library on the stick beside the rekordbox one, pointing at the same song files, so the stick also plays on Denon (Prime, SC), Numark and RANE decks with the same playlists, beat grids, keys, hot cues, loops and waveforms. Choose the Engine DJ version the decks run (it shows on the deck when it starts). Once a stick has one, every playlist put on it after goes into both. An Engine DJ library dubplate didn\'t make is never changed.',
  conv_rb:'Older decks (CDJ-900/2000, CDJ-2000NXS, XDJ-1000, XDJ-RX…) can\'t play FLAC, ALAC, Ogg or hi-res files. On a rekordbox stick only MP3, and WAV/AIFF at 44.1/48 kHz, are copied as they are; everything else (AAC too) is converted for the stick - your library\'s files are never changed. Opus, WMA, APE and WavPack also need ffmpeg. CDJ-2000NXS2, CDJ-3000 and newer play FLAC: pick “Leave them as they are” for those (Ogg Vorbis files, files above 96 kHz or 24-bit, lossless files below 44.1 kHz and anything below 16 kHz still won\'t play; dubplate warns you about those).',
@@ -2432,7 +2438,7 @@ function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<d
  $('#addslskdfolder').classList.toggle('hidden',!dl||has);if(dl)$('#addslskdfolder').textContent='+ Add slskd’s download folder';
  $('#slskdfolderinfo').textContent=SLSKD&&SLSKD.downloads&&!SLSKD.downloads_here?`slskd saves downloads to “${SLSKD.downloads}”, which isn't a folder on this computer (slskd probably runs in Docker, where folders have other names). Use “+ Add a folder…” to pick the same folder as this computer sees it.`:(dl&&!has?`slskd saves downloads to ${dl}. Add it so songs you download are found.`:'')}
 async function openSettings(msg){SET=await api('/api/settings');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
- $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();decksetsView();buyView();$('#set_key').value='';keyState();gkState();
+ $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;rangeView();$('#set_dbcue').checked=!!SET.downbeat_cue;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();decksetsView();buyView();$('#set_key').value='';keyState();gkState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
  $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true);setSums();setDirty()}
@@ -2529,6 +2535,8 @@ function setDiff(){const body={};if(!SET)return body;
  const dm=$('#set_djmusic').value.trim();if(dm!==(SET.dj_music||''))body.dj_music=dm;
  const k=$('#set_key').value.trim();if(k)body.slskd_key=k;
  if($('#set_auto').checked!==!!SET.analysis_auto)body.analysis_auto=$('#set_auto').checked;
+ const rg=$('#set_range').value;if(rg&&rg!==String(SET.analysis_range))body.analysis_range=rg.split(',').map(Number);
+ if($('#set_dbcue').checked!==!!SET.downbeat_cue)body.downbeat_cue=$('#set_dbcue').checked;
  if($('#set_gmb').checked!==!!(SET.genres||{}).mb)body.genre_mb=$('#set_gmb').checked;
  if($('#set_out').checked!==!!SET.outside)body.outside_on=$('#set_out').checked;
  const dc=$('#set_dc').value.trim(),lf=$('#set_lf').value.trim();if(dc)body.discogs_token=dc;if(lf)body.lastfm_key=lf;
@@ -2545,8 +2553,11 @@ function setDiff(){const body={};if(!SET)return body;
  const by=buyTicked();if(JSON.stringify(by)!==JSON.stringify(SET.buy||[]))body.buy=by;
  return body}
 // the Save bar shows once something is changed, with where; and while a message is up
-const SECOF={music:'music',extra_folders:'music',slskd_url:'soul',slskd_key:'soul',move_downloads:'soul',analysis_auto:'analysis',genre_mb:'genres',outside_on:'genres',discogs_token:'genres',lastfm_key:'genres',acoustid_key:'lookup',decks:'sticks',deck_settings:'sticks',buy:'buy'};
+const SECOF={music:'music',extra_folders:'music',slskd_url:'soul',slskd_key:'soul',move_downloads:'soul',analysis_auto:'analysis',analysis_range:'analysis',downbeat_cue:'sticks',genre_mb:'genres',outside_on:'genres',discogs_token:'genres',lastfm_key:'genres',acoustid_key:'lookup',decks:'sticks',deck_settings:'sticks',buy:'buy'};
 let SETDIRTY=false;
+// the BPM ranges dubplate offers (Settings → Analysis), the chosen one selected
+function rangeView(){const R=SET.analysis_ranges||[[70,180]],c=String(SET.analysis_range||R[0]);
+ $('#set_range').innerHTML=R.map((r,i)=>`<option value="${r}">${r[0]}–${r[1]} BPM${i?'':' (as rekordbox: the default)'}</option>`).join('');$('#set_range').value=c}
 function setDirty(){if(!SET)return;const keys=Object.keys(setDiff()),n=keys.length>0;
  if(n&&!SETDIRTY&&/✓/.test($('#setmsg').textContent)||!n&&$('#setmsg [style*="--bad"]'))$('#setmsg').textContent='';SETDIRTY=n;
  const secs=[...new Set(keys.map(k=>SECOF[k]||'dj'))].map(k=>{const a=$(`#setnav [data-sec="${k}"]`);return a?a.firstChild.textContent.trim():k});
@@ -2698,6 +2709,7 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  const needs=[];
  if(x.copy_of)needs.push(`A copy dubplate made for a set: it counts once, as <a href="#" data-open="${esc(x.copy_of)}">its original</a>, and has its BPM and key.`);
  if(x.error)needs.push(`dubplate couldn't read it: ${esc(x.error)}`);
+ else if(x.todo&&x.range_again)needs.push(`It was heard in another BPM range than the one in Settings, which may hear it at another tempo. <button type="button" class="mini" data-reana>Analyse it again</button>`);
  else if(x.todo)needs.push(x.bpm?`It was analysed by an older dubplate, so its BPM, key and highs may be off. <button type="button" class="mini" data-reana>Analyse it again</button>`:`It isn't analysed yet. <button type="button" class="mini" data-reana>Analyse it</button>`);
  if(x.suspect)needs.push(`<b style="display:inline;color:var(--warn)">Suspect:</b> ${esc(x.suspect)}. An encoder cuts the highs off, and a FLAC made of the file later doesn't bring them back. Not proven fake: listen to the hi-hats on a good system before you play it out.`);
  if(x.differs)needs.push(`${app} has another BPM or key${x.tk_bpm?` (${fmtBpm(x.tk_bpm)}${x.tk_key?', '+esc(x.tk_key):''})`:''}. Rekordbox sticks get ${app}'s, with its beat grid and cue points.`);
@@ -2710,7 +2722,8 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  ${needs.length?`<div class="needs"><b>Needs a look</b><ul>${needs.map(n=>`<li>${n}</li>`).join('')}</ul></div>`:''}
  ${x.error?'':'<div class="wv wait" id="drwave" role="img" aria-label="The song\'s waveform"></div><div class="wvcap" id="drcues"></div>'}
  <dl class="kv" style="margin-top:12px">
-  <dt>BPM</dt><dd class="n">${fmtBpm(x.bpm)||'–'}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}</dd>
+  <dt>BPM</dt><dd class="n">${fmtBpm(x.bpm)||'–'}${x.bpm_heard?` <span class="small">· yours (dubplate heard ${fmtBpm(x.bpm_heard)})</span>`:''}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}
+   ${x.bpm?`<div class="row bpmfix" style="margin-top:6px;gap:6px"><button type="button" class="mini" data-bpm="2" title="Twice as fast: dubplate heard it at half its tempo">×2</button><button type="button" class="mini" data-bpm="0.5" title="Half as fast: dubplate heard it at double its tempo">÷2</button><input type="number" id="drbpm" min="40" max="300" step="0.01" placeholder="BPM" aria-label="Its BPM" style="width:86px"><button type="button" class="mini" data-bpm="set">Set</button>${x.bpm_heard?'<button type="button" class="mini" data-bpm="undo" title="Back to the BPM dubplate heard">As heard</button>':''}<button type="button" class="tip" data-tip="${esc(STTIP.bpm)}">?</button></div><div class="small" id="drbpmmsg" role="status">${x.bpm_heard&&x.tk_grid?`Rekordbox sticks get ${app}'s beat grid for this song, not this BPM.`:''}</div>`:''}</dd>
   <dt>Key</dt><dd>${x.camelot?`${keyChip(x.camelot)} ${ki&&KEYNOTE!=='musical'?esc(ki.long):''}`:'–'}${x.tk_key?` <span class="small">· ${app} ${tkc?keyChip(tkc):esc(x.tk_key)}</span>`:''}</dd>
   <dt>Loudness</dt><dd class="n">${x.lufs!=null?fmtLufs(x.lufs)+(x.lra!=null?` <span class="small">· range ${x.lra.toFixed(1)} LU</span>`:''):'–'}</dd>
   <dt>Length</dt><dd class="n">${fmtSecs(x.secs)||'–'}</dd>
@@ -2737,18 +2750,33 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
   for(const o of [x,...LIBROWS.filter(o=>o.path===p||o.copy_of===p)])o.note=r.note;if(document.activeElement!==dn)dn.value=r.note;
   if(m)m.textContent=r.note?'Saved. Rekordbox sticks get it as the song\'s comment.':'Note taken off.'};
   dn.onchange=save;dn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save()}}}
+ // your BPM: ×2, ÷2, typed, or back to what was heard; a copy's goes on its original
+ d.querySelectorAll('[data-bpm]').forEach(b=>b.onclick=()=>bpmFix(x,b.dataset.bpm));
+ const db=$('#drbpm');if(db)db.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();bpmFix(x,'set')}};
  const dg=$('#drgen');if(dg)dg.onclick=async e=>{e.preventDefault();if(dg.textContent!=='check its genre online')return;dg.textContent='checking…';
   const err=await genCheck({paths:[x.path],again:true},x.path);if(err){dg.textContent='check its genre online';dg.title=err}};
  // one line for the name; the whole name under it when it's cut
  const h=$('#drtitle');$('#drfull').classList.toggle('hidden',h.scrollWidth<=h.clientWidth);
  dockApply();syncPlay();songExtras(x);waveLoad(x);if(BT)betweenDraw(x,BT)}
+// whether a DJ app's beat grid goes on sticks for the song in the panel, from what the panel's
+// waveform found (that reads Serato's grid in the song's own tags; the Library's list doesn't)
+function gridNote(x,r){x.tk_grid=!!r.grid;if(r.grid&&r.app)x.grid_app=r.app;const m=$('#drbpmmsg');
+ if(m&&x.bpm_heard&&x.tk_grid&&!m.textContent)m.textContent=`Rekordbox sticks get ${x.grid_app||x.app}'s beat grid for this song, not this BPM.`}
+async function bpmFix(x,how){const p=x.copy_of||x.path,heard=x.bpm_heard||x.bpm,m=()=>$('#drbpmmsg');
+ let v=how==='undo'?null:how==='set'?parseFloat($('#drbpm').value):Math.round(x.bpm*parseFloat(how)*100)/100;
+ if(how==='set'&&!(v>=40&&v<=300)){if(m())m().textContent='Type a BPM between 40 and 300.';return}
+ if(v!=null&&Math.abs(v-heard)<0.005)v=null; // what was heard: nothing of yours to keep
+ const r=await api('/api/bpm',{path:p,bpm:v}).catch(()=>({error:'dubplate isn\'t answering: the BPM wasn\'t saved.'}));if(r.error){if(m())m().textContent=r.error;return}
+ for(const o of new Set([x,...LIBROWS.filter(o=>o.path===p||o.copy_of===p)])){const h=r.heard??(o.bpm_heard||o.bpm);if(r.bpm==null){o.bpm=h;delete o.bpm_heard}else{o.bpm=r.bpm;o.bpm_heard=h}}
+ if(LIB)drawLibTable();if(LIBSEL===x)drawDrawer(x);
+ if(m())m().textContent=r.bpm==null?'Back to the BPM dubplate heard.':`Kept: ${fmtBpm(r.bpm)} BPM. `+(x.tk_grid?`Rekordbox sticks get ${x.grid_app||x.app}'s beat grid for this song, not this BPM.`:'Rekordbox sticks get a beat grid at this tempo the next time you update them.')}
 // ---- the panel's waveform: dubplate reads the song once (then keeps it), the DJ app gives its cue
 // points, loops and beat grid; a click on it, or on a cue under it, listens from there
 // (dubplate keeps the waveform itself, so asking again is quick and brings the cues as they are
 // now; one song is asked for once at a time, however often its panel is drawn meanwhile)
 const WAVEP=new Map();let WAVET=0;
 function waveLoad(x){const p=x.path;clearTimeout(WAVET);if(!$('#drwave'))return;
- const draw=r=>{if(LIBSEL&&LIBSEL.path===p&&$('#drwave'))waveDraw(r,p)};
+ const draw=r=>{if(LIBSEL&&LIBSEL.path===p){if(r&&'grid' in r)gridNote(LIBSEL,r);if($('#drwave'))waveDraw(r,p)}};
  const ask=()=>{if(!WAVEP.has(p))WAVEP.set(p,api('/api/wave',{path:p}).catch(()=>({error:'dubplate didn\'t answer.'})).finally(()=>WAVEP.delete(p)));WAVEP.get(p).then(draw)};
  // (after a moment, so going through songs with ‹ › doesn't read every one of them)
  if(WAVEP.has(p))ask();else WAVET=setTimeout(ask,150)}
@@ -3240,7 +3268,7 @@ function setSums(){if(!SET)return;const S=(k,v)=>{const e=$(`[data-sum="${k}"]`)
  const dk=$$('#decks [data-deck]').filter(b=>b.checked).map(lbl);S('sticks',dk.length?`Made for ${dk.join(', ')}`:'Made to play on every deck');
  const u=$('#set_url').value.trim();S('soul',u?`slskd at ${u}`:'Not set up');
  const buy=$$('#buyboxes input:checked').map(lbl);S('buy',buy.length?buy.join(', '):'None');
- S('analysis',$('#set_auto').checked?'New songs are analysed by themselves':'Songs are analysed when you say');
+ const rv=($('#set_range').value||'70,180').split(',');S('analysis',($('#set_auto').checked?'New songs are analysed by themselves':'Songs are analysed when you say')+(rv[0]!=='70'||rv[1]!=='180'?` · ${rv[0]}–${rv[1]} BPM`:''));
  const src=[($('#set_gmb').checked)&&'MusicBrainz',G.dc&&'Discogs',G.lf&&'Last.fm'].filter(Boolean);
  S('lookup',((SET.lookup||{}).ac?'By sound (AcoustID), or by artist and title':'By artist and title (no AcoustID key)')+(G.dc?' · Discogs too':''));
  S('genres',(src.length?`Looked up on ${src.join(', ')}`:'Not looked up online')+($('#set_out').checked?' · songs you don\'t have: on':''));

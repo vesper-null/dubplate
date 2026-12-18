@@ -316,7 +316,7 @@ fn xdg_data_base() -> String {
 /// what dubplate keeps that you rely on, moved out of its cache folder (cleanup tools may empty
 /// that, and backups skip it): your settings, sets, picks, what was copied where and Recent
 /// changes. Its folders: the pictures Recent changes keeps for undo, and the sticks' backups.
-pub const DATA_FILES: &[&str] = &["settings.json", "my-sets.json", "sets.json", "picks.json", "copied.json", "changes.json", "notes.json", "deck-settings.json"];
+pub const DATA_FILES: &[&str] = &["settings.json", "my-sets.json", "sets.json", "picks.json", "copied.json", "changes.json", "notes.json", "deck-settings.json", "bpm-fixes.json"];
 const DATA_FOLDERS: &[&str] = &["cover-art-undo", "stick-backups"];
 /// in the cache folder: its files are in the data folder now
 const MOVED_MARK: &str = "moved-to-data-folder";
