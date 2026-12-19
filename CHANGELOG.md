@@ -2,7 +2,7 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
-## Not released yet (for 1.0.0-rc.3)
+## 1.0.0-rc.3
 
 - **Your data, out of the cache.** Your settings, sets, picks, Recent changes (with its undo
   pictures), the record of what was copied where and the stick backups now live in a data
