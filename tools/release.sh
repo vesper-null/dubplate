@@ -36,7 +36,8 @@ HEAD=$(git rev-parse HEAD)
 
 say "Checking $TAG before building"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "commit everything first (git status shows changes)"
-command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || die "gh isn't installed or isn't logged in"
+# (not gh auth status: an old account that can't log in any more makes it fail)
+command -v gh >/dev/null && gh api user --jq .login >/dev/null 2>&1 || die "gh isn't installed or isn't logged in"
 command -v readelf >/dev/null || die "readelf is missing (binutils)"
 docker info >/dev/null 2>&1 || die "Docker isn't running"
 git fetch -q origin main
