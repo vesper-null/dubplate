@@ -71,6 +71,19 @@ Each version's notes are shown in dubplate's update card before you install it.
   guest sends the home its Traktor collection whenever it changes. Through the tunnel nothing
   answers but a login until you log in with the home's password (set at the home itself) or the
   guest is paired; logged in, a browser anywhere can change settings, tags and sticks.
+- **Sticks anywhere: a guest makes the same sticks as the home.** A rekordbox stick made on a
+  guest gets the home's analysis of each song (beat grid, key, waveforms, the DJ apps' cue
+  points), so it comes out the same whichever computer made it. Songs are known on a stick by
+  their place in the music folder, so a stick made on one computer and updated on the other keeps
+  its songs and the decks' cue points, and copies nothing again.
+- **Songs a guest doesn't have come from the home.** Away from the music folder, a set's songs
+  still show as found ("at the home") and go on sticks: as they are at the home, or as MP3 320s
+  made there (Settings → Home and guests). The guest keeps them, up to 20 GB, for the next stick.
+- **A guest keeps working when the home can't be reached.** Changes are kept on the guest and
+  go to the home when it's back; a set changed on both sides is kept twice, the guest's under a
+  name that says so, never merged silently. Sticks are still made from the songs and analyses
+  fetched before. A save that crosses a change made on another computer a moment before keeps
+  both sides' changes when they're to different things, instead of asking you to do it again.
 
 ## 1.0.0-rc.2
 

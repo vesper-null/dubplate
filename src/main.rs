@@ -27,6 +27,7 @@ mod folders;
 mod format;
 mod genres;
 mod home;
+mod homesongs;
 mod lookup;
 mod library;
 mod lists;

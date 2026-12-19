@@ -597,6 +597,113 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>, convert: Convert
     Ok(with_traktor(t, moved(shift).as_ref()))
 }
 
+/// The converted songs kept for the next stick (up to CONVERTED_KEEP), one cache for every stick
+/// and guest at once: two caches on one folder would clear each other's songs while they're
+/// made. Tidied when the last one using it is done.
+struct Conversions(&'static rbl_export::cache::PreparationCache);
+
+static CONVERTING: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+
+impl Conversions {
+    fn open() -> Conversions {
+        // (one per folder: the tests each have their own)
+        static CACHES: std::sync::Mutex<Vec<(String, &'static rbl_export::cache::PreparationCache)>> = std::sync::Mutex::new(Vec::new());
+        let dir = join(&paths::app_dir(), "converted");
+        let mut n = CONVERTING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *n += 1;
+        let mut caches = CACHES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let c = match caches.iter().find(|(d, _)| *d == dir) {
+            Some((_, c)) => *c,
+            None => {
+                let c: &'static _ = Box::leak(Box::new(rbl_export::cache::PreparationCache::new(std::path::PathBuf::from(&dir))));
+                caches.push((dir, c));
+                c
+            }
+        };
+        Conversions(c)
+    }
+
+    fn cache(&self) -> &'static rbl_export::cache::PreparationCache {
+        self.0
+    }
+}
+
+impl Drop for Conversions {
+    fn drop(&mut self) {
+        let mut n = CONVERTING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *n -= 1;
+        if *n == 0 {
+            let _ = self.0.prune(CONVERTED_KEEP);
+        }
+    }
+}
+
+/// where a song's analysis came from, in `export_set_for`
+#[derive(Clone)]
+struct Via {
+    app: Option<String>,
+    moved: bool,
+    /// 0: this computer isn't a guest (or the song is outside the music folder); 1: the home's
+    /// analysis; 2: analysed here although this is a guest
+    home: u8,
+    fetched: u64,
+}
+
+/// one song as a stick gets it, made as `export_set_for` makes it (for a guest's stick, at the
+/// home: crate::homesongs)
+pub struct Prepared {
+    pub track: SourceTrack,
+    /// the DJ app whose beat grid and cue points it has
+    pub app: Option<&'static str>,
+    /// an MP3 whose DJ-app times were moved a frame (crate::mp3)
+    pub moved: bool,
+    /// it's analysed as the stick's conversion makes it
+    pub converted: bool,
+}
+
+pub fn prepare_one(path: &str, convert: Option<CompatibilityFormat>) -> Result<Prepared, String> {
+    let (apps, _) = crate::mixxx::dj_collections();
+    let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let found = apps.iter().find_map(|(name, c)| c.find(path, size).map(|e| (*name, e)));
+    let moved = found.map(|(name, e)| crate::mp3::on_deck_timeline(path, name, e));
+    let settings = crate::discover::load_settings();
+    let tempo = Tempo { range: crate::analysis::range_in(&settings), fix: crate::bpmfix::of(&crate::bpmfix::load(), &crate::copy::Ledger::copies(), path) };
+    let conversions = Conversions::open();
+    let conv = convert.map(|c| (audio_format(c), conversions.cache()));
+    let converted = conv.is_some_and(|(_, c)| c.needs_conversion(Path::new(path)).unwrap_or(true));
+    let t = crate::library::parse_track(path.to_string(), paths::basename(path).to_string(), 0);
+    let song = Song { path: path.to_string(), artist: t.artist, title: t.title, album: t.album };
+    let track = prepare(&song, moved.as_deref(), conv, tempo)?;
+    Ok(Prepared { track, app: found.map(|f| f.0), moved: matches!(moved, Some(std::borrow::Cow::Owned(_))), converted })
+}
+
+/// a song as a stick's conversion makes it (kept with the converted songs), opened
+pub fn converted_file(path: &str, to: CompatibilityFormat) -> Result<std::fs::File, String> {
+    Conversions::open()
+        .cache()
+        .with_converted(Path::new(path), audio_format(to), &mut |_, _| {}, &|| false, |out, _, _| Ok(std::fs::File::open(out)?))
+        .map_err(|e| format!("can't convert it ({e})"))
+}
+
+/// the FLAC copy a stick gets of a song the analyser can't decode, opened
+pub fn decoded_file(path: &str) -> Result<std::fs::File, String> {
+    std::fs::File::open(decoded_copy(path)?).map_err(|e| e.to_string())
+}
+
+/// a song's analysis, made elsewhere (at the home), for the file at `path`; `details`: the file
+/// isn't the one it was made of (an MP3 made of it, a decoded copy), so its own size, rate,
+/// depth and bitrate go with it
+pub fn as_file(t: &mut SourceTrack, path: &str, details: bool) {
+    t.source_path = path.into();
+    t.file_size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(t.file_size);
+    if details {
+        let tags = read_tags(path);
+        t.bitrate = tags.bitrate;
+        t.sample_rate = tags.sample_rate;
+        t.metadata.bit_depth = tags.bit_depth;
+    }
+}
+
 /// rbxport's progress as songs done of the songs in the stage. An event about one file counts
 /// that file (converting counts milliseconds, copying bytes), with the song counts beside it.
 fn songs_done(p: &rbl_export::ExportProgress) -> (usize, usize) {
@@ -656,6 +763,13 @@ pub struct Report {
     pub deck_settings: Vec<String>,
     /// the MY SETTINGS files dubplate took from this stick, for the next ones
     pub my_settings_taken: Vec<String>,
+    /// on a guest: songs with the home's analysis (crate::homesongs)
+    pub from_home: usize,
+    /// songs that came from the home (this computer doesn't have them), and their bytes
+    pub fetched: usize,
+    pub fetched_bytes: u64,
+    /// on a guest: songs analysed here (the home couldn't be reached, or has another file)
+    pub here: usize,
 }
 
 /// a stick as the user knows it: its name (the folder it's mounted at), else its path
@@ -732,7 +846,7 @@ const STICK_DB_ID: u64 = 0x6475_6270;
 /// only the songs of the last export and copied any other again ("name-2.wav", a second entry
 /// without the cues). A new song's id comes from its path, so it's mostly the same even if the
 /// file is lost; one already taken steps on to the next free one. Called with the stick locked.
-fn song_ids(stick: &str, tracks: &mut [SourceTrack]) -> Result<(), String> {
+fn song_ids(stick: &str, tracks: &mut [SourceTrack], keys: &[String]) -> Result<(), String> {
     let file = own_dir(stick).join("rekordbox-ids.json");
     let mut ids: std::collections::BTreeMap<String, u32> = match std::fs::read(&file) {
         // a damaged file starts again from the paths, which give most songs the same ids
@@ -742,16 +856,31 @@ fn song_ids(stick: &str, tracks: &mut [SourceTrack]) -> Result<(), String> {
     };
     let mut taken: std::collections::HashSet<u32> = ids.values().copied().collect();
     let before = ids.len();
-    for t in tracks.iter_mut() {
+    let mine: std::collections::HashSet<&str> = keys.iter().map(String::as_str).collect();
+    for (t, key) in tracks.iter_mut().zip(keys) {
+        // a song is known by its place in the music folder (the same on the home and its guests:
+        // crate::home::song_key); a stick made before knew it by its path where it was made.
+        // Either may be spelt in another case on another computer (never one of this export's
+        // own songs: on Linux two songs may differ only in case)
+        let find = |k: &str| {
+            ids.get(k).copied().or_else(|| {
+                let lower = k.to_lowercase();
+                let hits: Vec<u32> = ids.iter().filter(|(x, _)| x.to_lowercase() == lower && !mine.contains(x.as_str())).map(|(_, id)| *id).collect();
+                (hits.len() == 1).then(|| hits[0])
+            })
+        };
         let path = t.source_path.to_string_lossy().into_owned();
-        let id = match ids.get(&path) {
-            Some(id) => *id,
+        let id = match find(key).or_else(|| std::iter::once(path.clone()).chain(crate::home::older_keys(key)).find_map(|k| find(&k))) {
+            Some(id) => {
+                ids.entry(key.clone()).or_insert(id);
+                id
+            }
             None => {
-                let mut id = path_id(&path);
+                let mut id = path_id(key);
                 while !taken.insert(id) {
                     id = id % 0x7fff_ffff + 1;
                 }
-                ids.insert(path, id);
+                ids.insert(key.clone(), id);
                 id
             }
         };
@@ -885,11 +1014,11 @@ pub fn export_set_for(
     // converted songs are kept (up to CONVERTED_KEEP) for the next stick: a backup stick with the
     // same set is copied, not converted again. They're converted while the songs are analysed
     // (the analysis is of the converted file). A full disk here only means converting on the stick.
-    let conversions = rbl_export::cache::PreparationCache::new(std::path::PathBuf::from(join(&paths::app_dir(), "converted")));
-    let conv = convert.map(|c| (audio_format(c), &conversions));
+    let conversions = Conversions::open();
+    let conv = convert.map(|c| (audio_format(c), conversions.cache()));
     let next = std::sync::atomic::AtomicUsize::new(0);
     // the results, and how many are in (counted under the same lock so progress never steps back)
-    type Results = (Vec<Option<Result<SourceTrack, String>>>, usize);
+    type Results = (Vec<Option<Result<(SourceTrack, Via), String>>>, usize);
     let results: std::sync::Mutex<Results> = std::sync::Mutex::new((vec![None; total], 0));
     let workers = analysis_workers();
     progress(Progress { stage: "analysing".into(), done: 0, total, current: String::new() });
@@ -900,15 +1029,25 @@ pub fn export_set_for(
                 if i >= total {
                     break;
                 }
-                let current = paths::basename(&songs[i].path).to_string();
+                let current = paths::basename(&songs[i].path.replace('\\', "/")).to_string();
                 // the song being worked on now, with the count so far
                 {
                     let g = results.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     progress(Progress { stage: "analysing".into(), done: g.1, total, current: current.clone() });
                 }
                 // a file that trips up the decoder leaves out that song, not the whole set
-                let r = std::panic::catch_unwind(|| prepare(songs[i], tk[i], conv, tempos[i]))
-                    .unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into()));
+                let here = |home: u8| {
+                    std::panic::catch_unwind(|| prepare(songs[i], tk[i], conv, tempos[i]))
+                        .unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into()))
+                        .map(|t| (t, Via { app: found[i].map(|f| f.0.to_string()), moved: matches!(moved[i], Some(std::borrow::Cow::Owned(_))), home, fetched: 0 }))
+                };
+                // on a guest: the home's analysis (and the song from there, if it isn't here)
+                let r = match crate::homesongs::track(&songs[i].path, convert) {
+                    None => here(0),
+                    Some(Ok(h)) => Ok((h.track, Via { app: h.app, moved: h.moved, home: 1, fetched: h.fetched })),
+                    Some(Err(_)) if paths::isfile(&songs[i].path) => here(2),
+                    Some(Err(f)) => Err(format!("not on this computer, and not from the home: {}", f.msg)),
+                };
                 let mut g = results.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 g.0[i] = Some(r);
                 g.1 += 1;
@@ -927,9 +1066,15 @@ pub fn export_set_for(
     // Sticks). It counts as the DJ app's (crate::deckcues): one a deck moved or took off stays so
     let downbeat = settings.get("downbeat_cue").and_then(serde_json::Value::as_bool) == Some(true);
     let mut downbeat_cues = 0;
-    for (((song, r), app), m) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).zip(&found).zip(&moved) {
+    let (mut from_home, mut fetched, mut fetched_bytes, mut analysed_here) = (0, 0, 0u64, 0);
+    let mut keys = Vec::new();
+    for (song, r) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0) {
         match r {
-            Some(Ok(mut t)) => {
+            Some(Ok((mut t, via))) => {
+                from_home += usize::from(via.home == 1);
+                analysed_here += usize::from(via.home == 2);
+                fetched += usize::from(via.fetched > 0);
+                fetched_bytes += via.fetched;
                 if let Some(n) = crate::notes::of(&notes, &copies, &song.path) {
                     t.comment = crate::notes::comment(Some(&n), &t.comment);
                     noted += 1;
@@ -940,8 +1085,8 @@ pub fn export_set_for(
                         downbeat_cues += 1;
                     }
                 }
-                mp3_moved += usize::from(matches!(m, Some(std::borrow::Cow::Owned(_))));
-                match app.map(|(name, _)| name) {
+                mp3_moved += usize::from(via.moved);
+                match via.app.as_deref() {
                     Some("Traktor") => with_traktor += 1,
                     Some("Mixxx") => with_mixxx += 1,
                     Some("Serato") => with_serato += 1,
@@ -950,6 +1095,7 @@ pub fn export_set_for(
                     Some("Engine DJ") => with_engine += 1,
                     _ => {}
                 }
+                keys.push(crate::home::song_key(&song.path));
                 tracks.push(t);
             }
             Some(Err(e)) => errors.push((song.path.clone(), e)),
@@ -992,7 +1138,7 @@ pub fn export_set_for(
     let playlist = SourcePlaylist { id: playlist_id(name), name: name.to_string(), track_indices: (0..n).collect(), ..Default::default() };
     let _lock = lock_stick(stick)?;
     settle(stick)?;
-    song_ids(stick, &mut tracks)?;
+    song_ids(stick, &mut tracks, &keys)?;
     // cue points and loops saved on the decks stay (crate::deckcues)
     let deck_cues = crate::deckcues::before(stick, &mut tracks);
     // the MY SETTINGS a deck saved on this stick, kept for the next sticks; the deck settings
@@ -1003,7 +1149,7 @@ pub fn export_set_for(
     let options = ExportOptions {
         compatibility: convert,
         keep_unlisted: true,
-        cache: Some(&conversions),
+        cache: Some(conversions.cache()),
         db_id_override: Some(STICK_DB_ID),
         settings_files: &settings_files,
         ..Default::default()
@@ -1022,7 +1168,7 @@ pub fn export_set_for(
         let (done, total) = songs_done(p);
         progress(Progress { stage: p.stage.to_string(), done, total, current: p.title.clone() })
     });
-    let _ = conversions.prune(CONVERTED_KEEP);
+    drop(conversions);
     let report = match result {
         Ok(r) => r,
         Err(e) => {
@@ -1122,8 +1268,13 @@ pub fn export_set_for(
         downbeat_cues,
         deck_settings: settings_files.into_iter().map(|(n, _)| n).collect(),
         my_settings_taken,
+        from_home,
+        fetched,
+        fetched_bytes,
+        here: analysed_here,
         warnings: warnings_before
             .into_iter()
+            .chain((analysed_here > 0).then(|| format!("{} analysed on this computer, not with the home's analysis (the home couldn't be reached, or has another file of {}): {} beat grids and cue points may differ from a stick made at the home.", if analysed_here == 1 { "1 song was".to_string() } else { format!("{analysed_here} songs were") }, if analysed_here == 1 { "it" } else { "them" }, if analysed_here == 1 { "its" } else { "their" })))
             .chain(too_fine)
             .chain(engine_notes)
             .chain(report.warnings.iter()
@@ -2687,14 +2838,30 @@ mod tests {
         let file = tmp.path().join(".dubplate/rekordbox-ids.json");
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, format!(r#"{{"/b":{}}}"#, path_id("/a"))).unwrap();
+        let keys = |t: &[SourceTrack]| t.iter().map(|t| t.source_path.to_string_lossy().into_owned()).collect::<Vec<_>>();
         let mut t = vec![track("/a"), track("/b"), track("/a")];
-        song_ids(&st, &mut t).unwrap();
+        let k = keys(&t);
+        song_ids(&st, &mut t, &k).unwrap();
         assert_eq!(t[1].id, u64::from(path_id("/a")));
         assert!(t[0].id != 0 && t[0].id != t[1].id && t[0].id == t[2].id, "{:?}", t.iter().map(|t| t.id).collect::<Vec<_>>());
         // the same ids next time, from the file
         let mut again = vec![track("/b"), track("/a")];
-        song_ids(&st, &mut again).unwrap();
+        let k = keys(&again);
+        song_ids(&st, &mut again, &k).unwrap();
         assert_eq!((again[0].id, again[1].id), (t[1].id, t[0].id));
+        // known by its place in the music folder from now on: a stick made with the song at
+        // "/b" keeps its id when a guest sends it from anywhere else (its own copy, or one
+        // fetched from the home)
+        let place = "dubplate-music:/b".to_string();
+        let mut home = vec![track("/b")];
+        song_ids(&st, &mut home, std::slice::from_ref(&place)).unwrap();
+        let mut guest = vec![track("/somewhere/else/b")];
+        song_ids(&st, &mut guest, std::slice::from_ref(&place)).unwrap();
+        assert_eq!((home[0].id, guest[0].id), (t[1].id, t[1].id));
+        // a new song's id comes from its place, so it's the same whichever computer put it on
+        let mut new = vec![track("/x/c.flac")];
+        song_ids(&st, &mut new, &["dubplate-music:/c.flac".to_string()]).unwrap();
+        assert_eq!(new[0].id, u64::from(path_id("dubplate-music:/c.flac")));
         // ids are positive 32-bit numbers
         assert!((1..=0x7fff_ffff).contains(&path_id("")) && (1..=0x7fff_ffff).contains(&path_id("/x/y.flac")));
     }
@@ -3240,3 +3407,4 @@ mod tests {
         assert_eq!(list_backups(&st).len(), n);
     }
 }
+

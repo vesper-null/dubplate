@@ -1357,7 +1357,10 @@ fn export_cancellable_inner(
         let revision_changed = previous.as_ref().and_then(|m| m.generation.as_ref()).is_some_and(|g| {
             g.inputs.get(&track.source_path.to_string_lossy().into_owned()).is_some_and(|old| incremental::revision(&track.source_path).is_ok_and(|now| now != *old))
         });
-        if !revision_changed || track.source_unavailable || track.device.as_ref().is_some_and(|d| d.preserve) { continue; }
+        // dubplate: the same song read from another place (another computer's copy of it, or
+        // one fetched from the computer that made the stick) is checked by its contents too
+        let elsewhere = old.source != track.source_path.to_string_lossy() && std::fs::metadata(&track.source_path).is_ok_and(|m| m.len() == old.size);
+        if !(revision_changed || elsewhere) || track.source_unavailable || track.device.as_ref().is_some_and(|d| d.preserve) { continue; }
         progress(&ExportProgress { stage: "planning", done: index, total: tracks.len(), title: track.title.clone(), unit: "tracks", ..Default::default() });
         let hash = cache.map_or_else(|| file_hash_cancellable(&track.source_path, cancelled), |cache| cache.source_hash(&track.source_path, cancelled).map_err(std::io::Error::other));
         if let Ok(hash) = hash {

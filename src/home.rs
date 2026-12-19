@@ -65,6 +65,11 @@ pub fn start(lib: Arc<crate::library::Library>) {
     });
 }
 
+/// the library this dubplate serves, once the server has started
+pub fn library() -> Option<&'static Arc<crate::library::Library>> {
+    LIB.get()
+}
+
 /// the music folder (from Settings when the server isn't running: dubplate in a terminal)
 fn music_root() -> String {
     LIB.get().map(|l| l.root()).or_else(|| crate::discover::setting_str("music").map(|m| paths::abspath(&paths::expanduser(&m)))).unwrap_or_default()
@@ -460,7 +465,8 @@ pub fn serve_data(have: &str) -> Value {
             files.insert((*name).to_string(), json!({"ver": ver, "data": v}));
         }
     }
-    json!({"files": files})
+    // where the home's songs are: a stick made there before keeps its songs' ids by those paths
+    json!({"files": files, "root": root})
 }
 
 /// a guest saves one shared file: written when the home's copy is still the one the guest had
@@ -623,7 +629,48 @@ fn walk(v: &mut Value, f: &mut dyn FnMut(&str, bool) -> Option<String>) {
     }
 }
 
+/// a song as every computer knows it: its place in the music folder ("dubplate-music:/A/b.flac"),
+/// when it's in it (a guest without the song may have only that)
+pub fn song_token(path: &str) -> Option<String> {
+    if let Some(rel) = path.strip_prefix(TOKEN) {
+        let rel = rel.replace('\\', "/");
+        return (!rel.is_empty() && !rel.split('/').any(|p| p == "..")).then(|| format!("{TOKEN}{rel}"));
+    }
+    rel_of(path, &music_root()).map(|r| format!("{TOKEN}{r}"))
+}
+
+/// what a stick knows a song by (its id comes from it): its place in the music folder, the same
+/// on every computer; a song outside the music folder by its path
+pub fn song_key(path: &str) -> String {
+    song_token(path).unwrap_or_else(|| path.to_string())
+}
+
+/// what a stick made before knew the song by (`song_key`): its path at the home, where it was made
+pub fn older_keys(key: &str) -> Vec<String> {
+    let Some(rel) = key.strip_prefix(TOKEN) else { return Vec::new() };
+    let mut roots = vec![music_root()];
+    roots.extend(versions().get(HOME_ROOT).cloned());
+    let mut v: Vec<String> = Vec::new();
+    for r in roots.iter().filter(|r| !r.is_empty()) {
+        let sep = if r.contains('\\') && !r.contains('/') { "\\" } else { "/" };
+        v.push(format!("{}{sep}{}", r.trim_end_matches(['/', '\\']), rel.replace('/', sep)));
+    }
+    v
+}
+
+/// at the home: the file a song's place in the music folder names, as the home has it
+pub fn home_path(token: &str) -> Option<String> {
+    token.strip_prefix(TOKEN)?;
+    let mut v = Value::String(token.to_string());
+    let mut case = home_case();
+    from_rel(&mut v, &music_root(), &mut |p, _| case(p));
+    v.as_str().filter(|p| !p.starts_with(TOKEN)).map(String::from)
+}
+
 // --------------------------------------------------------------------------- the guest
+
+/// in the guest's versions.json: the home's music folder (not a file)
+const HOME_ROOT: &str = "home-music-folder";
 
 /// the home this computer uses (Settings → Home and guests)
 #[derive(Clone)]
@@ -667,12 +714,12 @@ pub fn read_string(name: &str) -> std::io::Result<String> {
     String::from_utf8(read(name)?).map_err(std::io::Error::other)
 }
 
-/// save one of dubplate's own files: on a guest, at the home (an error when it can't be reached
-/// or had a newer copy)
+/// save one of dubplate's own files: on a guest, at the home; while the home can't be reached,
+/// here, and at the home when it's back (see `flush`)
 pub fn write(name: &str, data: &[u8]) -> std::io::Result<()> {
     if SHARED.contains(&name) {
         if let Some(h) = guest() {
-            return put(&h, name, data).map_err(std::io::Error::other);
+            return save_shared(&h, name, data);
         }
     }
     let _ = std::fs::create_dir_all(paths::longp(&paths::data_dir()));
@@ -704,36 +751,106 @@ struct Status {
     reached: i64,
     error: Option<String>,
     sent: Option<(i64, usize)>,
+    /// since when the home can't be reached (0: it can): changes are kept here meanwhile
+    away: i64,
+    /// what was done with changes made while it was away that the home had changed too
+    merged: Vec<(i64, String)>,
 }
 
-static STATUS: Mutex<Status> = Mutex::new(Status { reached: 0, error: None, sent: None });
+static STATUS: Mutex<Status> = Mutex::new(Status { reached: 0, error: None, sent: None, away: 0, merged: Vec::new() });
+
+fn status() -> std::sync::MutexGuard<'static, Status> {
+    STATUS.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn status_after<T>(r: &Result<T, String>) {
-    let mut s = STATUS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut s = status();
     match r {
         Ok(_) => {
             s.reached = now();
             s.error = None;
+            s.away = 0;
         }
         Err(e) => s.error = Some(e.clone()),
     }
 }
 
+fn reached() {
+    let mut s = status();
+    s.reached = now();
+    s.away = 0;
+}
+
+fn went_away(why: &str) {
+    let mut s = status();
+    s.error = Some(why.to_string());
+    if s.away == 0 {
+        s.away = now();
+    }
+}
+
+/// the home can't be reached right now (it couldn't be, the last time it was asked)
+pub fn away() -> bool {
+    status().away != 0
+}
+
+/// `timeout` 0: no limit on the whole request (a song coming from the home), only on each wait
 fn agent(timeout: u64) -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout(Duration::from_secs(timeout)).redirects(0).build()
+    let b = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).redirects(0);
+    if timeout == 0 { b.timeout_read(Duration::from_secs(120)) } else { b.timeout(Duration::from_secs(timeout)) }.build()
+}
+
+/// why the home couldn't be asked; `away`: it can't be reached at all (not running, the tunnel
+/// or the network down), as opposed to answering something dubplate can't use
+pub struct Fail {
+    pub msg: String,
+    pub away: bool,
 }
 
 /// ask the home: its answer (dubplate's own errors included), or why it couldn't be asked
 fn call(h: &Home, method: &str, path: &str, body: Option<Body>) -> Result<Value, String> {
-    let mut r = agent(if matches!(body, Some(Body::Raw(_))) { 600 } else { 60 })
-        .request(method, &format!("{}{path}", h.url))
-        .set("User-Agent", &format!("dubplate/{}", crate::update::VERSION));
+    ask(h, method, path, body).map_err(|f| f.msg)
+}
+
+/// a request to the home, with the guest's credentials
+pub(crate) fn request(h: &Home, method: &str, path: &str, timeout: u64) -> ureq::Request {
+    let mut r = agent(timeout).request(method, &format!("{}{path}", h.url)).set("User-Agent", &format!("dubplate/{}", crate::update::VERSION));
     if !h.id.is_empty() {
         r = r.set("CF-Access-Client-Id", &h.id).set("CF-Access-Client-Secret", &h.secret);
     }
     if !h.key.is_empty() {
         r = r.set("X-Dubplate-Key", &h.key);
     }
+    r
+}
+
+/// what went wrong with a request to the home, said as the guest says it (`Ok`: one of
+/// dubplate's own errors, which the home answers as JSON)
+pub(crate) fn failed(h: &Home, e: ureq::Error) -> Result<Value, Fail> {
+    match e {
+        ureq::Error::Status(code, x) => {
+            if (300..400).contains(&code) {
+                return Err(Fail { msg: "Cloudflare Access turned dubplate away: check the service token's ID and secret, and that the Access application lets it in (a Service Auth rule).".into(), away: false });
+            }
+            match x.into_json::<Value>() {
+                Ok(v) if v.get("error").is_some() => Ok(v),
+                // Cloudflare's "the origin is down" pages: the home isn't running, or the tunnel
+                // (524: it answers, but took longer than Cloudflare waits)
+                _ if code == 524 => Err(Fail { msg: format!("{SLOW} (Cloudflare stopped waiting)"), away: false }),
+                _ => Err(Fail { msg: format!("the home's address answered {code}{}", if code == 502 || code == 530 { " (is the home running, and the tunnel up?)" } else { "" }), away: matches!(code, 502..=504 | 520..=530) }),
+            }
+        }
+        // reached, but its answer took too long (a song being analysed there)
+        ureq::Error::Transport(t) if t.kind() == ureq::ErrorKind::Io && t.to_string().contains("timed out") => Err(Fail { msg: SLOW.into(), away: false }),
+        e => Err(Fail { msg: format!("{} can't be reached ({})", h.url, e.to_string().split(": ").last().unwrap_or("no answer")), away: true }),
+    }
+}
+
+/// a request the home took, that took longer than the guest waits
+pub(crate) const SLOW: &str = "the home took too long to answer";
+
+fn ask(h: &Home, method: &str, path: &str, body: Option<Body>) -> Result<Value, Fail> {
+    let r = request(h, method, path, if matches!(body, Some(Body::Raw(_))) { 600 } else { 60 });
     let res = match body {
         None => r.call(),
         Some(Body::Json(v)) => r.send_json(v),
@@ -741,18 +858,28 @@ fn call(h: &Home, method: &str, path: &str, body: Option<Body>) -> Result<Value,
     };
     let resp = match res {
         Ok(x) => x,
-        Err(ureq::Error::Status(code, x)) => {
-            if (300..400).contains(&code) {
-                return Err("Cloudflare Access turned dubplate away: check the service token's ID and secret, and that the Access application lets it in (a Service Auth rule).".into());
-            }
-            match x.into_json::<Value>() {
-                Ok(v) if v.get("error").is_some() => return Ok(v),
-                _ => return Err(format!("the home's address answered {code}{}", if code == 502 || code == 530 { " (is the home running, and the tunnel up?)" } else { "" })),
-            }
-        }
-        Err(e) => return Err(format!("{} can't be reached ({})", h.url, e.to_string().split(": ").last().unwrap_or("no answer"))),
+        Err(e) => return failed(h, e),
     };
-    resp.into_json::<Value>().map_err(|_| format!("{} answered with something that isn't dubplate (a Cloudflare page? check the address and the service token)", h.url))
+    resp.into_json::<Value>().map_err(|_| Fail { msg: format!("{} answered with something that isn't dubplate (a Cloudflare page? check the address and the service token)", h.url), away: false })
+}
+
+/// ask the home (JSON in, JSON out), dubplate's own errors as errors; `timeout` 0: wait as
+/// long as the home keeps sending
+pub(crate) fn ask_json(h: &Home, path: &str, body: Value, timeout: u64) -> Result<Value, Fail> {
+    let v = match request(h, "POST", path, timeout).send_json(body) {
+        Ok(r) => r.into_json::<Value>().map_err(|_| Fail { msg: format!("{} answered with something that isn't dubplate (a Cloudflare page? check the address and the service token)", h.url), away: false }),
+        Err(e) => failed(h, e),
+    };
+    let v = v.and_then(|v| match home_error(&v) {
+        Some(msg) => Err(Fail { msg, away: false }),
+        None => Ok(v),
+    });
+    match &v {
+        Ok(_) => reached(),
+        Err(f) if f.away => went_away(&f.msg),
+        Err(_) => {}
+    }
+    v
 }
 
 enum Body {
@@ -761,7 +888,7 @@ enum Body {
 }
 
 /// dubplate's errors from the home, said as the guest says them
-fn home_error(v: &Value) -> Option<String> {
+pub(crate) fn home_error(v: &Value) -> Option<String> {
     let e = v.get("error")?.as_str().unwrap_or("it went wrong");
     Some(if v.get("unpaired").is_some() { "The home doesn't know this computer any more (it was unpaired there): pair it again.".into() } else { format!("The home says: {e}") })
 }
@@ -782,7 +909,7 @@ fn apply(files: &Map<String, Value>, vers: &mut HashMap<String, String>) -> Resu
             let _ = std::fs::remove_file(paths::longp(&file));
         } else {
             // a key is how the guest looks a song up (in lower case on Windows)
-            from_rel(&mut data, &root, &mut |p, key| if key { paths::normcase(&p) } else { p });
+            guest_form(&mut data, &root);
             paths::write_private(&file, &serde_json::to_vec(&data).unwrap_or_default()).map_err(|e| format!("Couldn't keep the home's {name} ({e})."))?;
         }
         vers.insert(name.clone(), ver);
@@ -791,53 +918,329 @@ fn apply(files: &Map<String, Value>, vers: &mut HashMap<String, String>) -> Resu
     Ok(n)
 }
 
-/// fetch what changed at the home since the last time: how many files
+/// send what was changed here while the home was away, then fetch what changed at the home
+/// since the last time: how many files came
 pub fn sync() -> Result<usize, String> {
     let Some(h) = guest() else { return Ok(0) };
     let _g = MIRROR_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let mut vers = versions();
-    let have: Vec<String> = SHARED.iter().map(|n| format!("{n}:{}", vers.get(*n).map_or("", String::as_str))).collect();
-    let r = call(&h, "GET", &format!("/api/home/data?have={}", have.join(",")), None).and_then(|v| match home_error(&v) {
-        Some(e) => Err(e),
-        None => apply(v.get("files").and_then(Value::as_object).unwrap_or(&Map::new()), &mut vers),
+    let mut errors = Vec::new();
+    let r = flush(&h, &mut vers, &mut errors).and_then(|()| {
+        let have: Vec<String> = SHARED.iter().map(|n| format!("{n}:{}", vers.get(*n).map_or("", String::as_str))).collect();
+        let v = ask(&h, "GET", &format!("/api/home/data?have={}", have.join(",")), None)?;
+        if let Some(msg) = home_error(&v) {
+            return Err(Fail { msg, away: false });
+        }
+        // a file with changes that didn't reach the home yet keeps them
+        let waiting = pending();
+        let mut files = v.get("files").and_then(Value::as_object).cloned().unwrap_or_default();
+        files.retain(|k, _| !waiting.contains_key(k));
+        if let Some(r) = v.get("root").and_then(Value::as_str).filter(|r| !r.is_empty()) {
+            vers.insert(HOME_ROOT.into(), r.to_string());
+        }
+        apply(&files, &mut vers).map_err(|msg| Fail { msg, away: false })
     });
     if r.is_ok() {
         save_versions(&vers);
     }
-    status_after(&r);
+    match &r {
+        Ok(_) if !errors.is_empty() => {
+            reached();
+            status().error = Some(format!("Changes made while the home was away weren't taken: {}", errors.join("; ")));
+        }
+        Ok(_) => status_after(&Ok::<(), String>(())),
+        Err(f) if f.away => went_away(&f.msg),
+        Err(f) => status().error = Some(f.msg.clone()),
+    }
+    r.map_err(|f| f.msg)
+}
+
+/// a guest saves a shared file: at the home, or here while the home can't be reached
+fn save_shared(h: &Home, name: &str, data: &[u8]) -> std::io::Result<()> {
+    let v: Value = serde_json::from_slice(data).map_err(std::io::Error::other)?;
+    // a file with changes still waiting for the home is changed here too (they go together)
+    if !away() && !pending().contains_key(name) {
+        match put(h, name, &v) {
+            Ok(()) => return Ok(()),
+            Err(f) if !f.away => return Err(std::io::Error::other(format!("not saved at the home: {}", f.msg))),
+            Err(_) => {}
+        }
+    }
+    keep_here(name, data)?;
+    if !away() {
+        // the home answers again: send it now rather than at the next fetch
+        std::thread::spawn(|| {
+            let _ = sync();
+        });
+    }
+    Ok(())
+}
+
+fn put(h: &Home, name: &str, v: &Value) -> Result<(), Fail> {
+    let _g = MIRROR_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut vers = versions();
+    let base_ver = vers.get(name).cloned().unwrap_or_default();
+    let r = send(h, name, v, &base_ver, &mirror_value(name), &mut vers, false);
+    match &r {
+        Ok(()) => status_after(&Ok::<(), String>(())),
+        Err(f) if f.away => went_away(&f.msg),
+        Err(f) => status().error = Some(f.msg.clone()),
+    }
     r
 }
 
-fn put(h: &Home, name: &str, data: &[u8]) -> Result<(), String> {
-    let v: Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
-    let _g = MIRROR_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut vers = versions();
-    let mut sent = v;
-    to_rel(&mut sent, &music_root());
-    let base = vers.get(name).cloned().unwrap_or_default();
-    let r = call(h, "POST", "/api/home/data", Some(Body::Json(json!({"name": name, "base": base, "data": sent}))));
-    let r = r.and_then(|a| {
+/// what the guest keeps of one of the home's files (null: nothing)
+fn mirror_value(name: &str) -> Value {
+    std::fs::read(paths::longp(&mirror_file(name))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
+}
+
+/// a file from the home as the guest keeps it: songs inside its own music folder, and a song's
+/// key as the guest looks it up (in lower case on Windows)
+fn guest_form(v: &mut Value, root: &str) {
+    from_rel(v, root, &mut |p, key| if key { paths::normcase(&p) } else { p });
+}
+
+/// Send a file changed here to the home. `base_ver` and `base` are the home's copy it was
+/// changed from. When the home's copy changed meanwhile too, both changes are kept (`merge`) and
+/// that is sent instead. What the guest keeps afterwards is what the home has.
+fn send(h: &Home, name: &str, ours: &Value, base_ver: &str, base: &Value, vers: &mut HashMap<String, String>, away_change: bool) -> Result<(), Fail> {
+    let root = music_root();
+    let post = |data: &Value, base: &str| -> Result<Value, Fail> {
+        let mut sent = data.clone();
+        to_rel(&mut sent, &root);
+        let a = ask(h, "POST", "/api/home/data", Some(Body::Json(json!({"name": name, "base": base, "data": sent}))))?;
+        match home_error(&a) {
+            Some(e) if a.get("conflict").is_none() => Err(Fail { msg: e, away: false }),
+            _ => Ok(a),
+        }
+    };
+    let mut a = post(ours, base_ver)?;
+    let mut kept = ours.clone();
+    if a.get("conflict").is_some() {
+        let mut theirs = a.get("data").cloned().unwrap_or(Value::Null);
+        guest_form(&mut theirs, &root);
+        let (merged, said) = merge(name, base, ours, &theirs, &my_name());
+        let ver = a.get("ver").and_then(Value::as_str).unwrap_or("").to_string();
+        // a save made now that crosses a change of the same thing on another computer: the
+        // home's is kept, and you do it again (only changes made while the home was away are
+        // kept twice)
+        if !away_change && !said.is_empty() {
+            let _ = paths::write_private(&mirror_file(name), &serde_json::to_vec(&theirs).unwrap_or_default());
+            vers.insert(name.to_string(), ver);
+            save_versions(vers);
+            return Err(Fail { msg: "the home had a newer copy (changed on another computer meanwhile). dubplate has that one now: do it again".into(), away: false });
+        }
+        a = if merged == theirs { json!({ "ver": ver }) } else { post(&merged, &ver)? };
         if a.get("conflict").is_some() {
-            // the home's newer copy is kept here now, so doing it again works
-            let mut one = Map::new();
-            one.insert(name.to_string(), json!({"ver": a["ver"], "data": a["data"]}));
-            apply(&one, &mut vers)?;
-            save_versions(&vers);
-            return Err("the home had a newer copy (changed on another computer meanwhile). dubplate has that one now: do it again".into());
+            return Err(Fail { msg: "the home's copy changed again while dubplate was sending this; it tries again in a moment".into(), away: false });
         }
-        if let Some(e) = home_error(&a) {
-            return Err(e);
-        }
-        let _ = std::fs::create_dir_all(paths::longp(&paths::join(&paths::data_dir(), MIRROR)));
-        paths::write_private(&mirror_file(name), data).map_err(|e| e.to_string())?;
-        vers.insert(name.to_string(), a.get("ver").and_then(Value::as_str).unwrap_or("").to_string());
-        save_versions(&vers);
-        Ok(())
-    });
-    if !matches!(&r, Err(e) if e.contains("newer copy")) {
-        status_after(&r);
+        kept = merged;
+        let mut s = status();
+        s.merged.extend(said.into_iter().map(|m| (now(), m)));
+        let n = s.merged.len();
+        s.merged.drain(..n.saturating_sub(10));
     }
-    r.map_err(|e| format!("not saved at the home: {e}"))
+    let _ = std::fs::create_dir_all(paths::longp(&paths::join(&paths::data_dir(), MIRROR)));
+    paths::write_private(&mirror_file(name), &serde_json::to_vec(&kept).unwrap_or_default()).map_err(|e| Fail { msg: e.to_string(), away: false })?;
+    vers.insert(name.to_string(), a.get("ver").and_then(Value::as_str).unwrap_or("").to_string());
+    save_versions(vers);
+    Ok(())
+}
+
+// ------------------------------------------------ changes made while the home was away
+
+/// files changed here while the home couldn't be reached: {name: the version of the home's copy
+/// they were changed from}. That copy is kept beside them (`base_file`) until they're sent.
+fn pending() -> HashMap<String, String> {
+    std::fs::read(paths::longp(&mirror_file("waiting.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn save_pending(p: &HashMap<String, String>) -> std::io::Result<()> {
+    paths::write_atomic(&mirror_file("waiting.json"), &serde_json::to_vec(p).unwrap_or_default())
+}
+
+fn base_file(name: &str) -> String {
+    mirror_file(&format!("before-{name}"))
+}
+
+/// keep a change here, for the home when it's back
+fn keep_here(name: &str, data: &[u8]) -> std::io::Result<()> {
+    let _g = MIRROR_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    std::fs::create_dir_all(paths::longp(&paths::join(&paths::data_dir(), MIRROR)))?;
+    let mut p = pending();
+    if !p.contains_key(name) {
+        // the home's copy this is a change of: what changed where is told from it later
+        let before = std::fs::read(paths::longp(&mirror_file(name))).unwrap_or_else(|_| b"null".to_vec());
+        paths::write_private(&base_file(name), &before)?;
+        p.insert(name.to_string(), versions().get(name).cloned().unwrap_or_default());
+        save_pending(&p)?;
+    }
+    paths::write_private(&mirror_file(name), data)
+}
+
+/// send the changes made while the home was away (with MIRROR_LOCK held). Stops at the first
+/// that finds it still away; what the home turned down stays here, said in `errors`.
+fn flush(h: &Home, vers: &mut HashMap<String, String>, errors: &mut Vec<String>) -> Result<(), Fail> {
+    let mut p = pending();
+    let names: Vec<String> = p.keys().cloned().collect();
+    for name in names {
+        let base: Value = std::fs::read(paths::longp(&base_file(&name))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+        let ours = mirror_value(&name);
+        match send(h, &name, &ours, &p[&name], &base, vers, true) {
+            Ok(()) => {}
+            Err(f) if f.away => return Err(f),
+            // the home's copy changed again meanwhile: the next fetch tries again
+            Err(f) if f.msg.contains("changed again") => continue,
+            // turned down: kept aside, and this computer takes the home's copy again
+            Err(f) => {
+                let aside = paths::join(&paths::data_dir(), &format!("not-taken-{}-{}", now(), name));
+                let _ = paths::write_private(&aside, &serde_json::to_vec(&ours).unwrap_or_default());
+                errors.push(format!("{}: {} (what was changed here is kept in {aside})", what_file(&name), f.msg));
+                vers.remove(&name);
+                save_versions(vers);
+            }
+        }
+        p.remove(&name);
+        save_pending(&p).map_err(|e| Fail { msg: e.to_string(), away: false })?;
+        let _ = std::fs::remove_file(paths::longp(&base_file(&name)));
+    }
+    Ok(())
+}
+
+/// a shared file as the user knows it
+fn what_file(name: &str) -> &'static str {
+    match name {
+        "my-sets.json" => "Your sets",
+        "sets.json" => "sets copied",
+        "picks.json" => "picks",
+        "changes.json" => "Recent changes",
+        "notes.json" => "notes on songs",
+        "deck-settings.json" => "deck settings",
+        "bpm-fixes.json" => "BPM fixes",
+        _ => "settings",
+    }
+}
+
+/// The changes made here and the changes made at the home to one file, both kept. `base` is
+/// the home's copy both started from. A part changed on one side takes that side's change. A
+/// set built in Set changed on both sides is kept twice, this computer's under a name that says
+/// so; anything else changed on both sides keeps the home's, and that is said too. Never merged
+/// silently: what's said comes back with it.
+pub(crate) fn merge(name: &str, base: &Value, ours: &Value, theirs: &Value, here: &str) -> (Value, Vec<String>) {
+    let field = match name {
+        "my-sets.json" | "changes.json" => Some("id"),
+        "sets.json" => Some("dest"),
+        _ => None,
+    };
+    let mut said = Vec::new();
+    let mut lost = 0usize;
+    let out = if let Some(field) = field {
+        // the parts are a list's items, told apart by their id (a copied set by where it went);
+        // when they were saved isn't a change by itself
+        let list = |v: &Value| -> Vec<(String, Value)> { v.as_array().map(|a| a.iter().filter_map(|x| Some((x.get(field)?.as_str()?.to_string(), x.clone()))).collect()).unwrap_or_default() };
+        let (b, o, t) = (list(base), list(ours), list(theirs));
+        let find = |l: &[(String, Value)], k: &str| l.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone());
+        let bare = |v: &Option<Value>| {
+            v.clone().map(|mut v| {
+                if let Some(m) = v.as_object_mut() {
+                    m.remove("at");
+                }
+                v
+            })
+        };
+        let mut keys: Vec<String> = t.iter().map(|(k, _)| k.clone()).collect();
+        keys.extend(o.iter().map(|(k, _)| k.clone()).filter(|k| !t.iter().any(|(x, _)| x == k)));
+        let mut out = Vec::new();
+        let set_name = |v: &Value| v.get("name").and_then(Value::as_str).unwrap_or("A set").to_string();
+        for k in keys {
+            let (bv, ov, tv) = (find(&b, &k), find(&o, &k), find(&t, &k));
+            let (bb, ob, tb) = (bare(&bv), bare(&ov), bare(&tv));
+            if ob == tb || ob == bb {
+                out.extend(tv);
+                continue;
+            }
+            if tb == bb {
+                out.extend(ov);
+                continue;
+            }
+            match (ov, tv) {
+                (Some(o), Some(t)) if name == "my-sets.json" => {
+                    let copy = format!("{} (changed on {here})", set_name(&o));
+                    said.push(format!("“{}” was changed here and at the home while the home was away: both are kept, this computer's as “{copy}”.", set_name(&o)));
+                    let mut c = o;
+                    c["id"] = json!(format!("{k}-{:x}", now()));
+                    c["name"] = json!(copy);
+                    out.push(t);
+                    out.push(c);
+                }
+                (Some(o), Some(t)) if name == "sets.json" => {
+                    let at = |v: &Value| v.get("at").and_then(Value::as_u64).unwrap_or(0);
+                    out.push(if at(&o) > at(&t) { o } else { t });
+                }
+                (Some(_), Some(t)) => {
+                    lost += 1;
+                    out.push(t);
+                }
+                // deleted on one side, changed on the other: kept, changed
+                (Some(o), None) => {
+                    if name == "my-sets.json" {
+                        said.push(format!("“{}” was deleted at the home and changed here: it's kept.", set_name(&o)));
+                    }
+                    out.push(o);
+                }
+                (None, Some(t)) => {
+                    if name == "my-sets.json" {
+                        said.push(format!("“{}” was deleted here and changed at the home: it's kept.", set_name(&t)));
+                    }
+                    out.push(t);
+                }
+                (None, None) => {}
+            }
+        }
+        if name == "changes.json" {
+            out.sort_by_key(|c| std::cmp::Reverse(c.get("at").and_then(Value::as_i64).unwrap_or(0)));
+        }
+        Value::Array(out)
+    } else {
+        match (ours.as_object(), theirs.as_object()) {
+            (Some(o), Some(t)) => {
+                let empty = Map::new();
+                let b = base.as_object().unwrap_or(&empty);
+                let mut out = Map::new();
+                for k in t.keys().chain(o.keys().filter(|k| !t.contains_key(*k))) {
+                    let (bv, ov, tv) = (b.get(k), o.get(k), t.get(k));
+                    let v = if ov == tv || ov == bv {
+                        tv
+                    } else if tv == bv {
+                        ov
+                    } else {
+                        lost += 1;
+                        tv.or(ov)
+                    };
+                    if let Some(v) = v {
+                        out.insert(k.clone(), v.clone());
+                    }
+                }
+                Value::Object(out)
+            }
+            // the home has none: this computer's
+            (Some(_), None) if theirs.is_null() => ours.clone(),
+            _ => {
+                lost += 1;
+                theirs.clone()
+            }
+        }
+    };
+    if lost > 0 {
+        said.push(format!(
+            "{} to {} {} made here and at the home while it was away: the home's {} kept.",
+            if lost == 1 { "A change".to_string() } else { format!("{lost} changes") },
+            what_file(name),
+            if lost == 1 { "was" } else { "were" },
+            if lost == 1 { "is" } else { "are" }
+        ));
+    }
+    (out, said)
 }
 
 /// the last shared setting that couldn't be saved at the home (taken: asked again, it's gone)
@@ -913,7 +1316,7 @@ pub fn leave() {
     }
     let _g = MIRROR_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let _ = std::fs::remove_dir_all(paths::longp(&paths::join(&paths::data_dir(), MIRROR)));
-    *STATUS.lock().unwrap_or_else(PoisonError::into_inner) = Status::default();
+    *status() = Status::default();
 }
 
 /// send this computer's Traktor collection to the home, when it changed since it was last sent
@@ -933,7 +1336,7 @@ pub fn send_collection(always: bool) -> Result<usize, String> {
     });
     if let Ok(n) = r {
         crate::discover::save_setting("home_sent_nml", Value::from(stamp));
-        STATUS.lock().unwrap_or_else(PoisonError::into_inner).sent = Some((now(), n));
+        status().sent = Some((now(), n));
     }
     status_after(&r);
     r
@@ -942,8 +1345,17 @@ pub fn send_collection(always: bool) -> Result<usize, String> {
 /// Settings → Home and guests, on a guest
 pub fn guest_view() -> Option<Value> {
     let h = guest()?;
-    let s = STATUS.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    Some(json!({"url": h.url, "token": !h.id.is_empty(), "reached": s.reached, "error": s.error, "sent": s.sent, "files": versions().values().filter(|v| !v.is_empty()).count()}))
+    let s = status().clone();
+    let mut waiting: Vec<&str> = pending().keys().map(|n| what_file(n)).collect();
+    waiting.sort_unstable();
+    let vers = versions();
+    let files = SHARED.iter().filter(|n| vers.get(**n).is_some_and(|x| !x.is_empty())).count();
+    Some(json!({
+        "url": h.url, "token": !h.id.is_empty(), "reached": s.reached, "error": s.error, "sent": s.sent,
+        "files": files,
+        "away": s.away, "waiting": waiting, "merged": s.merged,
+        "songs": crate::homesongs::guest_view(),
+    }))
 }
 
 #[cfg(test)]
@@ -1064,6 +1476,48 @@ mod tests {
         assert!(store(ACCESS_FILE, "", json!({})).get("error").is_some());
         assert!(serve_data("")["files"].get(ACCESS_FILE).is_none());
         std::env::remove_var("LOCALAPPDATA");
+    }
+
+    #[test]
+    fn changes_made_on_both_sides_are_both_kept() {
+        let set = |id: &str, name: &str, songs: &[&str], at: u64| json!({"id": id, "name": name, "at": at, "songs": songs.iter().map(|p| json!({"path": p})).collect::<Vec<_>>()});
+        let base = json!([set("a", "Friday", &["x"], 1), set("b", "Saturday", &["y"], 1), set("c", "Old", &["z"], 1), set("d", "Gone", &["w"], 1)]);
+        // here (away from the home): Friday changed, Old deleted, a new set; Saturday saved
+        // again unchanged (only its time differs)
+        let ours = json!([set("a", "Friday", &["x", "x2"], 5), set("b", "Saturday", &["y"], 6), set("d", "Gone", &["w"], 1), set("e", "New here", &[], 5)]);
+        // at the home meanwhile: Friday changed too, Saturday changed, Gone deleted
+        let theirs = json!([set("a", "Friday", &["x", "x3"], 4), set("b", "Saturday", &["y", "y2"], 4), set("c", "Old", &["z"], 1)]);
+        let (m, said) = merge("my-sets.json", &base, &ours, &theirs, "LAPTOP");
+        let names: Vec<&str> = m.as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["Friday", "Friday (changed on LAPTOP)", "Saturday", "New here"], "{m}");
+        let a = m.as_array().unwrap();
+        assert_eq!(a[0]["songs"].as_array().unwrap().len(), 2);
+        assert_eq!(a[0]["songs"][1]["path"], "x3"); // the home's Friday
+        assert_eq!(a[1]["songs"][1]["path"], "x2"); // and this computer's, beside it
+        assert_ne!(a[1]["id"], "a");
+        assert_eq!(a[2]["songs"][1]["path"], "y2"); // changed at the home only: the home's
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains("both are kept"));
+        // anything else: each side's own changes, the home's where both changed the same thing
+        let base = json!({"k1": 1, "k2": 2, "k3": 3, "k4": 4});
+        let ours = json!({"k1": 10, "k2": 2, "k3": 30, "k5": 5});
+        let theirs = json!({"k1": 1, "k2": 20, "k3": 31, "k4": 4, "k6": 6});
+        let (m, said) = merge("notes.json", &base, &ours, &theirs, "LAPTOP");
+        assert_eq!(m, json!({"k1": 10, "k2": 20, "k3": 31, "k5": 5, "k6": 6}));
+        assert_eq!(said, ["A change to notes on songs was made here and at the home while it was away: the home's is kept."]);
+        // a file the home doesn't have: this computer's
+        assert_eq!(merge("picks.json", &Value::Null, &json!({"p": 1}), &Value::Null, "L").0, json!({"p": 1}));
+        // Recent changes: both sides' entries, newest first
+        let (m, _) = merge("changes.json", &json!([{"id": "1", "at": 1}]), &json!([{"id": "3", "at": 3}, {"id": "1", "at": 1}]), &json!([{"id": "2", "at": 2}, {"id": "1", "at": 1}]), "L");
+        assert_eq!(m, json!([{"id": "3", "at": 3}, {"id": "2", "at": 2}, {"id": "1", "at": 1}]));
+    }
+
+    #[test]
+    fn songs_are_known_by_their_place() {
+        assert_eq!(song_token("dubplate-music:/A\\b.flac").as_deref(), Some("dubplate-music:/A/b.flac"));
+        assert_eq!(song_token("dubplate-music:/../x"), None);
+        assert_eq!(song_key("dubplate-music:/A/B.flac"), "dubplate-music:/A/B.flac");
+        assert_eq!(song_key("/not/in/the/music/folder.flac"), "/not/in/the/music/folder.flac");
     }
 
     #[test]

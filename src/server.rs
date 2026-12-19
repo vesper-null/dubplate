@@ -642,6 +642,12 @@ fn access(path: &str, b: &Value, here: bool, owner: bool) -> Value {
         }
         "/api/guest/sync" => crate::home::sync().map_or_else(|e| json!({"error": e}), |n| json!({"files": n})),
         "/api/guest/send" => crate::home::send_collection(true).map_or_else(|e| json!({"error": e}), |n| json!({"songs": n})),
+        // songs this computer doesn't have: as they are at the home, or as MP3 320s
+        "/api/guest/songs" => {
+            crate::discover::save_setting("home_songs", Value::from(if b.get("mp3").and_then(Value::as_bool) == Some(true) { "mp3" } else { "original" }));
+            json!({"ok": true})
+        }
+        "/api/guest/songs/clear" => done(crate::homesongs::clear()),
         _ => json!({"error": "not found"}),
     }
 }
@@ -658,6 +664,16 @@ fn guest_request(mut req: tiny_http::Request, guest: Option<crate::home::Guest>,
         return;
     }
     let post = *req.method() == Method::Post;
+    // a song for a guest's stick (it doesn't have it): the file itself, or as the stick takes it
+    if !post && path == "/api/home/song" {
+        let q = query(url);
+        let get = |k: &str| q.get(k).map_or("", String::as_str);
+        let _ = match crate::homesongs::song_file(get("song"), get("form")) {
+            Ok(f) => req.respond(Response::from_file(f).with_header(Header::from_bytes("Content-Type", "application/octet-stream").unwrap())),
+            Err(e) => req.respond(json_response(404, &json!({ "error": e }))),
+        };
+        return;
+    }
     let mut body = Vec::new();
     if post && req.as_reader().take(512 << 20).read_to_end(&mut body).is_err() {
         let _ = req.respond(json_response(400, &json!({"error": "bad request"})));
@@ -670,6 +686,8 @@ fn guest_request(mut req: tiny_http::Request, guest: Option<crate::home::Guest>,
             crate::home::store(s(&b, "name"), s(&b, "base"), b.get("data").cloned().unwrap_or(Value::Null))
         }
         (true, "/api/home/collection") => crate::home::take_collection(&g, &body),
+        (true, "/api/home/track") => crate::homesongs::serve_track(&serde_json::from_slice(&body).unwrap_or(json!({}))),
+        (true, "/api/home/songs") => crate::homesongs::serve_songs(&serde_json::from_slice(&body).unwrap_or(json!({}))),
         (true, "/api/home/bye") => crate::home::unpair(&g.id).map_or_else(|e| json!({"error": e}), |_| json!({"ok": true})),
         _ => {
             let _ = req.respond(json_response(403, &json!({"error": "A guest only reads and saves through the home."})));
@@ -1027,7 +1045,7 @@ fn play(ctx: &Ctx, req: tiny_http::Request, p: &str) {
     let _ = req.respond(resp);
 }
 
-fn decode_b64(s: &str) -> Vec<u8> {
+pub(crate) fn decode_b64(s: &str) -> Vec<u8> {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut val = [255u8; 256];
     for (i, c) in T.iter().enumerate() {
@@ -1438,11 +1456,13 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     }
                     let traktor = apps.iter().find(|(n, _)| *n == "Traktor");
                     // BPM, key and loudness of the songs found, where they're analysed
-                    let facts: serde_json::Map<String, Value> = results
+                    let mut facts: serde_json::Map<String, Value> = results
                         .iter()
                         .filter_map(|r| r.file.as_ref())
                         .filter_map(|f| Some((f.path.clone(), serde_json::to_value(crate::analysis::facts_of(&f.path)?).ok()?)))
                         .collect();
+                    // on a guest: songs it doesn't have, at the home (crate::homesongs)
+                    crate::homesongs::fill_missing(&mut results, &reqs, &mut facts);
                     // what the DJ app knows of each song: colour, hype (puppi3's), genre, stars
                     let dj: serde_json::Map<String, Value> = results
                         .iter()
@@ -3065,6 +3085,14 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
             .map(|(k, src)| json!({"src": src, "rel": paths::relpath(&src, &f), "n": k + 1}))
             .collect()
     });
+    // on a guest, songs only the home has: only rekordbox sticks fetch them (yet)
+    let guest = crate::home::guest().is_some();
+    let at_home = folder_items.is_none()
+        && guest
+        && b.get("items").and_then(Value::as_array).into_iter().flatten().filter_map(|it| it.get("src")?.as_str()).filter(|src| !paths::isfile(src) && crate::home::song_token(src).is_some()).count() > 0;
+    if at_home {
+        return json!({"error": "Some of these songs are only at the home (“at the home”): a rekordbox stick fetches them from there, but a copy to a folder or a plain stick takes only songs on this computer. Untick them, or copy at the home."});
+    }
     // each song, and whether it's only for the playlist ("keep": copied there on an earlier run)
     let listed: Vec<(Item, bool)> = folder_items
         .as_ref()
@@ -3305,6 +3333,7 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         return json!({"error": "Unknown Engine DJ version."});
     }
     // the songs: ticked in a set, or every song in a folder
+    let guest = crate::home::guest().is_some();
     let folder_items: Option<Vec<Value>> = Some(s(b, "folder").trim()).filter(|f| !f.is_empty()).map(|f| {
         let f = paths::abspath(&paths::expanduser(f));
         crate::sticks::folder_songs(&f, 5000).into_iter().map(|src| json!({"src": src, "rel": paths::relpath(&src, &f)})).collect()
@@ -3316,8 +3345,10 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
             a.iter()
                 .filter_map(|it| {
                     let src = it.get("src")?.as_str()?.to_string();
-                    let src = if ctx.local_only { Some(src) } else { library_file(ctx, &src) };
-                    let src = src.filter(|s| paths::isfile(s))?;
+                    // on a guest, a song of the music folder it doesn't have comes from the home
+                    let at_home = guest && !paths::isfile(&src) && crate::home::song_token(&src).is_some();
+                    let src = if at_home || ctx.local_only { Some(src) } else { library_file(ctx, &src) };
+                    let src = src.filter(|s| at_home || paths::isfile(s))?;
                     let rel = it.get("rel").and_then(Value::as_str).unwrap_or_else(|| paths::basename(&src)).to_string();
                     // dubplate's reading of the file name, for songs without tags
                     let t = crate::library::parse_track(src.clone(), rel, 0);
