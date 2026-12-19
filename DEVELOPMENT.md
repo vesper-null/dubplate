@@ -69,21 +69,32 @@ cargo build --release  # target/release/dubplate
   the README's links, the guide's own link in `tools/make-guide.py`, the image name in
   `Dockerfile`'s label and `.github/workflows/docker.yml`, and this line. Copies from
   before 1.0.0-rc.1 ask the old home, which is gone: they need one download by hand.
-- **Releases.** Bump the version in `Cargo.toml`, add its notes to `CHANGELOG.md` (the
-  updater shows them), then:
+- **Releases.** Bump the version in `Cargo.toml` (and run `cargo build` once, for
+  `Cargo.lock`), add its notes to `CHANGELOG.md` under `## <version>` (the updater shows them),
+  commit, push to GitHub's `main`, then from this computer:
 
   ```
-  git tag v1.0.0-rc.1 && git push origin v1.0.0-rc.1
+  sh tools/release.sh
   ```
 
-  The release gets the programs (Windows, Mac, Linux: what the updater downloads), the Windows
-  and Mac zips with the guide (`tools/make-mac-app.sh` makes the Mac app), `dubplate-guide.html`,
-  and a `SHA256SUMS` file the updater checks downloads against. The same tag has
-  `.github/workflows/docker.yml` push the Docker image (below), on Linux only, so it never waits
-  for a Mac.
-  Alpha, beta and rc tags (anything with a `-`) are published as **pre-releases**: only test
-  copies (alpha, beta or rc) are offered them. A plain tag (`v1.0.0`) is a regular release, offered
-  to everyone.
+  In one go it builds the Windows, Mac and Linux programs from that commit (the three
+  `tools/build-*.sh`, each tested), packs the Windows and Mac zips with the guide, writes
+  `SHA256SUMS` (the updater checks downloads against it), shows what it will publish and asks,
+  tags the commit, publishes the release with the version's notes, and downloads every file back
+  from GitHub to check it arrived the same. The tag has `.github/workflows/docker.yml` build and
+  push the Docker image (below); the script waits for it, pulls it and checks it answers as the
+  new version. The files stay in `dist/<version>/`. GitHub Actions' own build (`build.yml`) still
+  tests each push on real Windows, Linux and Mac machines but no longer publishes: GitHub's Macs
+  stopped starting for this repository in December 2026.
+  Alpha, beta and rc versions (anything with a `-`) are published as **pre-releases**: only test
+  copies (alpha, beta or rc) are offered them. A plain version (`1.0.0`) is a regular release,
+  offered to everyone.
+- **Local builds.** `sh tools/build-windows.sh --test`, `sh tools/build-macos.sh` and
+  `sh tools/build-linux.sh --test` build the last commit for each system in Docker (no Windows
+  machine or Mac needed): `windows/dubplate.exe` (tested under Wine), `mac/dubplate.app` and
+  `mac/dubplate-macos.zip` (checked with `tools/macho-check.py`), `linux/dubplate-linux-x86_64`
+  (static, tested). `--install` on the Linux build also makes it this computer's
+  `~/.local/bin/dubplate`.
 - **dubplate in Docker** (a home server). `Dockerfile` puts the static Linux build and ffmpeg
   on Alpine; `.github/workflows/docker.yml` builds it for each version tag, checks it starts and
   answers, and pushes `ghcr.io/vesper-null/dubplate:<version>` (and `:latest` for a full

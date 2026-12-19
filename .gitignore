@@ -6,4 +6,5 @@ dist/
 *.spec
 windows/
 mac/
+linux/
 target/

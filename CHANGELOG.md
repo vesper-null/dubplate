@@ -84,6 +84,19 @@ Each version's notes are shown in dubplate's update card before you install it.
   name that says so, never merged silently. Sticks are still made from the songs and analyses
   fetched before. A save that crosses a change made on another computer a moment before keeps
   both sides' changes when they're to different things, instead of asking you to do it again.
+- **Copy a problem report** (Settings → Updates): the version, your system, your settings and
+  the last problems dubplate noted, ready to paste into a message or a GitHub issue. Problems are
+  now also kept in `problems.log` in the cache folder, so a report made after a restart or a
+  crash still has them. Passwords, keys and the home's address are left out; nothing is sent by
+  itself.
+- **"Not tried yet"** labels on what hasn't met a real library or deck yet: reading Serato,
+  rekordbox, VirtualDJ and Engine DJ libraries, and Engine sticks for Denon, Numark and RANE decks.
+- **Installing on a Mac** now goes by the app in `dubplate-macos.zip` and macOS's own
+  **Open Anyway** (System Settings → Privacy & Security), no Terminal needed; the Terminal way is
+  kept for when that isn't enough. The install guide has a new part, **On a home server**, for
+  dubplate in Docker.
+- **Privacy** in the help: what stays on each computer, what goes through your home and
+  Cloudflare, and what online lookups and Soulseek see.
 
 ## 1.0.0-rc.2
 

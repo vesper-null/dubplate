@@ -48,12 +48,17 @@ Download the program for your computer from the [releases page](../../releases):
 | | File | Then |
 |---|---|---|
 | Windows | `dubplate-windows-x86_64.exe` | Double-click it. If Windows warns about an "unknown publisher" (it isn't code-signed), click **More info → Run anyway**. |
-| macOS 11+ | `dubplate-macos` | In Terminal: `mkdir -p ~/.local/bin && install -m 755 ~/Downloads/dubplate-macos ~/.local/bin/dubplate && xattr -c ~/.local/bin/dubplate`, then run `~/.local/bin/dubplate` (`xattr -c` lets macOS open an app without a paid Apple signature). |
+| macOS 11+ | `dubplate-macos.zip` | Unzip it and drag **dubplate** into Applications. The first time, macOS says it can't open it (it isn't signed by a paid Apple developer ID): click **Done**, then **System Settings → Privacy & Security → Open Anyway**. |
 | Linux | `dubplate-linux-x86_64` | `install -m 755 dubplate-linux-x86_64 ~/.local/bin/dubplate`, then run `dubplate`. |
 
 It updates itself: the page says when a new version is out and shows what changed. Converting
 songs for older decks needs [ffmpeg](https://ffmpeg.org) (on Windows, the page installs it for
 you). The [install guide](https://vesper-null.github.io/dubplate/install.html) has the details.
+
+On a music server, dubplate can also run in Docker (`ghcr.io/vesper-null/dubplate`) and keep one
+memory for all your computers, reached through your own Cloudflare tunnel. That's optional: the
+download above does everything on one computer. [On a home server](https://vesper-null.github.io/dubplate/install.html#home-server)
+has the steps.
 
 ## Quick start
 
@@ -75,6 +80,10 @@ deletes or overwrites your songs. The exceptions are ones you choose: a rekordbo
 library, which is backed up before every change, and (if you turn it on) moving finished
 Soulseek downloads into your music folder, and tags you change with **Edit tags** (only those
 fields; checked before the song is replaced, and undone from Recent changes).
+
+It has no account and no server of its own. What it sends online, only when you use it (update
+checks, genre and tag lookups, your own slskd), is listed under
+[Privacy](https://vesper-null.github.io/dubplate/help.html#privacy).
 
 ## Building it
 

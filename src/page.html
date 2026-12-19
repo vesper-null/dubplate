@@ -311,6 +311,7 @@ body.docked #v_set .setgrid{grid-template-columns:minmax(0,1fr)}body.docked #v_s
 .renamebox{font-size:20px;font-weight:600;width:min(420px,60vw)}
 tr.there td{opacity:.62}
 .tag.there{background:var(--bg);color:var(--mute);border:1px solid var(--line)}
+.tag.untried{background:transparent;color:var(--warn);border:1px dashed var(--warn);font-weight:600;margin-left:6px;vertical-align:2px;cursor:help}
 .tag.intk{background:var(--bg);color:var(--alt);border:1px solid var(--alt)}
 table.plain{table-layout:auto}
 /* library */
@@ -862,28 +863,28 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       <p class="small" id="mixxxinfo" style="margin:4px 0 0"></p>
       <div class="small" id="mixxxfound" style="margin:6px 0 0"></div>
       <div id="mxsets" style="margin-top:14px"></div>
-      <h3 class="subh" style="margin-top:22px">Serato</h3>
+      <h3 class="subh" style="margin-top:22px">Serato<span class="tag untried" title="dubplate reads Serato's library from what is known of its files, but it hasn't met a real Serato library yet. If a crate, grid or cue comes out wrong, say so with Settings → Updates → Copy a problem report.">not tried yet</span></h3>
       <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Serato's beat grid, key, cue points and saved loops</b> for songs in your Serato library, and its crates can be loaded in Set. dubplate only reads the library and Serato's data in the songs, never changes them (Edit tags leaves that data as it is).</p>
       <label class="fieldlabel" for="set_serato">Serato folder<button type="button" class="tip" data-tip="Serato keeps its library in a _Serato_ folder: one in your Music folder, and one at the top of each drive with music on it. All of them are found by themselves: leave it empty for that. Choose one (or the drive it's on) to use only that one.">?</button></label>
       <div class="row"><input type="text" id="set_serato" spellcheck="false" placeholder="automatic"><button data-browse="set_serato">Browse…</button></div>
       <div class="browser" id="br_set_serato"></div>
       <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="serato_off"> Don't use Serato</label>
       <p class="small" id="seratoinfo" style="margin:4px 0 0"></p>
-      <h3 class="subh" style="margin-top:22px">rekordbox</h3>
+      <h3 class="subh" style="margin-top:22px">rekordbox<span class="tag untried" title="dubplate reads rekordbox's library from what is known of its files, but it hasn't met a real rekordbox library yet. If a playlist, grid or cue comes out wrong, say so with Settings → Updates → Copy a problem report.">not tried yet</span></h3>
       <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>rekordbox's beat grid, key, hot cues, memory cues and loops</b> for songs in your rekordbox library, and its playlists can be loaded in Set. dubplate reads a copy of the library and never changes it, so rekordbox can stay open.</p>
       <label class="fieldlabel" for="set_rekordbox">rekordbox folder<button type="button" class="tip" data-tip="The folder with the library of rekordbox 6 or 7, master.db: usually found by itself (on Windows in AppData\Roaming\Pioneer\rekordbox, on a Mac in Library/Pioneer/rekordbox). Leave it empty for that. A rekordbox XML file works too, for older rekordbox and for DJUCED, Cross DJ or Lexicon (rekordbox: File → Export Collection in xml format): type its full path here.">?</button></label>
       <div class="row"><input type="text" id="set_rekordbox" spellcheck="false" placeholder="automatic"><button data-browse="set_rekordbox">Browse…</button></div>
       <div class="browser" id="br_set_rekordbox"></div>
       <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="rekordbox_off"> Don't use rekordbox</label>
       <p class="small" id="rekordboxinfo" style="margin:4px 0 0"></p>
-      <h3 class="subh" style="margin-top:22px">VirtualDJ</h3>
+      <h3 class="subh" style="margin-top:22px">VirtualDJ<span class="tag untried" title="dubplate reads VirtualDJ's library from what is known of its files, but it hasn't met a real VirtualDJ library yet. If a list, grid or cue comes out wrong, say so with Settings → Updates → Copy a problem report.">not tried yet</span></h3>
       <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>VirtualDJ's beat grid, key, hot cues, cue points and saved loops</b> for songs in your VirtualDJ library, and its lists can be loaded in Set. dubplate only reads VirtualDJ's files, never changes them, so VirtualDJ can stay open.</p>
       <label class="fieldlabel" for="set_virtualdj">VirtualDJ folder<button type="button" class="tip" data-tip="VirtualDJ's home folder, with its database.xml: usually found by itself (on Windows in AppData\Local\VirtualDJ or Documents\VirtualDJ, on a Mac in Library/Application Support/VirtualDJ or Documents/VirtualDJ). Leave it empty for that. The VirtualDJ folder at the top of each drive with music on it is read too, either way.">?</button></label>
       <div class="row"><input type="text" id="set_virtualdj" spellcheck="false" placeholder="automatic"><button data-browse="set_virtualdj">Browse…</button></div>
       <div class="browser" id="br_set_virtualdj"></div>
       <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="virtualdj_off"> Don't use VirtualDJ</label>
       <p class="small" id="virtualdjinfo" style="margin:4px 0 0"></p>
-      <h3 class="subh" style="margin-top:22px">Engine DJ</h3>
+      <h3 class="subh" style="margin-top:22px">Engine DJ<span class="tag untried" title="dubplate reads Engine DJ's library from what is known of its files, but it hasn't met a real Engine DJ library yet. If a playlist, grid or cue comes out wrong, say so with Settings → Updates → Copy a problem report.">not tried yet</span></h3>
       <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Engine DJ's beat grid, key, hot cues, cue point and saved loops</b> for songs in your Engine DJ library, and its playlists can be loaded in Set. dubplate reads a copy of Engine DJ's library and never changes it, so Engine DJ can stay open.</p>
       <label class="fieldlabel" for="set_engine">Engine Library folder<button type="button" class="tip" data-tip="Engine DJ's library, the Engine Library folder in Music (on Windows and on a Mac): usually found by itself, so leave this empty for that. The Engine Library at the top of each drive prepared for the players is read too, either way, its playlists named after the drive. Engine DJ 2 and later; a library from Engine Prime 1 has to be opened in Engine DJ once first.">?</button></label>
       <div class="row"><input type="text" id="set_engine" spellcheck="false" placeholder="automatic"><button data-browse="set_engine">Browse…</button></div>
@@ -987,6 +988,11 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
         <p style="margin:0 0 8px"><a href="#" id="updcheck">Check for updates</a><span id="updback"></span></p>
         <label style="cursor:pointer"><input type="checkbox" id="updauto"> Check automatically</label><button type="button" class="tip" data-tip="At most every 6 hours dubplate asks GitHub whether a new version is out, and shows what's new before you install it. Nothing else is sent. Updates are checked against the release's checksum, and “Go back” returns to the version you had.">?</button>
         <p class="small" id="updstatus" style="margin:8px 0 0"></p>
+        <h3 class="subh" style="margin-top:18px">Something not right?</h3>
+        <p class="small" style="margin:0 0 8px">Copy a problem report and paste it into a message, or into an issue on <a href="https://github.com/vesper-null/dubplate/issues" target="_blank" rel="noopener">dubplate's GitHub page</a>. It has the version, this computer's system, your settings and the last problems dubplate noted (also from before a restart). It names your folders; passwords, keys and the home's address are left out. Nothing is sent by itself.</p>
+        <button type="button" id="reportcopy">Copy a problem report</button>
+        <p class="small" id="reportmsg" role="status" style="margin:8px 0 0"></p>
+        <textarea id="reporttext" class="hidden" readonly rows="8" aria-label="The problem report" style="width:100%;margin-top:6px;font:12px/1.4 ui-monospace,monospace"></textarea>
         <p class="small" style="margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line)">Credits: the page's layout and look are modeled on <a href="https://github.com/puppi3-music/puppi3s-dj-tools" target="_blank" rel="noopener">puppi3's DJ tools</a> by DJ Puppi3. Rekordbox sticks are made with <a href="https://github.com/chrisle/rbxport" target="_blank" rel="noopener">rbxport</a> by Chris Le. Type: Inter, Space Grotesk and IBM Plex Mono (SIL Open Font License). dubplate is free software (AGPL-3.0).</p>
       </div>
       <div class="row savebar hidden" id="savebar"><button class="primary hidden" id="setsave">Save settings</button><span id="setpending" class="small"></span><span id="setmsg" class="small"></span></div>
@@ -1013,9 +1019,19 @@ let RESULTS=[], FILTER=null, LISTNAME='list', PASTEOPEN=false, FACTS={}, FITS=[]
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const kb=n=>n>=1099511627776?(n/1099511627776).toFixed(1)+' TB':n>=1073741824?(n/1073741824).toFixed(1)+' GB':(n/1048576).toFixed(1)+' MB';
 const plural=(n,w,ws)=>`${n.toLocaleString()} ${n===1?w:(ws||w+'s')}`;
-async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});if(body&&/^\/api\/(copy|rekordbox|analysis\/start|genres\/check|outside\/start|slskd\/search|rescan)$/.test(p))jobsSoon();
+// the page's own problems (script errors, dubplate not answering), for the problem report
+// (Settings → Updates); the server keeps the errors it sent
+const PAGEPROB=[];function pageProblem(m){m=String(m||'').replace(/\s+/g,' ').trim().slice(0,600);if(!m)return;const l=PAGEPROB.slice(-12).find(x=>x.m===m);if(l){l.n++;return}PAGEPROB.push({t:new Date().toLocaleString('sv'),m,n:1});if(PAGEPROB.length>40)PAGEPROB.shift()}
+addEventListener('error',e=>pageProblem((e.message||'script error')+(e.lineno?` (line ${e.lineno}:${e.colno})`:'')));
+addEventListener('unhandledrejection',e=>{const r=e.reason;pageProblem('not finished: '+((r&&(r.message||r))||'?'))});
+async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}).catch(e=>{pageProblem(`${p}: dubplate didn't answer (${e.message||e})`);throw e});if(body&&/^\/api\/(copy|rekordbox|analysis\/start|genres\/check|outside\/start|slskd\/search|rescan)$/.test(p))jobsSoon();
  // through the tunnel, nothing answers before logging in
  if(r.status===401){const j=await r.json().catch(()=>({}));if(j.login)showLogin();return j}return r.json()}
+$('#reportcopy').onclick=async()=>{const m=$('#reportmsg'),ta=$('#reporttext');m.textContent='Making it…';ta.classList.add('hidden');let t;
+ try{const r=await api('/api/report');t=r.text||('(no report: '+(r.error||'?')+')')}catch(e){t=`dubplate problem report\n(dubplate didn't answer: ${e.message||e})`}
+ t+=`\n\nthe page: ${navigator.userAgent}\nopened at ${location.protocol}//${location.hostname==='localhost'||/^[\d.]+$|^\[/.test(location.hostname)?location.host:'(an address)'}\n`+(PAGEPROB.length?'the page\'s own problems, newest last:\n'+PAGEPROB.map(p=>`  ${p.t}  ${p.m}${p.n>1?` (×${p.n})`:''}`).join('\n'):'the page\'s own problems: none');
+ ta.value=t;try{await navigator.clipboard.writeText(t);m.textContent='Copied. Paste it into a message or an issue; read it first if you like, it\'s below.'}catch(e){m.textContent='Your browser didn\'t let the page copy it here: it\'s below, selected. Copy it with Ctrl+C (⌘C on a Mac).'}
+ ta.classList.remove('hidden');ta.focus();ta.select()};
 const KEEP=['prefer','folders','number','playlist','playlist_format','skip_traktor'];
 const store={get:k=>{try{return localStorage.getItem('sc_'+k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem('sc_'+k,v)}catch(e){}}};
 // (the page's newer parts keep their state here, so everything can use it from the start: Set's
@@ -1996,7 +2012,7 @@ function engineChoice(s){const V=(window.INFO||{}).engine_versions||[];if(!V.len
  if(s.engine==='other')return`<p class="small" style="margin:8px 0 0">This stick has an Engine DJ library that dubplate didn't make, so that one stays as it is; the playlist goes into the rekordbox library.</p>`;
  const D=(window.INFO||{}).decks||{all:[],chosen:[]},eng=D.all.some(d=>d.engine&&D.chosen.includes(d.id));
  const cur=store.get('rb_engine')??(eng?V[0][0]:'');
- return`<label class="stackl"><span>Also for Denon, Numark and RANE decks<button type="button" class="tip" data-tip="${esc(STTIP.engine)}">?</button></span><select id="st_engine"><option value="">${s.engine_schema?'Yes, as it has now ('+esc(s.engine)+')':'No, Pioneer decks only'}</option>${V.map(([v,l])=>`<option value="${v}" ${!s.engine_schema&&cur===v?'selected':''}>Yes: ${esc(l)}</option>`).join('')}</select></label>`}
+ return`<label class="stackl"><span>Also for Denon, Numark and RANE decks<span class="tag untried" title="Made the way Mixxx makes Engine sticks, but no stick from dubplate has been played on a real Denon, Numark or RANE deck yet. If yours shows something wrong, say so with Settings → Updates → Copy a problem report.">not tried yet</span><button type="button" class="tip" data-tip="${esc(STTIP.engine)}">?</button></span><select id="st_engine"><option value="">${s.engine_schema?'Yes, as it has now ('+esc(s.engine)+')':'No, Pioneer decks only'}</option>${V.map(([v,l])=>`<option value="${v}" ${!s.engine_schema&&cur===v?'selected':''}>Yes: ${esc(l)}</option>`).join('')}</select></label>`}
 const STTIP={bpm:'When dubplate heard a song at half or double its tempo (or a little off), give it the right one: ×2, ÷2 or type it. dubplate keeps it (never in the file): the Library, songs that fit and your sets go by it, and rekordbox sticks get a beat grid at that tempo from the first downbeat dubplate heard. Songs your DJ app has a beat grid for get the DJ app\'s on sticks, as before. To change the range every song is heard in, see Settings → Analysis.',note:'A few words for yourself, like where to mix out. dubplate keeps it (never in the file), and the rekordbox sticks it makes from now on show it on Pioneer decks as the song\'s comment, before any comment the song already has.',small_art:'Each song\'s cover art goes on the stick as one small picture: a plain JPEG of at most 500 × 500 px, which older decks show without stalling or skipping it. Only the copy on the stick changes: the songs in your library keep their art as it is. Songs whose art is already that small are copied as they are.',name_rb:'The playlist the decks show under PLAYLIST in the stick\'s library browser. Adding a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.',
  name_usb:'The songs go into this folder on the stick, numbered in your list\'s order (001, 002…), so the deck\'s folder view plays them in order. Use a different name for each set.',
  engine:'Puts an Engine DJ library on the stick beside the rekordbox one, pointing at the same song files, so the stick also plays on Denon (Prime, SC), Numark and RANE decks with the same playlists, beat grids, keys, hot cues, loops and waveforms. Choose the Engine DJ version the decks run (it shows on the deck when it starts). Once a stick has one, every playlist put on it after goes into both. An Engine DJ library dubplate didn\'t make is never changed.',

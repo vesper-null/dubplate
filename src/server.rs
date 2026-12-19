@@ -161,6 +161,7 @@ pub fn serve(o: Options) {
     LazyLock::force(&STARTED);
     if !paths::isdir(&paths::abspath(&paths::expanduser(&o.music))) {
         eprintln!("Can't open the music folder: {}", o.music);
+        crate::log::note(&format!("Can't open the music folder: {}", o.music));
         std::process::exit(1);
     }
     let addr = format!("{}:{}", o.host, o.port);
@@ -187,6 +188,7 @@ pub fn serve(o: Options) {
                     o.port,
                     o.port + 1
                 );
+                crate::log::note(&format!("Can't start on port {}: {e}", o.port));
                 std::process::exit(1);
             }
         }
@@ -241,6 +243,13 @@ pub fn serve(o: Options) {
 }
 
 fn json_response(code: u16, v: &Value) -> Response<std::io::Cursor<Vec<u8>>> {
+    // every error the page is given goes in the problem report (not "forbidden" or "log in
+    // first": anyone on the internet can make those)
+    if let Some(e) = v.get("error").and_then(Value::as_str) {
+        if code != 401 && code != 403 {
+            crate::log::note(e);
+        }
+    }
     Response::from_data(v.to_string().into_bytes())
         .with_status_code(StatusCode(code))
         .with_header(Header::from_bytes("Content-Type", "application/json; charset=utf-8").unwrap())
@@ -306,6 +315,7 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
     }
     let url = req.url().to_string();
     let path = url.split('?').next().unwrap_or("").to_string();
+    crate::log::asked(&path);
     let method = req.method().clone();
     if key.is_some() {
         return guest_request(req, guest, &path, &url);
@@ -704,6 +714,7 @@ fn s<'a>(b: &'a Value, k: &str) -> &'a str {
 fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value {
     let lib = &ctx.lib;
     match path {
+        "/api/report" => json!({"text": crate::log::report(&crate::discover::load_settings(), lib.len())}),
         "/api/info" => {
             let (ff, fp) = copy::ffmpeg_path();
             let fi = FFMPEG_INSTALL.lock().unwrap().clone();
@@ -3292,6 +3303,9 @@ fn start_copy(ctx: &Ctx, b: &Value) -> Value {
                 }),
                 _ => {}
             }
+            for e in j.errors.iter().take(20) {
+                crate::log::note(&format!("copying {}: {}", paths::basename(&e.src), e.msg));
+            }
             j.n = j.total;
             j.current.clear();
             j.finished = true;
@@ -3423,7 +3437,11 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         set(&|j| {
             match &r {
                 Ok(rep) => j.report = Some(rep.clone()),
-                Err(e) => j.error = Some(rekordbox::plain_or_cleaned(e)),
+                Err(e) => {
+                    let e = rekordbox::plain_or_cleaned(e);
+                    crate::log::note(&format!("the stick {}: {e}", paths::basename(&stick)));
+                    j.error = Some(e);
+                }
             }
             j.finished = true;
         });

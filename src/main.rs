@@ -31,6 +31,7 @@ mod homesongs;
 mod lookup;
 mod library;
 mod lists;
+mod log;
 mod mixxx;
 mod mp3;
 mod mydata;
@@ -312,6 +313,7 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("format-stick") {
         std::process::exit(run(Cli::parse()));
     }
+    log::on_crash();
     update::remember_exe();
     if WINDOWS {
         discover::migrate_old_server();
