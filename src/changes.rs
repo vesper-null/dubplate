@@ -56,6 +56,34 @@ pub struct Change {
     pub undone: Option<i64>,
     #[serde(default)]
     pub note: String,
+    /// the computer that made it (`this_computer`): Recent changes are shared with a home's
+    /// guests, but a change is undone only where its files are. "" = made before this was kept
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub on: String,
+}
+
+/// this computer, as Recent changes knows it: a random name kept in its own data folder (not
+/// shared with a home, and not in a saved copy of the data)
+pub fn this_computer() -> String {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        let f = paths::data_file("this-computer");
+        if let Some(id) = std::fs::read_to_string(paths::longp(&f)).ok().map(|s| s.trim().to_string()).filter(|s| s.len() == 16) {
+            return id;
+        }
+        let mut b = [0u8; 8];
+        let _ = getrandom::getrandom(&mut b);
+        let id: String = b.iter().map(|x| format!("{x:02x}")).collect();
+        let _ = std::fs::create_dir_all(paths::longp(&paths::data_dir()));
+        let _ = paths::write_atomic(&f, id.as_bytes());
+        id
+    })
+    .clone()
+}
+
+/// made on another computer (a guest's, or the home's): undone there
+pub fn elsewhere(c: &Change) -> bool {
+    !c.on.is_empty() && c.on != this_computer()
 }
 
 
@@ -87,6 +115,7 @@ pub fn add(mut c: Change) -> String {
         c.id = format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()) & 0xff_ffff_ffff);
     }
     c.at = now();
+    c.on = this_computer();
     let id = c.id.clone();
     v.retain(|x| x.id != id);
     v.insert(0, c);
@@ -98,7 +127,7 @@ pub fn add(mut c: Change) -> String {
 /// what Undo takes back: the newest write, if it wasn't undone already and can be (a stick
 /// written while it had no library has no backup to go back to)
 pub fn undoable(v: &[Change]) -> Option<&Change> {
-    v.first().filter(|c| c.undone.is_none() && (c.kind == "copy" || c.kind == "tags" || c.backup.is_some()))
+    v.first().filter(|c| c.undone.is_none() && !elsewhere(c) && (c.kind == "copy" || c.kind == "tags" || c.backup.is_some()))
 }
 
 /// mark a change undone, with what the undo did
@@ -118,7 +147,7 @@ pub fn view(v: &[Change]) -> Value {
     json!({
         "changes": v.iter().map(|c| json!({
             "id": c.id, "at": c.at, "kind": c.kind, "what": c.what, "dest": c.dest, "files": c.files.len().max(c.tags.len()),
-            "playlist": c.playlist.as_ref().map(|p| &p.path), "backup": c.backup, "undone": c.undone, "note": c.note,
+            "playlist": c.playlist.as_ref().map(|p| &p.path), "backup": c.backup, "undone": c.undone, "note": c.note, "elsewhere": elsewhere(c),
         })).collect::<Vec<_>>(),
         "undo": undo,
     })
@@ -240,5 +269,13 @@ mod tests {
         assert!(undoable(&list()).is_none());
         add(Change { kind: "stick".into(), backup: Some("2026-12-11 10.00.00".into()), ..Default::default() });
         assert!(undoable(&list()).is_some());
+        // one made on another computer (shared through a home) is undone there, not here
+        let mut v = list();
+        assert_eq!(v[0].on, this_computer());
+        v[0].on = "0123456789abcdef".into();
+        assert!(undoable(&v).is_none());
+        assert_eq!(view(&v)["changes"][0]["elsewhere"], true);
+        v[0].on.clear(); // older ones, from before
+        assert!(undoable(&v).is_some());
     }
 }

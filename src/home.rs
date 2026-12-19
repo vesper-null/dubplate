@@ -240,8 +240,9 @@ pub fn remove_password() -> Result<(), String> {
 
 /// log in: the new login's key, for the browser's cookie
 pub fn login(pw: &str) -> Result<String, String> {
-    too_many("login")?;
+    // (counted under the lock: tries sent all at once wait their turn, so 5 is 5)
     let _g = ACCESS_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    too_many("login")?;
     let mut a = load();
     let Some(p) = a.password.clone() else {
         return Err("No password is set: set one in Settings → Home and guests, on the computer dubplate runs on.".into());
@@ -339,13 +340,13 @@ fn clean_name(n: &str) -> String {
 
 /// a guest pairs with the code on show: its key (only the guest ever has it)
 pub fn pair(code: &str, name: &str) -> Result<String, String> {
-    too_many("pair")?;
     if guest().is_some() {
         return Err("That dubplate uses another home itself: pair with that one.".into());
     }
     let typed: String = code.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_uppercase()).collect();
     {
         let mut c = CODE.lock().unwrap_or_else(PoisonError::into_inner);
+        too_many("pair")?;
         let ok = c.as_ref().is_some_and(|(want, t)| t.elapsed() < CODE_LIFE && digest(want) == digest(&typed));
         if !ok {
             wrong("pair");
@@ -602,12 +603,22 @@ fn from_rel(v: &mut Value, root: &str, fix: &mut dyn FnMut(String, bool) -> Stri
         return;
     }
     walk(v, &mut |s, key| {
-        let rel = s.strip_prefix(TOKEN)?;
-        if rel.is_empty() || rel.split(['/', '\\']).any(|p| p == "..") {
-            return None;
-        }
-        Some(fix(paths::join(root, &rel.replace(['/', '\\'], &paths::SEP.to_string())), key))
+        let rel = clean_rel(s.strip_prefix(TOKEN)?)?;
+        let p = paths::join(root, &rel.replace('/', &paths::SEP.to_string()));
+        // (still inside it: "dubplate-music://etc/x" or "dubplate-music:/C:/x" would join as a
+        // path of its own)
+        rel_of(&p, root)?;
+        Some(fix(p, key))
     });
+}
+
+/// a place in the music folder as it travels ("A/b.flac"), when it stays inside the folder:
+/// no "..", and not a path of its own ("/etc/x", "C:/x", "//server/x")
+fn clean_rel(rel: &str) -> Option<String> {
+    let rel = rel.replace('\\', "/");
+    let b = rel.as_bytes();
+    let drive = b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && b.get(2).is_none_or(|c| *c == b'/');
+    (!rel.is_empty() && !rel.starts_with('/') && !drive && !rel.split('/').any(|p| p == "..")).then_some(rel)
 }
 
 fn walk(v: &mut Value, f: &mut dyn FnMut(&str, bool) -> Option<String>) {
@@ -633,8 +644,7 @@ fn walk(v: &mut Value, f: &mut dyn FnMut(&str, bool) -> Option<String>) {
 /// when it's in it (a guest without the song may have only that)
 pub fn song_token(path: &str) -> Option<String> {
     if let Some(rel) = path.strip_prefix(TOKEN) {
-        let rel = rel.replace('\\', "/");
-        return (!rel.is_empty() && !rel.split('/').any(|p| p == "..")).then(|| format!("{TOKEN}{rel}"));
+        return clean_rel(rel).map(|rel| format!("{TOKEN}{rel}"));
     }
     rel_of(path, &music_root()).map(|r| format!("{TOKEN}{r}"))
 }
@@ -826,7 +836,7 @@ pub(crate) fn request(h: &Home, method: &str, path: &str, timeout: u64) -> ureq:
 
 /// what went wrong with a request to the home, said as the guest says it (`Ok`: one of
 /// dubplate's own errors, which the home answers as JSON)
-pub(crate) fn failed(h: &Home, e: ureq::Error) -> Result<Value, Fail> {
+pub(crate) fn failed(e: ureq::Error) -> Result<Value, Fail> {
     match e {
         ureq::Error::Status(code, x) => {
             if (300..400).contains(&code) {
@@ -842,9 +852,12 @@ pub(crate) fn failed(h: &Home, e: ureq::Error) -> Result<Value, Fail> {
         }
         // reached, but its answer took too long (a song being analysed there)
         ureq::Error::Transport(t) if t.kind() == ureq::ErrorKind::Io && t.to_string().contains("timed out") => Err(Fail { msg: SLOW.into(), away: false }),
-        e => Err(Fail { msg: format!("{} can't be reached ({})", h.url, e.to_string().split(": ").last().unwrap_or("no answer")), away: true }),
+        e => Err(Fail { msg: format!("the home's address can't be reached ({})", e.to_string().split(": ").last().unwrap_or("no answer")), away: true }),
     }
 }
+
+/// (never the address itself in a message: it ends up in problem reports)
+const NOT_DUBPLATE: &str = "the home's address answered with something that isn't dubplate (a Cloudflare page? check the address and the service token)";
 
 /// a request the home took, that took longer than the guest waits
 pub(crate) const SLOW: &str = "the home took too long to answer";
@@ -858,17 +871,17 @@ fn ask(h: &Home, method: &str, path: &str, body: Option<Body>) -> Result<Value, 
     };
     let resp = match res {
         Ok(x) => x,
-        Err(e) => return failed(h, e),
+        Err(e) => return failed(e),
     };
-    resp.into_json::<Value>().map_err(|_| Fail { msg: format!("{} answered with something that isn't dubplate (a Cloudflare page? check the address and the service token)", h.url), away: false })
+    resp.into_json::<Value>().map_err(|_| Fail { msg: NOT_DUBPLATE.into(), away: false })
 }
 
 /// ask the home (JSON in, JSON out), dubplate's own errors as errors; `timeout` 0: wait as
 /// long as the home keeps sending
 pub(crate) fn ask_json(h: &Home, path: &str, body: Value, timeout: u64) -> Result<Value, Fail> {
     let v = match request(h, "POST", path, timeout).send_json(body) {
-        Ok(r) => r.into_json::<Value>().map_err(|_| Fail { msg: format!("{} answered with something that isn't dubplate (a Cloudflare page? check the address and the service token)", h.url), away: false }),
-        Err(e) => failed(h, e),
+        Ok(r) => r.into_json::<Value>().map_err(|_| Fail { msg: NOT_DUBPLATE.into(), away: false }),
+        Err(e) => failed(e),
     };
     let v = v.and_then(|v| match home_error(&v) {
         Some(msg) => Err(Fail { msg, away: false }),
@@ -1288,7 +1301,7 @@ pub fn join(url: &str, id: &str, secret: &str, code: &str) -> Result<usize, Stri
     let h = Home { url: url.clone(), id: id.trim().to_string(), secret: secret.trim().to_string(), key: String::new() };
     let a = call(&h, "POST", "/api/home/pair", Some(Body::Json(json!({"code": code, "name": my_name()}))))?;
     match a.get("error").and_then(Value::as_str) {
-        Some("forbidden") => return Err(format!("The home turned {url} away: at the home, put this address in Settings → Home and guests → Address from outside.")),
+        Some("forbidden") => return Err("The home turned this address away: at the home, put it in Settings → Home and guests → Address from outside.".into()),
         Some(e) => return Err(e.to_string()),
         None => {}
     }
@@ -1385,9 +1398,14 @@ mod tests {
         assert_eq!(v["songs"][0]["path"], json!(want));
         assert_eq!(v[format!("KEY {want}")], 150.0);
         // never out of the music folder
-        let mut bad = json!(["dubplate-music:/../etc/passwd"]);
+        let mut bad = json!(["dubplate-music:/../etc/passwd", "dubplate-music://etc/passwd", "dubplate-music:/C:/Windows/x.mp3", "dubplate-music:/\\\\server\\x.mp3", "dubplate-music:/A/../../x.mp3"]);
+        let was = bad.clone();
         from_rel(&mut bad, guest, &mut |p, _| p);
-        assert_eq!(bad[0], "dubplate-music:/../etc/passwd");
+        assert_eq!(bad, was);
+        for t in was.as_array().unwrap() {
+            assert_eq!(song_token(t.as_str().unwrap()), None, "{t}");
+        }
+        assert_eq!(song_token("dubplate-music:/A\\b.flac").as_deref(), Some("dubplate-music:/A/b.flac"));
         // a Windows path in another case, and with forward slashes, is still in the folder
         assert_eq!(rel_of("/home/me/Music/A/b.flac", "/home/me/Music/"), Some("A/b.flac".into()));
         assert_eq!(rel_of("/home/me/Music", "/home/me/Music"), None);
@@ -1441,6 +1459,13 @@ mod tests {
             let _ = login("nope");
         }
         assert!(login("another one").unwrap_err().starts_with("Too many"));
+        WRONG.lock().unwrap().clear();
+        // tries sent all at once (a thread each, as the server answers them) are still five
+        let wrong_ones = std::thread::scope(|sc| {
+            let tries: Vec<_> = (0..20).map(|_| sc.spawn(|| login("nope"))).collect();
+            tries.into_iter().map(|t| t.join().unwrap().unwrap_err()).filter(|e| e == "That isn't the password.").count()
+        });
+        assert_eq!(wrong_ones, WRONG_MAX);
         WRONG.lock().unwrap().clear();
         std::env::remove_var("LOCALAPPDATA");
     }

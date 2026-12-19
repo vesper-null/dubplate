@@ -97,6 +97,12 @@ Each version's notes are shown in dubplate's update card before you install it.
   dubplate in Docker.
 - **Privacy** in the help: what stays on each computer, what goes through your home and
   Cloudflare, and what online lookups and Soulseek see.
+- **Fixed, from a bug search before 1.0:** a paired guest could ask the home for an audio file
+  outside the music folder; wrong passwords (and pairing codes) sent all at once got past the
+  limit of five; once its log of problems passed 256 KB, dubplate could stop altogether at the
+  next problem; a problem report could show the home's address when a guest couldn't reach it;
+  Undo on one computer could use up the undo of a copy made on another (now each change is undone
+  where it was made); the home's address is no longer shown to others on the home network.
 
 ## 1.0.0-rc.2
 

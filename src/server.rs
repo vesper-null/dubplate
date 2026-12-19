@@ -384,7 +384,7 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
             return;
         }
         let mut v = match path.as_str() {
-            "/api/access" | "/api/guest" if !owner => json!({"error": format!("Log in first, or open dubplate on the computer it runs on.")}),
+            "/api/access" | "/api/guest" if !owner => json!({"error": "Log in first, or open dubplate on the computer it runs on."}),
             "/api/access" => crate::home::view(),
             "/api/guest" => json!({"guest": crate::home::guest_view()}),
             _ => get(ctx, &path, &query(&url), owner),
@@ -395,7 +395,8 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
             v["local"] = json!(here);
             v["login"] = json!(crate::home::has_password());
             v["logged_in"] = json!(logged_in);
-            v["home"] = json!(crate::home::guest().map(|h| h.url));
+            // (the home's address only to its owner: it's what lets someone knock at the home)
+            v["home"] = json!(crate::home::guest().map(|h| if owner { Value::from(h.url) } else { Value::Bool(true) }));
         }
         let _ = req.respond(json_response(
             if v.get("error") == Some(&json!("not found")) {
@@ -2728,6 +2729,9 @@ fn undo_backup(stick: &str) -> Option<String> {
 fn undo_change(ctx: &Ctx, b: &Value) -> Value {
     let v = crate::changes::list();
     let Some(c) = crate::changes::undoable(&v).filter(|c| c.id == s(b, "id")).cloned() else {
+        if v.first().is_some_and(|c| c.id == s(b, "id") && crate::changes::elsewhere(c)) {
+            return json!({"error": "That was done on another computer: undo it there."});
+        }
         return json!({"error": "That can't be undone any more: Undo takes back only the newest change, once."});
     };
     if c.kind == "tags" {

@@ -5,11 +5,12 @@
 //! anywhere: the report is copied for the user to paste where they choose, and it never holds a
 //! password, a key or the home's address.
 
+use regex::Regex;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::Write;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 const FILE: &str = "problems.log";
 const MAX_FILE: u64 = 256 * 1024;
@@ -59,7 +60,9 @@ pub fn note(msg: &str) {
 }
 
 fn keep(msg: &str, wait: bool) {
-    let msg = one_line(msg);
+    // (not a crash's: its message is about dubplate's code, and settings aren't read in the middle of one)
+    let words = if wait { hidden_words(&crate::discover::load_settings()) } else { Vec::new() };
+    let msg = hide(&one_line(msg), &words);
     if msg.is_empty() {
         return;
     }
@@ -84,15 +87,20 @@ fn keep(msg: &str, wait: bool) {
     }
     let f = file();
     if std::fs::metadata(&f).is_ok_and(|m| m.len() > MAX_FILE) {
-        if let Ok(old) = std::fs::read_to_string(&f) {
-            let half = old.len() / 2;
-            let cut = old[half..].find('\n').map_or(old.len(), |i| half + i + 1);
-            let _ = std::fs::write(&f, &old[cut..]);
+        if let Ok(old) = std::fs::read(&f) {
+            let _ = std::fs::write(&f, newer_half(&old));
         }
     }
     if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
         let _ = writeln!(o, "{at}  {text}");
     }
+}
+
+/// the newer half of a log grown too big, from the start of a line (cut by bytes, never in the
+/// middle of a letter like "é" or "→")
+fn newer_half(old: &[u8]) -> &[u8] {
+    let half = old.len() / 2;
+    old[half..].iter().position(|&b| b == b'\n').map_or(&[][..], |i| &old[half + i + 1..])
 }
 
 /// a crash (a bug) is noted too, besides what Rust prints in dubplate's window
@@ -111,12 +119,60 @@ pub fn on_crash() {
     }));
 }
 
+/// a setting that could let someone in, or says where the home is
+fn secret(k: &str) -> bool {
+    let k = k.to_ascii_lowercase();
+    ["key", "secret", "token", "password", "login", "cookie", "url", "address", "access", "server"].iter().any(|w| k.contains(w))
+}
+
+/// what a report never shows, wherever it turns up in a message: those settings' values, and the
+/// host names in the addresses among them ("dubplate.example.com")
+fn hidden_words(s: &Map<String, Value>) -> Vec<String> {
+    fn strings(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::String(t) => out.push(t.trim().trim_end_matches('/').to_string()),
+            Value::Array(a) => a.iter().for_each(|x| strings(x, out)),
+            Value::Object(m) => m.values().for_each(|x| strings(x, out)),
+            _ => {}
+        }
+    }
+    let mut w = Vec::new();
+    for (_, v) in s.iter().filter(|(k, _)| secret(k)) {
+        strings(v, &mut w);
+    }
+    for t in w.clone() {
+        if let Some((_, rest)) = t.split_once("://") {
+            let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+            let host = host.rsplit_once('@').map_or(host, |x| x.1);
+            w.push(host.to_string());
+            w.extend(host.rsplit_once(':').map(|x| x.0.to_string()));
+        }
+    }
+    // (short ones would take ordinary words with them)
+    w.retain(|t| t.chars().count() >= 6);
+    w.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    w.dedup();
+    w
+}
+
+/// a message without what it mustn't show: `words` (in any case), a password in an address
+/// ("https://me:pw@…") and a key or token in an address's query ("?api_key=…")
+fn hide(line: &str, words: &[String]) -> String {
+    static LOGIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(://)[^/\s@]+@").unwrap());
+    static QUERY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)([?&](?:api_?key|key|token|secret|password|pass|client|auth|sig|signature)=)[^&\s#]+").unwrap());
+    let mut t = line.to_string();
+    if !words.is_empty() {
+        let any = words.iter().map(|w| regex::escape(w)).collect::<Vec<_>>().join("|");
+        if let Ok(r) = Regex::new(&format!("(?i){any}")) {
+            t = r.replace_all(&t, "(hidden)").into_owned();
+        }
+    }
+    let t = LOGIN.replace_all(&t, "${1}(hidden)@");
+    QUERY.replace_all(&t, "${1}(hidden)").into_owned()
+}
+
 /// settings as a report shows them: what could let someone in, or say where the home is, only as "(set)"
 fn shown_settings(s: &Map<String, Value>) -> Vec<String> {
-    let secret = |k: &str| {
-        let k = k.to_ascii_lowercase();
-        ["key", "secret", "token", "password", "login", "cookie", "url", "address", "access", "server"].iter().any(|w| k.contains(w))
-    };
     let mut keys: Vec<&String> = s.keys().collect();
     keys.sort();
     keys.into_iter()
@@ -205,7 +261,9 @@ pub fn report(settings: &Map<String, Value>, songs: usize) -> String {
         o.push("problems noted: none".into());
     } else {
         o.push(format!("problems noted, newest last ({} kept in {}):", p.len(), file()));
-        o.extend(p.into_iter().map(|l| format!("  {l}")));
+        // (again: a line noted before a key or address was set, or in a crash, has it as it was)
+        let words = hidden_words(settings);
+        o.extend(p.into_iter().map(|l| format!("  {}", hide(&l, &words))));
     }
     o.join("\n")
 }
@@ -233,6 +291,40 @@ mod tests {
         assert!(shown.contains("  analysis_auto: true"), "{shown}");
         assert!(shown.contains("  extra_folders: [\"/mnt/a\"]"), "{shown}");
         assert!(!shown.contains("gone"), "{shown}");
+    }
+
+    #[test]
+    fn a_message_never_shows_a_key_or_the_home() {
+        let s: Map<String, Value> = serde_json::from_str(
+            r#"{"home_url": "https://Dubplate.Example.com/", "home_key": "k3y-k3y-k3y-k3y", "slskd_url": "http://192.168.1.20:5030",
+                "lastfm_key": "lk", "music": "/home/me/Music", "extra_folders": ["/mnt/a"]}"#,
+        )
+        .unwrap();
+        let w = hidden_words(&s);
+        let said = [
+            ("https://dubplate.example.com can't be reached (refused)", "(hidden) can't be reached (refused)"),
+            ("couldn't look up dubplate.example.com:443", "couldn't look up (hidden):443"),
+            ("http://192.168.1.20:5030 answered, but doesn't look like slskd", "(hidden) answered, but doesn't look like slskd"),
+            ("192.168.1.20 refused", "(hidden) refused"),
+            ("sent k3y-k3y-k3y-k3y", "sent (hidden)"),
+            ("https://me:pa55@nas.lan/x failed", "https://(hidden)@nas.lan/x failed"),
+            ("GET https://ws.audioscrobbler.com/2.0/?method=x&api_key=abcdef&format=json", "GET https://ws.audioscrobbler.com/2.0/?method=x&api_key=(hidden)&format=json"),
+            // the music folder and short values stay (a key of 2 letters would take words with it)
+            ("can't open /home/me/Music/lk.flac", "can't open /home/me/Music/lk.flac"),
+        ];
+        for (line, want) in said {
+            assert_eq!(hide(line, &w), want);
+        }
+    }
+
+    #[test]
+    fn a_log_grown_too_big_loses_its_older_half_from_a_line_start() {
+        // the middle falls inside "→" (3 bytes): cut at the next line, never in a letter
+        let old = "older lineaa\nabc →→→→ x\nnewest\n";
+        let half = old.len() / 2;
+        assert!(!old.is_char_boundary(half));
+        assert_eq!(std::str::from_utf8(newer_half(old.as_bytes())).unwrap(), "newest\n");
+        assert_eq!(newer_half(b"no line end at all"), b"");
     }
 
     #[test]

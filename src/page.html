@@ -3328,7 +3328,7 @@ async function undoRun(b){const id=b.dataset.undo,line=b.closest('.undoline'),ms
 async function changesDraw(){const b=$('#chbody');let r;try{r=await api('/api/changes')}catch(e){b.innerHTML='<p class="small">dubplate didn\'t answer.</p>';return}
  const when=s=>new Date(s*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
  b.innerHTML=r.changes.length?r.changes.map(c=>`<div class="chg ${c.undone?'undone':''}"><span class="small">${esc(when(c.at))}</span><div><span class="chw">${c.kind==='stick'?'🎛':c.kind==='tags'?'🏷':'📁'} ${esc(c.what)}</span><div class="small" style="overflow-wrap:anywhere">${esc(c.dest)}</div>`+
-  (c.undone?`<div class="small">Undone ${esc(when(c.undone))}: ${esc(c.note)}.</div>`:c.kind==='stick'&&!c.backup?'<div class="small">The stick had no library before, so this one can\'t be undone.</div>':'')+
+  (c.undone?`<div class="small">Undone ${esc(when(c.undone))}: ${esc(c.note)}.</div>`:c.elsewhere&&c===r.changes[0]?'<div class="small">Done on another computer: undo it there.</div>':c.kind==='stick'&&!c.backup?'<div class="small">The stick had no library before, so this one can\'t be undone.</div>':'')+
   (r.undo===c.id?undoOffer(c.id,c.kind,true):'')+'</div></div>').join('')
   :'<p class="small emptymark">Nothing written yet. Copies into folders, sets put on sticks and tag changes show here, newest first.</p>'}
 function changesOpen(){$('#changes').classList.remove('hidden');$('#chbody').innerHTML='<p class="small">Loading…</p>';changesDraw();$('#chclose').focus()}

@@ -295,7 +295,7 @@ fn fetch(h: &home::Home, token: &str, form: &str, a: &Value) -> Result<(String, 
     let resp = match home::request(h, "GET", &path, 0).call() {
         Ok(r) => r,
         Err(e) => {
-            return Err(match home::failed(h, e) {
+            return Err(match home::failed(e) {
                 Ok(v) => Fail { msg: home::home_error(&v).unwrap_or_else(|| "the home didn't send the song".into()), away: false },
                 Err(f) => f,
             })
