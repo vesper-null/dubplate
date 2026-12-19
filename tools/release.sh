@@ -40,6 +40,8 @@ say "Checking $TAG before building"
 command -v gh >/dev/null && gh api user --jq .login >/dev/null 2>&1 || die "gh isn't installed or isn't logged in"
 command -v readelf >/dev/null || die "readelf is missing (binutils)"
 docker info >/dev/null 2>&1 || die "Docker isn't running"
+# GitHub skips a workflow it can't read without saying so (rc.3's Docker image never started)
+python3 -c 'import sys, yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]' .github/workflows/*.yml || die "a workflow in .github/workflows isn't valid YAML"
 git fetch -q origin main
 [ "$HEAD" = "$(git rev-parse origin/main)" ] || die "this commit isn't GitHub's main: git push origin main first"
 gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 && die "$TAG is released already"

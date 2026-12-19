@@ -1,14 +1,20 @@
 # The image for a home server (Dockerfile; DEVELOPMENT.md, "dubplate in Docker"): the static
 # Linux build with ffmpeg, pushed to GitHub's package store as
 # ghcr.io/vesper-null/dubplate:<version> for each version tag (and :latest for a full release).
-# Linux only, so it never waits for a Mac. Run by hand on a tag to push that version again; on a
-# branch it builds and checks the image without pushing it.
+# Linux only, so it never waits for a Mac. Run by hand on a tag, or with a tag typed in, to push
+# that version again (from this branch's workflow: a tag's own copy may be older); on a branch with
+# no tag it builds and checks the image without pushing it.
 name: Docker image
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "A version tag to build and push (v1.0.0-rc.3); leave empty to only build and check"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -19,6 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Rust toolchain
         run: |
@@ -26,7 +34,7 @@ jobs:
           rustup target add x86_64-unknown-linux-musl
           sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
 
-      - name: Build (static: runs on any Linux)
+      - name: "Build (static: runs on any Linux)"
         run: |
           cargo build --release --locked --target x86_64-unknown-linux-musl
           mkdir -p image && cp target/x86_64-unknown-linux-musl/release/dubplate image/dubplate-linux-x86_64
@@ -48,11 +56,12 @@ jobs:
           docker rm -f check
 
       - name: Push to GitHub's package store
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.tag, 'v')
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          v="${GITHUB_REF_NAME#v}"
+          v="${TAG#v}"
           have="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           [ "$v" = "$have" ] || { echo "The tag says $v but Cargo.toml says $have"; exit 1; }
           img="ghcr.io/${GITHUB_REPOSITORY,,}"
