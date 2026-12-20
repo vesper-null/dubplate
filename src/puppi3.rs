@@ -4,7 +4,10 @@
 //! computer and opens its page while it runs, or installs it: the newest release's installer for
 //! this computer (its 2.0 betas included: that's where its installers are), checked against the
 //! SHA-256 GitHub gives for the file, saved in Downloads and opened. Installing is the user's
-//! click: nothing is downloaded otherwise.
+//! click: nothing is downloaded otherwise. In Docker nothing is installed: dubplate can't put apps
+//! on the computer from inside its container (a download there lands in the container's own
+//! folders), so the page sends the user to its releases; it's seen as there when its data folder
+//! is mounted into the container at its own path.
 
 use crate::paths::{self, join};
 use serde::Serialize;
@@ -29,11 +32,14 @@ fn data_dir() -> String {
     }
 }
 
-/// its page answers on this computer
+/// its page answers on this computer (in Docker: on the server, through Docker's gateway)
 fn running() -> bool {
-    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], PORT));
-    std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)).is_ok()
+    let at = |ip: std::net::IpAddr| std::net::TcpStream::connect_timeout(&(ip, PORT).into(), std::time::Duration::from_millis(300)).is_ok();
+    at([127, 0, 0, 1].into()) || crate::docker::host_gateway().is_some_and(at)
 }
+
+/// why dubplate in Docker doesn't install it
+const IN_DOCKER: &str = "dubplate runs in Docker here, so it can't install apps on this computer. Install puppi3's Track Analyzer on the computer itself, from its releases.";
 
 /// an install: where it got to
 #[derive(Serialize, Clone, Default)]
@@ -65,11 +71,15 @@ pub fn status() -> Value {
         "page": format!("http://127.0.0.1:{PORT}"),
         "releases": format!("https://github.com/{REPO}/releases"),
         "install": with(|i| i.clone()),
+        "docker": crate::docker::on(),
     })
 }
 
 /// start installing it, in the background (Settings follows `status`)
 pub fn start_install() -> Value {
+    if crate::docker::on() {
+        return json!({"error": IN_DOCKER});
+    }
     let busy = with(|i| {
         if matches!(i.stage.as_str(), "finding" | "downloading") {
             return true;

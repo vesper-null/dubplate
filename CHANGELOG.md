@@ -2,6 +2,15 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
+## Not released yet
+
+- **puppi3's Track Analyzer in Docker.** dubplate in Docker no longer offers to install it: the
+  download landed inside the container and the install line named a folder the computer doesn't
+  have. It now says to install it on the computer itself, and sees it once its data folder is
+  mounted into the container (Install → On a home server). It also finds its page through
+  Docker's gateway.
+- The help pages' spare port is now 8767: 8766 is the Track Analyzer's own page.
+
 ## 1.0.0-rc.3
 
 - **Your data, out of the cache.** Your settings, sets, picks, Recent changes (with its undo

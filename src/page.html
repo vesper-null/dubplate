@@ -2441,12 +2441,14 @@ async function p3Draw(){let r;try{r=await api('/api/puppi3')}catch(e){return}con
  if(i.stage==='finding'||i.stage==='downloading'){row.innerHTML='<button type="button" disabled>Installing…</button>';
   msg.textContent=i.stage==='finding'?'Finding the newest version…':`Downloading ${esc(i.version)}: ${mb(i.got)} of ${mb(i.total)} MB`;setTimeout(p3Draw,500);return}
  row.innerHTML=r.running?`<span style="color:var(--ok)">✓ It's running.</span> <a href="${esc(r.page)}" target="_blank" rel="noopener">Open its page</a>`
-  :r.installed?`<span style="color:var(--ok)">✓ It's on this computer.</span> <span class="small">Start it to open its page.</span>`
+  :r.installed?`<span style="color:var(--ok)">✓ It's on this computer.</span> `+(r.docker?`<a href="${esc(r.page)}" target="_blank" rel="noopener">Open its page</a> <span class="small">once it's started.</span>`:'<span class="small">Start it to open its page.</span>')
+  :r.docker?''
   :'<button type="button" class="primary" id="p3go">Install puppi3\'s Track Analyzer</button>';
  msg.innerHTML=i.error?`<span style="color:var(--bad)">${esc(i.error)}</span> Or get it from ${rel}.`
   :i.stage==='done'?(i.command?`Downloaded ${esc(i.version)}. Installing it needs your password: run this in a terminal, then start it from your apps.<br><code>${esc(i.command)}</code> <button type="button" class="mini" id="p3copy">Copy</button>`
    :`${esc(i.version)} is in your Downloads and ${/\.exe$/i.test(i.file)?'its setup is open: follow it':'its disk image is open: drag the app into Applications'}.`)
   :r.running||r.installed?`Updates come from its own page (Setup tab). Its releases: ${rel}.`
+  :r.docker?`dubplate runs in Docker here, so it can't install apps on this computer or see them. Install it on the computer itself, from ${rel}. For dubplate to see it, mount its data folder (<code>~/.local/share/puppi3s-track-analyzer</code>) into the container at the same path, read-only.`
   :`Downloads the newest version for this computer from ${rel} (checked against GitHub's fingerprint of the file), then opens its installer. Nothing is sent anywhere.`;
  const go=$('#p3go');if(go)go.onclick=async()=>{go.disabled=true;let x;try{x=await api('/api/puppi3/install',{})}catch(e){x={error:'dubplate didn\'t answer.'}}
   if(x.error){go.disabled=false;msg.innerHTML=`<span style="color:var(--bad)">${esc(x.error)}</span>`;return}p3Draw()};

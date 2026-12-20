@@ -105,6 +105,7 @@ Mount the music at the <strong>same path</strong> it has on the server, so the s
 <li>slskd on the same Docker network is found at <code>http://slskd:5030</code> by itself.</li>
 <li>Mixxx's library: mount its folder at its own path too, and set <code>HOME</code> to your home folder on the server, so dubplate finds <code>~/.mixxx</code>.</li>
 <li>Formatting a stick is done in the desktop app, not in Docker.</li>
+<li>puppi3's Track Analyzer: install it on the server itself (dubplate in Docker can't install apps). So Settings → DJ apps sees it, mount its data folder (<code>~/.local/share/puppi3s-track-analyzer</code>) at its own path, read-only.</li>
 </ul>
 
 <div class="note tip"><strong>Already running?</strong>Running dubplate again while it's open just opens the page again. You can't start it twice by accident.</div>
