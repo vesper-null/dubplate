@@ -4,6 +4,11 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## Not released yet
 
+- **New tags don't mean a new analysis.** When Lidarr, Picard or another app changes a song's
+  tags (or only its date), dubplate now listens to the start of the file instead of analysing it
+  all again: the same sound keeps its BPM, key, loudness and stick analysis, with the new tags.
+  A song encoded again, or cut shorter, is still analysed again. The Library's analysis line
+  counts the songs kept this way.
 - **puppi3's Track Analyzer in Docker.** dubplate in Docker no longer offers to install it: the
   download landed inside the container and the install line named a folder the computer doesn't
   have. It now says to install it on the computer itself, and sees it once its data folder is

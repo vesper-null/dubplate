@@ -25,7 +25,7 @@ pub struct Song {
     pub album: String,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct Tags {
     pub(crate) title: String,
     pub(crate) artist: String,
@@ -253,7 +253,7 @@ fn analyse_stream(mut stream: rbl_audio::MonoStream, bytes: u64, range: (u16, u1
     Ok((analysis, waves, duration))
 }
 
-/// where the analysis of this exact file (path, size, date) is kept; `made` what else it was made
+/// the name of the analysis of this exact file (path, size, date) (see `cache_base`); `made` what else it was made
 /// with, if anything (`made_with`: another grid is another analysis), and `converted` rbxport's
 /// name for the conversion the stick gets, if any (that analysis is of the converted file)
 fn cache_key(path: &str, made: &str, converted: &str) -> Option<String> {
@@ -261,8 +261,84 @@ fn cache_key(path: &str, made: &str, converted: &str) -> Option<String> {
     let mtime = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
     let grid = made;
     let converted = if converted.is_empty() { String::new() } else { format!("\nconverted {converted}") };
-    let h = sha1_smol::Sha1::from(format!("{CACHE_VERSION}\n{path}\n{}\n{mtime}{grid}{converted}", m.len())).digest().to_string();
-    Some(join(&join(&paths::app_dir(), "analysis"), &h[..2]).to_string() + &format!("{}{}", paths::SEP, &h[2..]))
+    Some(sha1_smol::Sha1::from(format!("{CACHE_VERSION}\n{path}\n{}\n{mtime}{grid}{converted}", m.len())).digest().to_string())
+}
+
+/// where an analysis is kept (its files are this and an extension), from its name
+fn cache_base(h: &str) -> String {
+    join(&join(&paths::app_dir(), "analysis"), &h[..2]).to_string() + &format!("{}{}", paths::SEP, &h[2..])
+}
+
+/// which of the song's saved analyses (made with `made`, `converted`, see `cache_key`) is its
+/// latest, whatever the file's size and date, and the sound it's of: for one whose file changed
+/// since but not its sound (crate::analysis::Sound)
+#[derive(serde::Deserialize, Serialize)]
+struct Latest {
+    /// the analysis's name (`cache_key`)
+    at: String,
+    sound: crate::analysis::Sound,
+}
+
+fn latest_file(path: &str, made: &str, converted: &str) -> String {
+    let h = sha1_smol::Sha1::from(format!("{CACHE_VERSION}\nlatest\n{path}{made}\nconverted {converted}")).digest().to_string();
+    cache_base(&h) + ".latest"
+}
+
+/// note `key` as the song's latest analysis (see `Latest`), of the file as it is now
+fn note_latest(path: &str, made: &str, converted: &str, key: &str, kbps: u32) {
+    if let Some(sound) = crate::analysis::sound_now(path, kbps) {
+        write_latest(path, made, converted, key, sound);
+    }
+}
+
+fn write_latest(path: &str, made: &str, converted: &str, key: &str, sound: crate::analysis::Sound) {
+    if let Ok(j) = serde_json::to_vec(&Latest { at: key.to_string(), sound }) {
+        let _ = paths::write_atomic(&latest_file(path, made, converted), &j);
+    }
+}
+
+/// the song's analysis from before its file changed (new tags or date: Lidarr, Picard, dubplate's
+/// own tag editor) if it still sounds the same, with the file's tags and size as they are now,
+/// kept as `key` (the old one is cleared away: the new one has all of it)
+fn same_sound_before(song: &Song, made: &str, converted: &str, key: &str, tags: &Tags) -> Option<(SourceTrack, f64)> {
+    let latest: Latest = serde_json::from_slice(&std::fs::read(latest_file(&song.path, made, converted)).ok()?).ok()?;
+    if latest.at.len() != 40 || !latest.at.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let (mut t, shift) = load_cached(&cache_base(&latest.at))?;
+    // (one of ffmpeg's copies is of the file as it was, its tags too: made again)
+    if t.source_path != Path::new(&song.path) {
+        return None;
+    }
+    let now = crate::analysis::sound_now(&song.path, tags.bitrate).filter(|now| now.same_as(&latest.sound))?;
+    with_tags(&mut t, song, tags.clone());
+    save_cached(&cache_base(key), &t, shift);
+    write_latest(&song.path, made, converted, key, now);
+    if latest.at != key {
+        let old = cache_base(&latest.at);
+        for ext in ["json", "DAT", "EXT", "2EX", "shift"] {
+            let _ = std::fs::remove_file(format!("{old}.{ext}"));
+        }
+    }
+    Some((t, shift))
+}
+
+/// a stick track's details from the song's tags (where they say nothing, the library's), and
+/// its file's size
+fn with_tags(t: &mut SourceTrack, song: &Song, tags: Tags) {
+    let pick = |tag: &str, fallback: &str| if tag.is_empty() { fallback.to_string() } else { tag.to_string() };
+    t.title = pick(&tags.title, &song.title);
+    t.artist = pick(&tags.artist, &song.artist);
+    t.album = pick(&tags.album, &song.album);
+    t.genre = tags.genre;
+    t.label = tags.label;
+    t.comment = tags.comment;
+    t.bitrate = tags.bitrate;
+    t.sample_rate = tags.sample_rate;
+    t.file_size = std::fs::metadata(&t.source_path).map(|m| m.len()).unwrap_or(0);
+    t.year = tags.year;
+    t.metadata.track_number = tags.track;
+    t.metadata.bit_depth = tags.bit_depth;
 }
 
 /// a saved analysis, and how far the song's times move on the stick (see `analyse_for_stick`)
@@ -528,13 +604,23 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>, convert: Convert
     // a song the stick gets converted has the converted file's analysis (one it can't tell
     // about is taken to be converted: it goes on the stick from ffmpeg's FLAC copy)
     let converted = convert.filter(|(_, c)| c.needs_conversion(Path::new(&song.path)).unwrap_or(true));
-    let key = cache_key(&song.path, &made_with(grid, tempo), converted.map_or("", |(f, _)| f.profile()));
+    let (made, conv) = (made_with(grid, tempo), converted.map_or("", |(f, _)| f.profile()));
+    let name = cache_key(&song.path, &made, conv);
+    let key = name.as_deref().map(cache_base);
     // the DJ app's grid and cues, moved as the song's times move on the stick
     let moved = |shift: f64| tk.map(|e| crate::mp3::moved(e, shift));
     if let Some((t, shift)) = key.as_deref().and_then(load_cached) {
+        // (one analysed before its latest was noted: noted now, for its next tag change)
+        if let Some(n) = name.as_deref().filter(|_| t.source_path == Path::new(&song.path) && !Path::new(&latest_file(&song.path, &made, conv)).exists()) {
+            note_latest(&song.path, &made, conv, n, read_tags(&song.path).bitrate);
+        }
         return Ok(with_traktor(t, moved(shift).as_ref()));
     }
     let mut tags = read_tags(&song.path);
+    if let Some((t, shift)) = name.as_deref().and_then(|n| same_sound_before(song, &made, conv, n, &tags)) {
+        return Ok(with_traktor(t, moved(shift).as_ref()));
+    }
+    let kbps = tags.bitrate;
     // a format the analyser can't decode (Opus, WMA, DSD, …) goes on the stick from a FLAC copy
     // ffmpeg makes; a damaged file of a kind it does read is reported as it is
     let (source, ((analysis, waves, duration), shift)) = match analyse_for_stick(&song.path, convert, tempo.range) {
@@ -582,34 +668,23 @@ pub fn prepare(song: &Song, tk: Option<&crate::traktor::Entry>, convert: Convert
         &waves,
         rbl_anlz::Existing { dat: None, ext: None, two_ex: None },
     );
-    let pick = |tag: &str, fallback: &str| if tag.is_empty() { fallback.to_string() } else { tag.to_string() };
-    let t = SourceTrack {
+    let mut t = SourceTrack {
         id: 0,
         source_path: path.to_path_buf(),
-        title: pick(&tags.title, &song.title),
-        artist: pick(&tags.artist, &song.artist),
-        album: pick(&tags.album, &song.album),
-        genre: tags.genre,
-        label: tags.label,
-        key: analysis.key.as_ref().map_or(tags.key, |k| k.name.clone()),
-        comment: tags.comment,
+        key: analysis.key.as_ref().map_or_else(|| tags.key.clone(), |k| k.name.clone()),
         duration_sec: duration.round().clamp(0.0, f64::from(u16::MAX)) as u16,
         bpm_x100: (tempo.fix.map_or(analysis.tempo.bpm, f64::from) * 100.0).round().clamp(0.0, f64::from(u32::MAX)) as u32,
-        bitrate: tags.bitrate,
-        sample_rate: tags.sample_rate,
-        file_size: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
-        year: tags.year,
-        metadata: rbl_core::ExportMetadata {
-            track_number: tags.track,
-            bit_depth: tags.bit_depth,
-            ..rbl_core::ExportMetadata::default()
-        },
         cues: Some(Vec::new()),
         analysis: vec![("DAT".into(), files.dat), ("EXT".into(), files.ext), ("2EX".into(), files.two_ex)],
         ..SourceTrack::default()
     };
-    if let Some(k) = key {
+    with_tags(&mut t, song, tags);
+    if let (Some(k), Some(n)) = (key, name) {
         save_cached(&k, &t, shift);
+        // (for when only its tags change, see `same_sound_before`; not one of ffmpeg's copies)
+        if source == song.path {
+            note_latest(&song.path, &made, conv, &n, kbps);
+        }
     }
     Ok(with_traktor(t, moved(shift).as_ref()))
 }
@@ -3053,6 +3128,52 @@ mod tests {
         let songs = vec![Song { path: p(&music.join("x.wav")), artist: String::new(), title: String::new(), album: String::new() }];
         assert!(export_set(&p(&music), "Set", &songs, None, &lib, &|_| {}).unwrap_err().contains("music library"));
         assert!(!music.join("PIONEER").exists() && !music.join(".dubplate").exists());
+    }
+
+    #[test]
+    fn retagged_songs_keep_their_stick_analysis() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var("LOCALAPPDATA", tmp.path().join("app"));
+        let Some(p) = crate::analysis::tests::noise_mp3(&tmp.path().join("Noise.mp3"), "192k") else {
+            eprintln!("ffmpeg isn't installed: skipped");
+            return;
+        };
+        let song = Song { path: p.clone(), artist: "A".into(), title: String::new(), album: String::new() };
+        let first = prepare(&song, None, None, Tempo::default()).unwrap();
+        assert_eq!((first.title.as_str(), first.genre.as_str()), ("Before", "Techno"));
+        let was = cache_key(&p, "", "").unwrap();
+        let file = |n: &str| Path::new(&(cache_base(n) + ".json")).is_file();
+        let latest = latest_file(&p, "", "");
+        assert!(file(&was) && Path::new(&latest).is_file());
+        // one analysed before dubplate noted them gets its note the next time it's used
+        std::fs::remove_file(&latest).unwrap();
+        prepare(&song, None, None, Tempo::default()).unwrap();
+        assert!(Path::new(&latest).is_file());
+
+        // another app changes its tags: the stick gets the same analysis, with the new tags
+        crate::analysis::tests::retag_elsewhere(&p);
+        let now = cache_key(&p, "", "").unwrap();
+        assert_ne!(was, now);
+        let second = prepare(&song, None, None, Tempo::default()).unwrap();
+        assert_eq!((second.title.as_str(), second.genre.as_str()), ("After", "Hard Techno"));
+        assert_eq!(second.file_size, std::fs::metadata(&p).unwrap().len());
+        assert_eq!((second.analysis.clone(), second.bpm_x100, second.duration_sec), (first.analysis.clone(), first.bpm_x100, first.duration_sec));
+        assert!(file(&now) && !file(&was), "kept as the file is now, the old one cleared away");
+        assert!(load_cached(&cache_base(&now)).is_some());
+
+        // another BPM range is another analysis: not taken from this one
+        let other = Tempo { range: (100, 200), fix: None };
+        assert!(same_sound_before(&song, &made_with(None, other), "", &now, &read_tags(&p)).is_none());
+
+        // encoded again: analysed again (and that one kept)
+        let again = crate::analysis::tests::noise_mp3(&tmp.path().join("Noise 128.mp3"), "128k").unwrap();
+        std::fs::rename(&again, &p).unwrap();
+        let fresh = cache_key(&p, "", "").unwrap();
+        assert!(same_sound_before(&song, "", "", &fresh, &read_tags(&p)).is_none(), "its sound changed");
+        let third = prepare(&song, None, None, Tempo::default()).unwrap();
+        assert_eq!(third.bitrate, 128);
+        assert!(file(&fresh));
     }
 
     /// a test sound made with ffmpeg (None when ffmpeg isn't installed)

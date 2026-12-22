@@ -1246,8 +1246,8 @@ function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
  $('#anaprog').classList.toggle('hidden',!running);
  if(running){$('#anabar').style.width=(100*j.done/Math.max(1,j.total))+'%';
   const eta=j.eta!=null?(j.eta>5400?`about ${Math.round(j.eta/3600*10)/10} hours left`:j.eta>90?`about ${Math.round(j.eta/60)} min left`:'less than 2 min left'):'';
-  $('#anatext').textContent=j.paused?`Paused at ${j.done.toLocaleString()} of ${j.total.toLocaleString()} songs. What's done is kept.`:`Analysing ${j.scope||''}: ${j.done.toLocaleString()} of ${j.total.toLocaleString()}${eta?' · '+eta:''}${j.current&&j.current.length?' · '+j.current[0]:''}`}
- $('#anago').title=r.auto?'New songs are analysed by themselves (Settings → Analysis).':'Each song is analysed once (the same analysis rekordbox sticks get) and remembered until the file changes.';
+  $('#anatext').textContent=j.paused?`Paused at ${j.done.toLocaleString()} of ${j.total.toLocaleString()} songs. What's done is kept.`:`Analysing ${j.scope||''}: ${j.done.toLocaleString()} of ${j.total.toLocaleString()}${eta?' · '+eta:''}${j.kept?` · ${j.kept.toLocaleString()} only retagged (kept)`:''}${j.current&&j.current.length?' · '+j.current[0]:''}`}
+ $('#anago').title=r.auto?'New songs are analysed by themselves (Settings → Analysis).':'Each song is analysed once (the same analysis rekordbox sticks get) and remembered until its sound changes: new tags or a new date keep it.';
  clearTimeout(LIBPOLL);if(running&&VIEW==='library')LIBPOLL=setTimeout(async()=>{try{const s=await api('/api/analysis/library',{...libBody(false),limit:0});const was=LIB.job.running;Object.assign(LIB,{...s,rows:LIB.rows});drawLibHead();if(was&&!s.job.running)libLoad(false)}catch(e){}},2000);
  // charts
  if(r.analysed){const max=Math.max(...r.bpm_bins,1);

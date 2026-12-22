@@ -65,6 +65,61 @@ struct Entry {
     r: Option<(u16, u16)>,
 }
 
+impl Entry {
+    /// the sound it's the analysis of, for telling whether a changed file still sounds the same
+    fn sound(&self) -> Option<Sound> {
+        let f = self.facts.as_ref().filter(|_| !self.fp.is_empty())?;
+        Some(Sound { fp: self.fp.clone(), kbps: f.kbps, secs: f.secs })
+    }
+}
+
+/// what tells one state of a song's file from another without analysing it again: the
+/// fingerprint of its first 140 s (as `analyse` keeps it), its bitrate and its length. A tagger
+/// (Lidarr, Picard, dubplate's own editor) changes a file's size and date but none of these.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Sound {
+    pub fp: String,
+    /// kbps (0: not known)
+    pub kbps: u32,
+    /// seconds (0: not known)
+    pub secs: f32,
+}
+
+impl Sound {
+    /// the same sound: the same fingerprint, and the same bitrate and about the same length
+    /// where both are known (a re-encode or a cut end changes those, though its start may
+    /// fingerprint the same)
+    pub fn same_as(&self, other: &Sound) -> bool {
+        !self.fp.is_empty()
+            && self.fp == other.fp
+            && (self.kbps == 0 || other.kbps == 0 || self.kbps == other.kbps)
+            && (self.secs <= 0.0 || other.secs <= 0.0 || (self.secs - other.secs).abs() < 1.0)
+    }
+}
+
+/// a file's sound as it is now, from decoding only as much as the fingerprint needs (a small
+/// part of analysing it); `kbps` its bitrate, from its tags
+pub fn sound_of(path: &str, kbps: u32) -> Option<Sound> {
+    let mut stream = rbl_audio::MonoStream::open(std::path::Path::new(&paths::longp(path))).ok()?;
+    let rate = stream.sample_rate();
+    let secs = stream.expected_frames().map_or(0.0, |f| f as f32 / rate.max(1) as f32);
+    let mut printer = Printer::new(rate);
+    while let Some((chunk, _stereo)) = stream.next_frames() {
+        if !printer.feed(chunk) {
+            break;
+        }
+    }
+    Some(Sound { fp: b64(&printer.finish()), kbps, secs })
+}
+
+/// a file's sound as it is now: its analysis's, if it has one for the file as it is, else
+/// decoded (see `sound_of`)
+pub fn sound_now(path: &str, kbps: u32) -> Option<Sound> {
+    let (size, mtime) = stamp(path)?;
+    let known = with_store(|s| s.map.get(path).filter(|e| e.size == size && e.mtime == mtime).and_then(Entry::sound));
+    known.or_else(|| std::panic::catch_unwind(|| sound_of(path, kbps)).ok().flatten())
+}
+
 #[derive(Default)]
 struct Store {
     map: HashMap<String, Entry>,
@@ -189,10 +244,9 @@ pub fn suspects(songs: &[String], measure: bool) -> Value {
         // Some(facts) analysed (None: it couldn't be), None not yet (or before its highs were measured)
         let mut facts = with_store(|s| s.map.get(p).filter(|e| e.size == size && e.mtime == mtime && (e.v >= VERSION || e.error.is_some())).map(|e| e.facts.clone()));
         if facts.is_none() && measure {
-            let range = range();
-            let r = std::panic::catch_unwind(|| analyse(p, range)).unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into()));
+            let (r, its_range, _) = analyse_or_keep(p, size, mtime, range());
             facts = Some(r.as_ref().ok().map(|a| a.facts.clone()));
-            record(p, size, mtime, Some(range), r);
+            record(p, size, mtime, its_range, r);
             analysed = true;
         }
         match facts {
@@ -298,6 +352,49 @@ const FP_BLOCK: usize = 40;
 /// how much audio the fingerprint needs: up to the end of the last block, and a little more
 const FP_SECS: f32 = 140.0;
 
+/// the fingerprint `analyse` keeps, made from the sound as it's decoded
+struct Printer {
+    printer: rusty_chromaprint::Fingerprinter,
+    /// seconds per fingerprint item
+    item: f32,
+    /// samples it still wants
+    left: u64,
+    on: bool,
+}
+
+impl Printer {
+    fn new(rate: u32) -> Printer {
+        let config = rusty_chromaprint::Configuration::preset_test2();
+        let mut printer = rusty_chromaprint::Fingerprinter::new(&config);
+        let on = printer.start(rate, 1).is_ok();
+        // enough audio for the fingerprint's items (each about 0.124 s), with some to spare
+        Printer { printer, item: config.item_duration_in_seconds(), left: (FP_SECS * rate as f32) as u64, on }
+    }
+
+    /// takes in the next samples; false once it has all it wants
+    fn feed(&mut self, chunk: &[f32]) -> bool {
+        if self.on {
+            let pcm: Vec<i16> = chunk.iter().map(|x| (x.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
+            self.printer.consume(&pcm);
+            self.left = self.left.saturating_sub(chunk.len() as u64);
+            self.on = self.left > 0;
+        }
+        self.on
+    }
+
+    /// the blocks the song is long enough for, one after another
+    fn finish(mut self) -> Vec<u32> {
+        self.printer.finish();
+        let all = self.printer.fingerprint();
+        FP_AT
+            .iter()
+            .map(|t| (t / self.item) as usize)
+            .filter(|start| start + FP_BLOCK <= all.len())
+            .flat_map(|start| all[start..start + FP_BLOCK].iter().copied())
+            .collect()
+    }
+}
+
 /// analyse one file: BPM (heard in `range`, see `range()`), key, loudness and length, and its
 /// fingerprint
 pub fn analyse(path: &str, range: (u16, u16)) -> Result<Analysed, String> {
@@ -307,12 +404,7 @@ pub fn analyse(path: &str, range: (u16, u16)) -> Result<Analysed, String> {
     let cap = (crate::rekordbox::DECODE_CAP_SECS * f64::from(rate)) as usize;
     let mut head: Vec<f32> = Vec::with_capacity(stream.expected_frames().map_or(1 << 22, |f| usize::try_from(f).unwrap_or(cap)).min(cap));
     let mut meter = ebur128::EbuR128::new(1, rate, ebur128::Mode::I | ebur128::Mode::LRA).ok();
-    let fp_config = rusty_chromaprint::Configuration::preset_test2();
-    let mut printer = rusty_chromaprint::Fingerprinter::new(&fp_config);
-    let mut printing = printer.start(rate, 1).is_ok();
-    // enough audio for the fingerprint's items (each about 0.124 s), with some to spare
-    let fp_samples = (FP_SECS * rate as f32) as u64;
-    let mut printed: u64 = 0;
+    let mut printer = Printer::new(rate);
     let mut frames_total: u64 = 0;
     let mut spectrum = crate::quality::Spectrum::new();
     while let Some((chunk, _stereo)) = stream.next_frames() {
@@ -327,23 +419,9 @@ pub fn analyse(path: &str, range: (u16, u16)) -> Result<Analysed, String> {
             let take = chunk.len().min(cap - head.len());
             head.extend_from_slice(&chunk[..take]);
         }
-        if printing {
-            let pcm: Vec<i16> = chunk.iter().map(|x| (x.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
-            printer.consume(&pcm);
-            printed += chunk.len() as u64;
-            printing = printed < fp_samples;
-        }
+        printer.feed(chunk);
     }
-    printer.finish();
-    let item = fp_config.item_duration_in_seconds();
-    let all = printer.fingerprint();
-    // the blocks the song is long enough for, one after another
-    let fp: Vec<u32> = FP_AT
-        .iter()
-        .map(|t| (t / item) as usize)
-        .filter(|start| start + FP_BLOCK <= all.len())
-        .flat_map(|start| all[start..start + FP_BLOCK].iter().copied())
-        .collect();
+    let fp = printer.finish();
     if head.is_empty() {
         return Err("the file has no audio in it".into());
     }
@@ -386,6 +464,8 @@ pub struct Job {
     pub done: usize,
     pub total: usize,
     pub errors: usize,
+    /// songs whose files changed but not their sound: their analysis was kept
+    pub kept: usize,
     /// the songs being analysed right now
     pub current: Vec<String>,
     /// about how long the rest takes, in seconds
@@ -438,6 +518,36 @@ pub fn todo(all: &[(String, u64, u64)], copies: &crate::library::Copies) -> Vec<
     })
 }
 
+/// one file's analysis as it is now (`size`, `mtime`), the BPM range that's from, and whether
+/// an earlier one was kept because only the file's tags or date changed. Analysed again only
+/// as far as needed: a file analysed before all its genres were kept, or before its highs were
+/// measured, has only its tags read again and its sound decoded (no BPM or key); one whose
+/// size or date changed keeps its analysis if it still sounds the same (see `Sound`), with its
+/// tags read again (puppi3's Track Analyzer 2.0 does the same). Either only while the BPM range
+/// wasn't changed in a way that may change its BPM.
+fn analyse_or_keep(p: &str, size: u64, mtime: u64, range: (u16, u16)) -> (Result<Analysed, String>, Option<(u16, u16)>, bool) {
+    let earlier = with_store(|st| {
+        let e = st.map.get(p).filter(|e| e.v >= 3 && !again_in(e, range))?;
+        Some((e.sound()?, e.facts.clone()?, e.v, e.r, (e.size, e.mtime) == (size, mtime)))
+    });
+    // (one analysed by this dubplate as the file is now is analysed again: that was asked for)
+    if let Some((was, mut facts, v, its_range, same_file)) = earlier.filter(|&(_, _, v, _, same_file)| !same_file || v < VERSION) {
+        let tags = crate::rekordbox::read_tags(p);
+        let kept = !same_file && std::panic::catch_unwind(|| sound_of(p, tags.bitrate)).ok().flatten().is_some_and(|now| was.same_as(&now));
+        if same_file || kept {
+            facts.genre = tags.genres;
+            facts.year = tags.year;
+            facts.kbps = tags.bitrate;
+            if v < VERSION {
+                facts.cut = std::panic::catch_unwind(|| measure_cut(p)).ok().flatten();
+            }
+            return (Ok(Analysed { facts, fp: unb64(&was.fp) }), its_range, kept);
+        }
+    }
+    // a file that trips up the decoder is recorded as unreadable, the rest go on
+    (std::panic::catch_unwind(|| analyse(p, range)).unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into())), Some(range), false)
+}
+
 /// analyse these files, several at a time, in the background
 pub fn start(paths: Vec<String>, scope: &str) -> Result<usize, String> {
     let mut j = JOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -470,32 +580,13 @@ pub fn start(paths: Vec<String>, scope: &str) -> Result<usize, String> {
                     };
                     let name = paths::basename(p).to_string();
                     JOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).current.push(name.clone());
-                    // analysed before all its genres were kept, or before its highs were measured:
-                    // only its tags are read again, and its sound decoded (no BPM or key), unless
-                    // the BPM range was changed in a way that may change its BPM
-                    let earlier = with_store(|st| {
-                        st.map
-                            .get(p)
-                            .filter(|e| e.size == size && e.mtime == mtime && (3..VERSION).contains(&e.v) && !e.fp.is_empty() && !again_in(e, range))
-                            .and_then(|e| Some((e.facts.clone()?, e.fp.clone(), e.r)))
-                    });
-                    let (r, its_range) = match earlier {
-                        Some((mut facts, fp, was)) => {
-                            let tags = crate::rekordbox::read_tags(p);
-                            facts.genre = tags.genres;
-                            facts.year = tags.year;
-                            facts.kbps = tags.bitrate;
-                            facts.cut = std::panic::catch_unwind(|| measure_cut(p)).ok().flatten();
-                            (Ok(Analysed { facts, fp: unb64(&fp) }), was)
-                        }
-                        // a file that trips up the decoder is recorded as unreadable, the rest go on
-                        None => (std::panic::catch_unwind(|| analyse(p, range)).unwrap_or_else(|_| Err("dubplate couldn't analyse this file (it may be damaged)".into())), Some(range)),
-                    };
+                    let (r, its_range, kept) = analyse_or_keep(p, size, mtime, range);
                     let failed = r.is_err();
                     record(p, size, mtime, its_range, r);
                     let mut j = JOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     j.done += 1;
                     j.errors += usize::from(failed);
+                    j.kept += usize::from(kept);
                     if let Some(k) = j.current.iter().position(|c| *c == name) {
                         j.current.remove(k);
                     }
@@ -1483,7 +1574,7 @@ pub fn duplicates(lib: &crate::library::Library) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
 
     #[test]
     fn browsing_folders_one_level_at_a_time() {
@@ -1498,6 +1589,122 @@ mod tests {
     }
 
     use super::*;
+
+    /// a minute of noise as a 192 kbps MP3 with a title (None when ffmpeg isn't installed)
+    pub(crate) fn noise_mp3(path: &std::path::Path, kbps: &str) -> Option<String> {
+        let ff = crate::copy::ffmpeg_path().0?;
+        let ok = std::process::Command::new(ff)
+            .args(["-loglevel", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=60:c=pink:r=44100:seed=3:a=0.3"])
+            .args(["-c:a", "libmp3lame", "-b:a", kbps, "-metadata", "title=Before", "-metadata", "genre=Techno"])
+            .arg(path)
+            .status()
+            .ok()?
+            .success();
+        ok.then(|| path.to_string_lossy().into_owned())
+    }
+
+    /// another app's tag change (lofty's writer, not dubplate's): new title and genre, and a cover
+    /// big enough to move the audio along in the file
+    pub(crate) fn retag_elsewhere(path: &str) {
+        use lofty::prelude::*;
+        let mut f = lofty::read_from_path(path).unwrap();
+        let tag = f.primary_tag_mut().unwrap();
+        tag.set_title("After".into());
+        tag.set_genre("Hard Techno".into());
+        let png: Vec<u8> = [&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A][..], &vec![7u8; 300_000]].concat();
+        tag.push_picture(lofty::picture::Picture::unchecked(png).pic_type(lofty::picture::PictureType::CoverFront).mime_type(lofty::picture::MimeType::Png).build());
+        f.save_to_path(path, lofty::config::WriteOptions::default()).unwrap();
+    }
+
+    #[test]
+    fn same_sound_is_told_apart() {
+        let a = Sound { fp: "AAAA".into(), kbps: 320, secs: 300.0 };
+        assert!(a.same_as(&a.clone()));
+        assert!(a.same_as(&Sound { secs: 300.6, ..a.clone() }), "a header's length is about the decoded one");
+        assert!(a.same_as(&Sound { kbps: 0, secs: 0.0, ..a.clone() }), "not known: not counted");
+        assert!(!a.same_as(&Sound { fp: "AAAB".into(), ..a.clone() }));
+        assert!(!a.same_as(&Sound { kbps: 256, ..a.clone() }), "re-encoded");
+        assert!(!a.same_as(&Sound { secs: 290.0, ..a.clone() }), "its end cut");
+        assert!(!Sound::default().same_as(&Sound::default()), "no fingerprint: can't tell");
+    }
+
+    /// real songs, unchanged since their analysis: the cheap look at their sound must find it the
+    /// same (else a retag would analyse them again). DUBPLATE_SOUNDTEST=<a library-facts.json>,
+    /// read only; up to 50 songs of each kind.
+    #[test]
+    #[ignore]
+    fn sound_matches_real_songs() {
+        let Ok(file) = std::env::var("DUBPLATE_SOUNDTEST") else { return };
+        let map: HashMap<String, Entry> = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        let mut paths: Vec<&String> = map.keys().collect();
+        paths.sort();
+        let mut by_ext: HashMap<String, [usize; 5]> = HashMap::new(); // same, fp, kbps, secs, tried
+        for p in paths {
+            let e = &map[p];
+            let ext = paths::splitext(p).1.to_ascii_lowercase();
+            let n = by_ext.entry(ext.clone()).or_default();
+            if n[4] >= 50 || stamp(p) != Some((e.size, e.mtime)) {
+                continue;
+            }
+            let Some(was) = e.sound() else { continue };
+            n[4] += 1;
+            let now = sound_of(p, crate::rekordbox::read_tags(p).bitrate).unwrap_or_default();
+            if was.same_as(&now) {
+                n[0] += 1;
+            } else if was.fp != now.fp {
+                n[1] += 1;
+                eprintln!("fp differs: {p}");
+            } else if was.kbps != now.kbps {
+                n[2] += 1;
+                eprintln!("kbps {} vs {}: {p}", was.kbps, now.kbps);
+            } else {
+                n[3] += 1;
+                eprintln!("secs {} vs {}: {p}", was.secs, now.secs);
+            }
+        }
+        for (ext, n) in &by_ext {
+            eprintln!("{ext}: {} of {} same (fp {}, kbps {}, length {})", n[0], n[4], n[1], n[2], n[3]);
+        }
+    }
+
+    #[test]
+    fn retagged_files_keep_their_analysis() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var("LOCALAPPDATA", tmp.path().join("app"));
+        let Some(p) = noise_mp3(&tmp.path().join("Noise.mp3"), "192k") else {
+            eprintln!("ffmpeg isn't installed: skipped");
+            return;
+        };
+        let (size, mtime) = stamp(&p).unwrap();
+        let a = analyse(&p, DEFAULT_RANGE).unwrap();
+        assert!(!a.fp.is_empty() && a.facts.genre == "Techno");
+        // the cheap look at the sound is the analysis's own
+        let first = Sound { fp: b64(&a.fp), kbps: a.facts.kbps, secs: a.facts.secs };
+        assert!(first.same_as(&sound_of(&p, a.facts.kbps).unwrap()), "{first:?} vs {:?}", sound_of(&p, a.facts.kbps));
+        let bpm = a.facts.bpm;
+        record(&p, size, mtime, Some(DEFAULT_RANGE), Ok(a));
+        // analysed as it is: asked for again, it's analysed again
+        assert!(!analyse_or_keep(&p, size, mtime, DEFAULT_RANGE).2);
+
+        retag_elsewhere(&p);
+        let (size2, mtime2) = stamp(&p).unwrap();
+        assert!(size2 > size + 200_000);
+        assert!(todo(&[(p.clone(), size2, mtime2)], &Default::default()).contains(&p), "changed: looked at again");
+        let (r, range, kept) = analyse_or_keep(&p, size2, mtime2, DEFAULT_RANGE);
+        assert!(kept, "only its tags changed");
+        let f = r.unwrap().facts;
+        assert_eq!((f.bpm, f.genre.as_str(), range), (bpm, "Hard Techno", None));
+        record(&p, size2, mtime2, range, Ok(Analysed { facts: f, fp: unb64(&first.fp) }));
+        assert!(todo(&[(p.clone(), size2, mtime2)], &Default::default()).is_empty());
+        assert_eq!(lookup(&p, size2, mtime2).unwrap().unwrap().genre, "Hard Techno");
+
+        // the same song encoded again (another bitrate): analysed again
+        let other = noise_mp3(&tmp.path().join("Noise 128.mp3"), "128k").unwrap();
+        std::fs::rename(&other, &p).unwrap();
+        let (size3, mtime3) = stamp(&p).unwrap();
+        assert!(!analyse_or_keep(&p, size3, mtime3, DEFAULT_RANGE).2, "its sound changed");
+    }
 
     #[test]
     fn fingerprints_keep_and_compare() {
