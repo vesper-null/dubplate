@@ -302,6 +302,7 @@ const FP_SECS: f32 = 140.0;
 /// fingerprint
 pub fn analyse(path: &str, range: (u16, u16)) -> Result<Analysed, String> {
     let mut stream = rbl_audio::MonoStream::open(std::path::Path::new(&paths::longp(path))).map_err(|e| format!("can't read the audio ({e})"))?;
+    let _one = crate::rekordbox::one_long_at_a_time(&stream, std::fs::metadata(paths::longp(path)).map_or(0, |m| m.len()));
     let rate = stream.sample_rate();
     let cap = (crate::rekordbox::DECODE_CAP_SECS * f64::from(rate)) as usize;
     let mut head: Vec<f32> = Vec::with_capacity(stream.expected_frames().map_or(1 << 22, |f| usize::try_from(f).unwrap_or(cap)).min(cap));

@@ -10,6 +10,18 @@ Each version's notes are shown in dubplate's update card before you install it.
   mounted into the container (Install → On a home server). It also finds its page through
   Docker's gateway.
 - The help pages' spare port is now 8767: 8766 is the Track Analyzer's own page.
+- **DJ apps' own files stay out of your library.** rekordbox's sampler sounds, demo tracks and
+  recordings, Mixxx's and VirtualDJ's recordings, Serato's `_Serato_` folder, and the mixes and
+  loops Traktor lists as its own recordings (wherever it saved them) are no longer read as songs.
+  Traktor's own Recordings and Loops lists aren't offered as playlists either.
+- **No Track Analyzer 2.0 where it can't start.** On an Intel Mac or a Linux older than Ubuntu
+  24.04 (glibc 2.38), Settings → DJ apps links its 1.5 instead of installing 2.0.
+- **Long files are analysed one at a time.** An hour-long mix takes about 1.4 GB of memory to
+  analyse (a song about 90 MB), so a folder of mixes analysed several at once could fill a
+  computer's memory. Files past about 20 minutes now wait for each other; songs still go
+  several at a time.
+- **A problem report without your name.** Your home folder shows as `~`, and your user name as
+  `<you>` where it's a folder elsewhere (a stick at `/media/<you>/…`).
 
 ## 1.0.0-rc.3
 

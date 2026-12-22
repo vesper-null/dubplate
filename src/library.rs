@@ -32,6 +32,27 @@ pub fn junk_folder(name: &str) -> bool {
         )
 }
 
+/// folders DJ apps keep their own recordings, samples and demo tracks in (the folder it's in,
+/// the folder): not songs to play out, wherever they are under a music folder. Traktor's
+/// "Traktor 3.x/Recordings" and "Loops", and all of Serato's "_Serato_", go too.
+const DJ_APP_FOLDERS: &[(&str, &str)] = &[
+    ("PioneerDJ", "Sampler"),
+    ("PioneerDJ", "Demo Tracks"),
+    ("PioneerDJ", "Recording"),
+    ("rekordbox", "Recording"),
+    ("rekordbox", "Sampler"),
+    ("Mixxx", "Recordings"),
+    ("VirtualDJ", "Recordings"),
+    ("VirtualDJ", "Sampler"),
+];
+
+pub fn dj_app_folder(parent: &str, name: &str) -> bool {
+    let (parent, name) = (parent.to_lowercase(), name.to_lowercase());
+    DJ_APP_FOLDERS.iter().any(|(p, n)| p.to_lowercase() == parent && n.to_lowercase() == name)
+        || (parent.starts_with("traktor") && matches!(name.as_str(), "recordings" | "loops"))
+        || name == "_serato_"
+}
+
 /// the name shown in front of songs from an "also look in" folder: the folder's name ("Drive E"
 /// for a whole drive), made unique when two folders have the same name
 fn unique_label(root: &str, taken: &[String]) -> String {
@@ -431,6 +452,8 @@ impl Library {
         // folders already read (by their real location): a symlink pointing back up the tree
         // would otherwise list the same songs again and again
         let real_root = std::fs::canonicalize(root).ok();
+        // the mixes and loops Traktor recorded, wherever it put them (it lists them itself)
+        let traktor = crate::traktor::collection().ok().flatten();
         while let Some((dir, rel)) = stack.pop() {
             if let Ok(real) = std::fs::canonicalize(&dir) {
                 if !visited.insert(real) {
@@ -459,7 +482,9 @@ impl Library {
                     format!("{rel}{SEP}{name}")
                 };
                 if meta.is_dir() {
-                    if (rel.is_empty() && SKIP_DIRS.contains(&name.as_str())) || junk_folder(&name)
+                    if (rel.is_empty() && SKIP_DIRS.contains(&name.as_str()))
+                        || junk_folder(&name)
+                        || dj_app_folder(crate::paths::basename(&dir), &name)
                     {
                         continue;
                     }
@@ -476,7 +501,9 @@ impl Library {
                         }
                     }
                     subdirs.push((join(&dir, &name), r));
-                } else if is_audio(&name) {
+                } else if is_audio(&name)
+                    && !traktor.as_ref().is_some_and(|c| c.recorded(&join(&dir, &name), meta.len()))
+                {
                     let mtime = meta
                         .modified()
                         .ok()
@@ -1365,4 +1392,19 @@ pub fn cover(path: &str) -> Option<(&'static str, Vec<u8>)> {
         let d = std::fs::read(p).ok().filter(|_| small)?;
         Some((sniff_picture(&d)?, d))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dj_apps_own_folders_are_left_out() {
+        assert!(dj_app_folder("PioneerDJ", "Sampler") && dj_app_folder("pioneerdj", "Demo Tracks"));
+        assert!(dj_app_folder("rekordbox", "Recording") && dj_app_folder("Mixxx", "Recordings"));
+        assert!(dj_app_folder("Traktor 3.11.1", "Recordings") && dj_app_folder("Traktor", "Loops"));
+        assert!(dj_app_folder("Music", "_Serato_"));
+        assert!(!dj_app_folder("Music", "Recordings") && !dj_app_folder("Mixxx", "Sets"));
+        assert!(!dj_app_folder("Techno", "Loops"), "someone's own folder called Loops stays");
+    }
 }

@@ -265,12 +265,45 @@ pub fn report(settings: &Map<String, Value>, songs: usize) -> String {
         let words = hidden_words(settings);
         o.extend(p.into_iter().map(|l| format!("  {}", hide(&l, &words))));
     }
-    o.join("\n")
+    without_user(&o.join("\n"), &crate::paths::home())
+}
+
+/// a report without the user's name in it: their home folder as "~", and their name as
+/// "<you>" where it's a folder of its own elsewhere (/media/<name>/STICK, C:\Users\<name>).
+/// A name that's also an ordinary folder's ("music", "home") or very short is left: replacing
+/// it would scramble the report.
+fn without_user(text: &str, home: &str) -> String {
+    let home = home.trim_end_matches(['/', '\\']);
+    let mut t = text.to_string();
+    if home.len() > 3 {
+        if let Ok(r) = Regex::new(&format!(r#"(?im){}([/\\\s"',):;]|$)"#, regex::escape(home))) {
+            t = r.replace_all(&t, "~${1}").into_owned();
+        }
+    }
+    let user = home.rsplit(['/', '\\']).next().unwrap_or_default();
+    let ordinary = ["root", "home", "users", "user", "music", "media", "admin", "dj"];
+    if user.chars().count() >= 3 && !ordinary.contains(&user.to_lowercase().as_str()) {
+        if let Ok(r) = Regex::new(&format!(r#"(?im)([/\\]){}([/\\\s"',):;]|$)"#, regex::escape(user))) {
+            t = r.replace_all(&t, |c: &regex::Captures| format!("{}<you>{}", &c[1], &c[2])).into_owned();
+        }
+    }
+    t
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_leaves_out_the_users_name() {
+        let t = "folder: /home/shiv/Music\nstick /media/shiv/XDJ and /run/media/Shiv\nC:\\Users\\Shiv\\Music\\a.mp3\n/shiva/ and /shivers stay, /home/shivers too";
+        assert_eq!(
+            without_user(t, "/home/shiv/"),
+            "folder: ~/Music\nstick /media/<you>/XDJ and /run/media/<you>\nC:\\Users\\<you>\\Music\\a.mp3\n/shiva/ and /shivers stay, /home/shivers too"
+        );
+        assert_eq!(without_user("C:\\Users\\Shiv\\Music, c:\\users\\shiv\\x", "C:\\Users\\Shiv"), "~\\Music, ~\\x");
+        assert_eq!(without_user("/home/music/a and /media/music/b", "/home/music"), "~/a and /media/music/b");
+    }
 
     #[test]
     fn a_report_hides_what_lets_someone_in() {

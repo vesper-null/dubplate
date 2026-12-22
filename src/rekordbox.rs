@@ -167,8 +167,25 @@ fn analyse_file(path: &Path, range: (u16, u16)) -> Result<Analysed, String> {
 /// the beat grid, waveforms and length in seconds of a song
 type Analysed = (rbl_analysis::Analysis, rbl_anlz::RekordboxWaves, f64);
 
+/// a long file takes a lot of memory to analyse, cap or not (an 84-minute FLAC: 1.4 GB, measured
+/// 2026-12-22, against about 90 MB for a 5-minute song), so only one is analysed at a time,
+/// however many workers there are: a folder of long mixes can't fill the computer's memory.
+/// Long = past about 23 minutes at 44.1 kHz (less at higher rates), or, where the file doesn't
+/// say, over 200 MB.
+const LONG_FRAMES: u64 = 60_000_000;
+static ONE_LONG: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub(crate) fn one_long_at_a_time(stream: &rbl_audio::MonoStream, bytes: u64) -> Option<std::sync::MutexGuard<'static, ()>> {
+    long_file(stream.expected_frames(), bytes).then(|| ONE_LONG.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+}
+
+fn long_file(frames: Option<u64>, bytes: u64) -> bool {
+    frames.map_or(bytes > 200 << 20, |f| f > LONG_FRAMES)
+}
+
 /// `analyse_file` on a file already open (`bytes` long)
 fn analyse_stream(mut stream: rbl_audio::MonoStream, bytes: u64, range: (u16, u16)) -> Result<Analysed, String> {
+    let _one = one_long_at_a_time(&stream, bytes);
     let options = crate::analysis::options_for(range);
     let rate = stream.sample_rate();
     let mut creator = rbl_analysis::wave_creator::WaveCreator::new(rate);
@@ -2214,6 +2231,14 @@ pub fn restore_with(stick: &str, which: &str, library: &[String], anyway: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_files_are_analysed_one_at_a_time() {
+        assert!(!long_file(Some(44_100 * 60 * 6), 40 << 20), "a 6-minute song runs beside others");
+        assert!(long_file(Some(44_100 * 60 * 84), 570 << 20), "an 84-minute mix waits its turn");
+        assert!(long_file(Some(96_000 * 60 * 12), 200 << 20), "so does 12 minutes at 96 kHz");
+        assert!(!long_file(None, 30 << 20) && long_file(None, 300 << 20), "no length given: by size");
+    }
 
     /// The proof for the MP3 lead (`DUBPLATE_PROOF_MIXXX=path/to/mixxxdb.sqlite cargo test
     /// --release mp3_lead_proof -- --ignored --nocapture`): for MP3s Mixxx has a grid for, the gap

@@ -41,6 +41,33 @@ fn running() -> bool {
 /// why dubplate in Docker doesn't install it
 const IN_DOCKER: &str = "dubplate runs in Docker here, so it can't install apps on this computer. Install puppi3's Track Analyzer on the computer itself, from its releases.";
 
+/// its 1.5: the last that starts on an Intel Mac or an older Linux
+const OLD_ONE: &str = "https://github.com/puppi3-music/puppi3s-track-analyzer/releases/tag/v1.5.0";
+
+/// its 2.0 and later don't start on an Intel Mac or on a Linux older than glibc 2.38: there it
+/// isn't offered, and the page sends the user to its 1.5
+fn too_old() -> Option<&'static str> {
+    if cfg!(target_os = "macos") && std::env::consts::ARCH == "x86_64" {
+        return Some("Its version 2.0 needs a Mac with Apple silicon (M1 or later), so on this Mac use its 1.5:");
+    }
+    if cfg!(target_os = "linux") && !crate::docker::on() && glibc().is_some_and(|v| v < (2, 38)) {
+        return Some("Its version 2.0 needs a newer Linux (Ubuntu 24.04, Debian 13, Fedora 39 or later), so here use its 1.5:");
+    }
+    None
+}
+
+/// this Linux's glibc version, as `getconf GNU_LIBC_VERSION` says it ("glibc 2.39"); None
+/// where there's no glibc (dubplate itself doesn't use it: it's built on its own)
+fn glibc() -> Option<(u32, u32)> {
+    let out = std::process::Command::new("getconf").arg("GNU_LIBC_VERSION").output().ok()?;
+    glibc_version(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn glibc_version(s: &str) -> Option<(u32, u32)> {
+    let mut p = s.trim().strip_prefix("glibc ")?.split('.');
+    Some((p.next()?.parse().ok()?, p.next()?.parse().ok()?))
+}
+
 /// an install: where it got to
 #[derive(Serialize, Clone, Default)]
 struct Install {
@@ -72,6 +99,8 @@ pub fn status() -> Value {
         "releases": format!("https://github.com/{REPO}/releases"),
         "install": with(|i| i.clone()),
         "docker": crate::docker::on(),
+        "old": too_old(),
+        "old_page": OLD_ONE,
     })
 }
 
@@ -126,6 +155,9 @@ fn downloads() -> String {
 }
 
 fn install() -> Result<(), String> {
+    if let Some(m) = too_old() {
+        return Err(format!("{m} {OLD_ONE}"));
+    }
     // only the program's name and version are sent, as with every other outside request
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(std::time::Duration::from_secs(10))
@@ -221,6 +253,15 @@ fn hex(b: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_glibc_version() {
+        assert_eq!(glibc_version("glibc 2.39\n"), Some((2, 39)));
+        assert_eq!(glibc_version("glibc 2.35"), Some((2, 35)));
+        assert!(glibc_version("glibc 2.35").unwrap() < (2, 38) && (2, 41) >= (2, 38));
+        assert_eq!(glibc_version(""), None);
+        assert_eq!(glibc_version("musl 1.2"), None);
+    }
 
     #[test]
     fn picks_the_installer_for_this_computer() {

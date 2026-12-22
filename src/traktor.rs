@@ -284,12 +284,12 @@ fn walk(node: roxmltree::Node<'_, '_>, parent: &str, out: &mut Vec<Playlist>) {
 
 /// the playlists worth offering: those with songs, Traktor's own empty ones left out
 pub fn playlists_with_songs(nml: &Nml) -> Vec<(String, usize)> {
-    nml.playlists.iter().filter(|p| !p.keys.is_empty()).map(|p| (p.name.clone(), p.keys.len())).collect()
+    nml.playlists.iter().filter(|p| !p.keys.is_empty() && !traktor_own_list(&p.name)).map(|p| (p.name.clone(), p.keys.len())).collect()
 }
 
 /// one playlist as a song list. `which` names it; it may be left out when there's only one.
 pub fn playlist_rows(nml: &Nml, which: Option<&str>) -> Result<Vec<Request>, String> {
-    let pls: Vec<&Playlist> = nml.playlists.iter().filter(|p| !p.keys.is_empty()).collect();
+    let pls: Vec<&Playlist> = nml.playlists.iter().filter(|p| !p.keys.is_empty() && !traktor_own_list(&p.name)).collect();
     let pl = match which.filter(|w| !w.is_empty()) {
         Some(w) => pls.iter().find(|p| p.name == w).ok_or_else(|| format!("There's no playlist “{w}” in that file."))?,
         None => match pls.as_slice() {
@@ -334,6 +334,13 @@ pub struct Collection {
     /// adds what an entry's file says (and its size) the first time the entry is found, so a big
     /// library isn't read file by file
     from_file: Option<fn(&mut Entry)>,
+    /// the keys of what Traktor lists as its own recordings and loops
+    recorded: HashSet<String>,
+}
+
+/// Traktor's own lists of the mixes and loops it recorded: not playlists of songs
+fn traktor_own_list(name: &str) -> bool {
+    matches!(name, "_RECORDINGS" | "_LOOPS")
 }
 
 /// an entry, and (with from_file) the same with what its file adds, once it's been found
@@ -346,6 +353,7 @@ impl Collection {
     pub fn new(nml: Nml) -> Collection {
         let mut by_name: HashMap<String, Vec<Slot>> = HashMap::new();
         let mut by_song = HashSet::new();
+        let recorded = nml.playlists.iter().filter(|p| traktor_own_list(&p.name)).flat_map(|p| p.keys.iter().cloned()).collect();
         for e in nml.entries.into_values() {
             if let Some(k) = song_key(&e.artist, &e.title) {
                 by_song.insert(k);
@@ -353,7 +361,7 @@ impl Collection {
             let name = normcase(basename(&e.path.replace('\\', "/")));
             by_name.entry(name).or_default().push(Slot { entry: e, filled: std::sync::OnceLock::new() });
         }
-        Collection { by_name, by_song, from_file: None }
+        Collection { by_name, by_song, from_file: None, recorded }
     }
 
     /// a collection whose entries get the rest from their files when found (see from_file)
@@ -368,6 +376,11 @@ impl Collection {
 
     pub fn len(&self) -> usize {
         self.by_name.values().map(Vec::len).sum()
+    }
+
+    /// is this file a mix or loop Traktor recorded (its Recordings and Loops lists)?
+    pub fn recorded(&self, path: &str, size: u64) -> bool {
+        !self.recorded.is_empty() && self.find_listed(path, size).is_some_and(|e| self.recorded.contains(&e.loc.key()))
     }
 
     /// the entry for this file: same name, and the same size where Traktor recorded one.
@@ -695,6 +708,21 @@ mod tests {
 <ENTRY><PRIMARYKEY TYPE="TRACK" KEY="C:/:Users/:dj/:Music/:gone.mp3"></PRIMARYKEY></ENTRY>
 </PLAYLIST></NODE></SUBNODES></NODE>
 </SUBNODES></NODE></PLAYLISTS></NML>"#;
+
+    #[test]
+    fn leaves_out_traktors_own_recordings() {
+        let nml = NML.replace(
+            r#"<NODE TYPE="PLAYLIST" NAME="Preparation">"#,
+            r#"<NODE TYPE="PLAYLIST" NAME="_RECORDINGS"><PLAYLIST ENTRIES="1" TYPE="LIST" UUID="r"><ENTRY><PRIMARYKEY TYPE="TRACK" KEY="Macintosh HD/:Users/:dj/:Music/:track.mp3"></PRIMARYKEY></ENTRY></PLAYLIST></NODE><NODE TYPE="PLAYLIST" NAME="Preparation">"#,
+        );
+        let n = parse(&nml).unwrap();
+        assert!(n.playlists.iter().any(|p| p.name == "_RECORDINGS"));
+        assert!(playlists_with_songs(&n).iter().all(|(name, _)| name != "_RECORDINGS"));
+        let c = Collection::new(n);
+        assert!(c.recorded("/home/me/Music/track.mp3", 1234), "found by name, as everywhere");
+        assert!(!c.recorded("/home/me/Music/Anoraak/01 - Nightdrive with You.flac", 36326 * 1024));
+        assert!(!Collection::new(parse(NML).unwrap()).recorded("/home/me/Music/track.mp3", 1234));
+    }
 
     #[test]
     fn reads_collection_and_playlists() {
