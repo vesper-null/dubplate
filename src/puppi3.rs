@@ -21,7 +21,7 @@ const REPO: &str = "puppi3-music/puppi3s-track-analyzer";
 const PORT: u16 = 8766;
 
 /// its data folder: there once it has run on this computer
-fn data_dir() -> String {
+pub(crate) fn data_dir() -> String {
     if cfg!(windows) {
         join(&std::env::var("LOCALAPPDATA").unwrap_or_default(), "Puppi3's Track Analyzer")
     } else if cfg!(target_os = "macos") {

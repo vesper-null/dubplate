@@ -461,6 +461,45 @@ fn decoded_copy(src: &str) -> Result<String, String> {
     result.map(|()| out.to_string_lossy().into_owned())
 }
 
+/// what puppi3's Track Analyzer heard in a song (crate::puppi3data), where no DJ app has it: its
+/// colour, its top genre (where the file has none either), "Hype NN" after the comment. Whether
+/// any was taken.
+fn with_puppi3(t: &mut SourceTrack, app: Option<&crate::traktor::Entry>, hers: Option<&crate::puppi3data::Song>) -> bool {
+    let Some(h) = hers else { return false };
+    let mut took = false;
+    if h.color > 0 && app.is_none_or(|e| e.color == 0) {
+        t.color_id = crate::traktor::rekordbox_color(h.color);
+        took = true;
+    }
+    if !h.top_genre().is_empty() && t.genre.trim().is_empty() && app.is_none_or(|e| e.genre.trim().is_empty()) {
+        t.genre = h.top_genre().to_string();
+        took = true;
+    }
+    if let Some(n) = h.hype.filter(|_| app.is_none_or(|e| e.hype().is_none()) && crate::traktor::hype_in(&t.comment).is_none()) {
+        t.comment = if t.comment.trim().is_empty() { format!("Hype {n}") } else { format!("{} · Hype {n}", t.comment) };
+        took = true;
+    }
+    took
+}
+
+/// a song's BPM on a stick instead of the one heard (yours, else puppi3's: crate::puppi3data::tempo),
+/// and puppi3's results for it
+fn stick_tempo<'a>(
+    p3: &'a crate::puppi3data::Results,
+    on: bool,
+    (fixes, copies): (&crate::bpmfix::Fixes, &std::collections::HashMap<String, String>),
+    path: &str,
+    app: Option<&crate::traktor::Entry>,
+) -> (Option<(f32, bool)>, Option<&'a crate::puppi3data::Song>) {
+    let yours = crate::bpmfix::of(fixes, copies, path);
+    if p3.len() == 0 {
+        return (yours.map(|b| (b, false)), None);
+    }
+    let heard = crate::analysis::heard_facts(path);
+    let hers = p3.of_song(copies, path, heard.as_ref().map(|f| f.secs));
+    (crate::puppi3data::tempo(yours, app.is_some_and(|e| e.bpm.is_some()), hers, heard.map(|f| f.bpm), on), hers)
+}
+
 /// what goes on the stick for one song: its details and its analysis files. Analysed once,
 /// then taken from dubplate's saved analysis until the file changes.
 /// Traktor's BPM, key and cue points for a song (its beat grid goes into the analysis itself)
@@ -759,13 +798,16 @@ pub fn prepare_one(path: &str, convert: Option<CompatibilityFormat>) -> Result<P
     let found = apps.iter().find_map(|(name, c)| c.find(path, size).map(|e| (*name, e)));
     let moved = found.map(|(name, e)| crate::mp3::on_deck_timeline(path, name, e));
     let settings = crate::discover::load_settings();
-    let tempo = Tempo { range: crate::analysis::range_in(&settings), fix: crate::bpmfix::of(&crate::bpmfix::load(), &crate::copy::Ledger::copies(), path) };
+    let p3 = crate::puppi3data::results();
+    let (fix, hers) = stick_tempo(&p3, crate::puppi3data::bpm_on_in(&settings), (&crate::bpmfix::load(), &crate::copy::Ledger::copies()), path, found.map(|f| f.1));
+    let tempo = Tempo { range: crate::analysis::range_in(&settings), fix: fix.map(|f| f.0) };
     let conversions = Conversions::open();
     let conv = convert.map(|c| (audio_format(c), conversions.cache()));
     let converted = conv.is_some_and(|(_, c)| c.needs_conversion(Path::new(path)).unwrap_or(true));
     let t = crate::library::parse_track(path.to_string(), paths::basename(path).to_string(), 0);
     let song = Song { path: path.to_string(), artist: t.artist, title: t.title, album: t.album };
-    let track = prepare(&song, moved.as_deref(), conv, tempo)?;
+    let mut track = prepare(&song, moved.as_deref(), conv, tempo)?;
+    with_puppi3(&mut track, found.map(|f| f.1), hers);
     Ok(Prepared { track, app: found.map(|f| f.0), moved: matches!(moved, Some(std::borrow::Cow::Owned(_))), converted })
 }
 
@@ -849,6 +891,10 @@ pub struct Report {
     pub deck_cues: usize,
     /// songs whose note went on as their comment
     pub noted: usize,
+    /// songs that got puppi3's Track Analyzer's colour, genre or hype (no DJ app had it), and
+    /// of all the songs, the ones at its BPM (crate::puppi3data)
+    pub puppi3: usize,
+    pub puppi3_bpm: usize,
     /// songs no DJ app had cued that got a memory cue on their first downbeat (Settings → Sticks)
     pub downbeat_cues: usize,
     /// the deck settings files written (DEVSETTING.DAT, MY SETTINGS: crate::decksettings)
@@ -1102,7 +1148,18 @@ pub fn export_set_for(
     let range = crate::analysis::range_in(&settings);
     let fixes = crate::bpmfix::load();
     let ledger = crate::copy::Ledger::copies();
-    let tempos: Vec<Tempo> = songs.iter().map(|s| Tempo { range, fix: crate::bpmfix::of(&fixes, &ledger, &s.path) }).collect();
+    // and what puppi3's Track Analyzer heard, for what no DJ app has (its BPM too, if that's on)
+    let p3 = crate::puppi3data::results();
+    let p3_bpm = crate::puppi3data::bpm_on_in(&settings);
+    let (tempos, hers): (Vec<Tempo>, Vec<Option<&crate::puppi3data::Song>>) = songs
+        .iter()
+        .zip(&found)
+        .map(|(s, f)| {
+            let (fix, hers) = stick_tempo(&p3, p3_bpm, (&fixes, &ledger), &s.path, f.map(|f| f.1));
+            (Tempo { range, fix: fix.map(|f| f.0) }, hers)
+        })
+        .unzip();
+    let p3_bpms = tempos.iter().zip(&hers).filter(|(t, h)| t.fix.is_some() && h.and_then(|h| h.bpm) == t.fix).count();
     // converted songs are kept (up to CONVERTED_KEEP) for the next stick: a backup stick with the
     // same set is copied, not converted again. They're converted while the songs are analysed
     // (the analysis is of the converted file). A full disk here only means converting on the stick.
@@ -1154,15 +1211,20 @@ pub fn export_set_for(
     // your notes on the songs: the deck shows them as the song's comment, before the one it had
     let (notes, copies) = (crate::notes::load(), crate::copy::Ledger::copies());
     let mut noted = 0;
+    let mut puppi3 = 0;
     // a memory cue on the first downbeat of songs no DJ app has cued, if that's on (Settings →
     // Sticks). It counts as the DJ app's (crate::deckcues): one a deck moved or took off stays so
     let downbeat = settings.get("downbeat_cue").and_then(serde_json::Value::as_bool) == Some(true);
     let mut downbeat_cues = 0;
     let (mut from_home, mut fetched, mut fetched_bytes, mut analysed_here) = (0, 0, 0u64, 0);
     let mut keys = Vec::new();
-    for (song, r) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0) {
+    for (i, (song, r)) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).enumerate() {
         match r {
             Some(Ok((mut t, via))) => {
+                // (one with the home's analysis has the home's already)
+                if via.home != 1 && with_puppi3(&mut t, found[i].map(|f| f.1), hers[i]) {
+                    puppi3 += 1;
+                }
                 from_home += usize::from(via.home == 1);
                 analysed_here += usize::from(via.home == 2);
                 fetched += usize::from(via.fetched > 0);
@@ -1357,6 +1419,8 @@ pub fn export_set_for(
         engine_library,
         deck_cues: deck_cues.kept,
         noted,
+        puppi3,
+        puppi3_bpm: p3_bpms,
         downbeat_cues,
         deck_settings: settings_files.into_iter().map(|(n, _)| n).collect(),
         my_settings_taken,
@@ -2419,6 +2483,20 @@ mod tests {
                 Song { path: p, artist: "Artist".into(), title: t.to_string(), album: String::new() }
             })
             .collect()
+    }
+
+    #[test]
+    fn puppi3s_results_fill_in_what_no_dj_app_has() {
+        let hers = crate::puppi3data::Song { genre: "Psytrance; Techno".into(), color: 1, hype: Some(8), ..Default::default() };
+        let mut t = SourceTrack { comment: "from the label".into(), ..Default::default() };
+        assert!(with_puppi3(&mut t, None, Some(&hers)));
+        assert_eq!((t.color_id, t.genre.as_str(), t.comment.as_str()), (crate::traktor::rekordbox_color(1), "Psytrance", "from the label · Hype 8"), "one genre a song");
+        // the file's genre stays; the DJ app's colour and hype win
+        let app = crate::traktor::Entry { color: 5, comment: "Hype 3".into(), ..Default::default() };
+        let mut t = SourceTrack { genre: "Goa".into(), comment: "Hype 3".into(), color_id: crate::traktor::rekordbox_color(5), ..Default::default() };
+        assert!(!with_puppi3(&mut t, Some(&app), Some(&hers)));
+        assert_eq!((t.color_id, t.genre.as_str(), t.comment.as_str()), (crate::traktor::rekordbox_color(5), "Goa", "Hype 3"));
+        assert!(!with_puppi3(&mut SourceTrack::default(), None, None));
     }
 
     #[test]

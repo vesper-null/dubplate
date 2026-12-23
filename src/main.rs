@@ -41,6 +41,7 @@ mod paths;
 mod picks;
 mod playlists;
 mod puppi3;
+mod puppi3data;
 mod quality;
 mod rekordbox_app;
 mod virtualdj;
@@ -889,6 +890,9 @@ fn cli_run(music: &str, list: &str, from_playlist: Option<&str>, prefer: &str, s
                 }
                 if r.downbeat_cues > 0 {
                     println!("{}{} with a memory cue on the first downbeat.{}", c.d, r.downbeat_cues, c.x);
+                }
+                if r.puppi3 + r.puppi3_bpm > 0 {
+                    println!("{}{} with puppi3's Track Analyzer's colour, genre or hype, {} at its BPM (no DJ app had them).{}", c.d, r.puppi3, r.puppi3_bpm, c.x);
                 }
                 if r.mixxx > 0 {
                     println!("{}{} with Mixxx's beat grid, key and cue points.{}", c.d, r.mixxx, c.x);

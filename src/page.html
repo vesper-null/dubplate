@@ -752,7 +752,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
         <label class="preferlabel hidden" id="nearbox" title="Also the keys next to it on the Camelot wheel: they mix smoothly with it"><input type="checkbox" id="keynear"> + keys that mix</label>
         <label class="preferlabel hidden" id="genrebox">Genre <select id="genref" aria-label="Genre" style="max-width:200px"><option value="">any</option></select></label>
         <label class="preferlabel hidden" id="yearbox">Year <select id="yearf" aria-label="Year"><option value="">any</option></select></label>
-        <label class="preferlabel hidden" id="hypebox">Hype <select id="hypef" aria-label="Hype at least"></select><button type="button" class="tip" data-tip="Hype is how energetic a song is, 1 to 10. It's read from “Hype NN” in the song's comment in Traktor or Mixxx, which puppi3's track analyzer writes.">?</button></label>
+        <label class="preferlabel hidden" id="hypebox">Hype <select id="hypef" aria-label="Hype at least"></select><button type="button" class="tip" data-tip="Hype is how energetic a song is, 1 to 10. It's read from “Hype NN” in the song's comment in Traktor or Mixxx, which puppi3's track analyzer writes, or straight from that analyzer's results on this computer.">?</button></label>
       </div>
       <div class="tablewrap libscroll" id="libres"><p class="small">Loading…</p></div>
       <div class="libov hidden" id="libov">
@@ -851,9 +851,11 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       </div>
       <div class="setsec hidden" data-sec="dj"><h2 class="panelh">DJ apps</h2>
       <h3 class="subh">puppi3's Track Analyzer <span class="small">· recommended</span></h3>
-  <p class="small" style="margin-top:-4px">The companion to dubplate: it hears each song's <b>genre, mood, colour and hype</b> and writes them into your songs' tags, Traktor or rekordbox, where dubplate picks them up for your sticks, filters and sets. dubplate does what it doesn't: sticks for every deck, copies, tags. Free, by puppi3.</p>
+  <p class="small" style="margin-top:-4px">The companion to dubplate: it hears each song's <b>genre, mood, colour and hype</b> and writes them into your songs' tags, Traktor or rekordbox. dubplate also reads them straight from its results on this computer, for songs your DJ apps have none for: in the Library, the song panel, songs that fit and on sticks. dubplate does what it doesn't: sticks for every deck, copies, tags. Free, by puppi3.</p>
   <div class="row" id="p3row"><span class="small">Looking…</span></div>
   <p class="small" id="p3msg" style="margin:6px 0 0"></p>
+  <p class="small" id="p3res" style="margin:6px 0 0"></p>
+  <label style="cursor:pointer;display:flex;gap:8px;align-items:flex-start;margin-top:6px" id="p3bpmrow" class="hidden"><input type="checkbox" id="set_p3bpm" style="margin-top:4px"> <span>Its BPM for songs no DJ app has one for<br><span class="small">It fits each song's BPM to the beat of the whole song (whole numbers). Where dubplate heard another, the Library, songs that fit and sticks take its one; a BPM you gave a song still comes first. Off: dubplate's own.</span></span></label>
       <h3 class="subh" style="margin-top:22px">Traktor</h3>
   <p class="small" style="margin-top:-4px">Rekordbox sticks get <b>Traktor's beat grid, BPM, key and cue points</b> for songs that are in your Traktor collection (hot cues 1–8 become A–H, other cues and loops memory cues). Songs Traktor doesn't know are analysed by dubplate.</p>
   <label class="fieldlabel" for="set_traktor">Traktor folder<button type="button" class="tip" data-tip="The folder with Traktor's collection.nml: usually Documents\Native Instruments\Traktor 3.x.x (or 4.x). Leave it empty to use the one in its usual place on this computer. If Traktor is on another computer, point this at a copy of its collection.nml.">?</button></label>
@@ -1167,6 +1169,7 @@ async function info(){const i=await api('/api/info');$('#root').textContent=i.ro
   (i.rekordbox?`<a class="chip" href="#settings" data-goto="dj"><i></i>rekordbox · ${i.rekordbox.toLocaleString()}</a>`:'')+
   (i.virtualdj?`<a class="chip" href="#settings" data-goto="dj"><i></i>VirtualDJ · ${i.virtualdj.toLocaleString()}</a>`:'')+
   (i.engine?`<a class="chip" href="#settings" data-goto="dj"><i></i>Engine DJ · ${i.engine.toLocaleString()}</a>`:'')+
+  (i.puppi3?`<a class="chip" href="#settings" data-goto="dj" title="Songs puppi3's Track Analyzer has heard"><i></i>Track Analyzer · ${i.puppi3.toLocaleString()}</a>`:'')+
   (i.ffmpeg?'':`<a class="chip" href="#settings" data-goto="music" title="Converting songs for older decks needs ffmpeg"><i class="w"></i>no ffmpeg</a>`);
  if(VIEW==='library')libView(true);
  if(i.scanning)setTimeout(info,1000);nextDraw()}
@@ -1985,6 +1988,7 @@ function followRb(job,stick,P,onEnd){P.wrap.classList.remove('hidden');P.bar.sty
    (r.from_home?`<br><span class="small">${plural(r.from_home,'song')} with the home's analysis${r.fetched?`; ${r.fetched} came from the home (${esc(kb(r.fetched_bytes))}) and ${r.fetched===1?'is':'are'} kept here for the next stick`:''}.</span>`:'')+
    (r.noted?`<br><span class="small">${plural(r.noted,'song')} show${r.noted===1?'s':''} your note as ${r.noted===1?'its':'their'} comment.</span>`:'')+
    (r.downbeat_cues?`<br><span class="small">${plural(r.downbeat_cues,'song')} no DJ app had cued got a memory cue on the first downbeat.</span>`:'')+
+   (r.puppi3||r.puppi3_bpm?`<br><span class="small">${[r.puppi3?`${plural(r.puppi3,'song')} with puppi3's Track Analyzer's colour, genre or hype`:'',r.puppi3_bpm?`${plural(r.puppi3_bpm,'song')} at its BPM`:''].filter(Boolean).join(', ')} (no DJ app had them).</span>`:'')+
    ((r.deck_settings||[]).length?`<br><span class="small">With ${[(r.deck_settings.includes('DEVSETTING.DAT')?'your deck settings (Settings → Sticks)':''),(r.deck_settings.some(n=>n!=='DEVSETTING.DAT')?'your decks\' MY SETTINGS':'')].filter(Boolean).join(' and ')}.</span>`:'')+
    ((r.my_settings_taken||[]).length?`<br><span class="small">This stick had MY SETTINGS saved on a deck: dubplate keeps them for the next sticks.</span>`:'')+
    (r.engine_library?`<br><span class="small">For Denon, Numark and RANE decks too: an Engine DJ library (${esc(r.engine_library.version)}) with ${plural(r.engine_library.tracks,'song')} in ${plural(r.engine_library.playlists,'playlist')}.</span>`:'')+
@@ -2447,7 +2451,9 @@ async function pick(box,start,useText,onUse){const r=await api('/api/ls?path='+e
 // ---- Settings: one section at a time
 // (each section folds, with a one-line summary; one open at a time, or none)
 // puppi3's Track Analyzer: on this computer, running, or a button that installs it
-async function p3Draw(){let r;try{r=await api('/api/puppi3')}catch(e){return}const row=$('#p3row'),msg=$('#p3msg'),i=r.install||{};
+async function p3Draw(){let r;try{r=await api('/api/puppi3')}catch(e){return}const row=$('#p3row'),msg=$('#p3msg'),i=r.install||{},res=r.results||{};
+ $('#p3res').innerHTML=res.why?esc(res.why):res.songs?`dubplate reads its results: <b>${plural(res.songs,'song')}</b> with genres, colours, hype and moods${res.fitted?`, ${res.fitted.toLocaleString()} with a fitted BPM`:''} (its version ${esc(res.version)}). dubplate only reads them: nothing of its own is changed.`:'';
+ $('#p3bpmrow').classList.toggle('hidden',!res.fitted);
  const rel=`<a href="${esc(r.releases)}" target="_blank" rel="noopener">its releases</a>`,mb=n=>(n/1048576).toFixed(0);
  if(i.stage==='finding'||i.stage==='downloading'){row.innerHTML='<button type="button" disabled>Installing…</button>';
   msg.textContent=i.stage==='finding'?'Finding the newest version…':`Downloading ${esc(i.version)}: ${mb(i.got)} of ${mb(i.total)} MB`;setTimeout(p3Draw,500);return}
@@ -2480,7 +2486,7 @@ function drawExtras(){$('#extras').innerHTML=EXTRAS.length?EXTRAS.map((f,k)=>`<d
  $('#addslskdfolder').classList.toggle('hidden',!dl||has);if(dl)$('#addslskdfolder').textContent='+ Add slskd’s download folder';
  $('#slskdfolderinfo').textContent=SLSKD&&SLSKD.downloads&&!SLSKD.downloads_here?`slskd saves downloads to “${SLSKD.downloads}”, which isn't a folder on this computer (slskd probably runs in Docker, where folders have other names). Use “+ Add a folder…” to pick the same folder as this computer sees it.`:(dl&&!has?`slskd saves downloads to ${dl}. Add it so songs you download are found.`:'')}
 async function openSettings(msg){SET=await api('/api/settings');$('#set_music').value=SET.music;EXTRAS=SET.extra_folders.map(f=>({...f}));
- $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;rangeView();$('#set_dbcue').checked=!!SET.downbeat_cue;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();decksetsView();buyView();$('#set_key').value='';keyState();gkState();
+ $('#set_url').value=SET.slskd.url;$('#set_auto').checked=!!SET.analysis_auto;rangeView();$('#set_dbcue').checked=!!SET.downbeat_cue;$('#set_p3bpm').checked=SET.puppi3_bpm!==false;$('#set_move').checked=!!SET.move_downloads;$('#set_movef').value=SET.move_downloads||'Singles';$('#set_keynote').value=KEYNOTE;traktorView();mixxxView();seratoView();virtualdjView();engineView();rekordboxView();decksView();decksetsView();buyView();$('#set_key').value='';keyState();gkState();
  $('#set_music').disabled=$('[data-browse=set_music]').disabled=!!SET.music_from_cli;
  $('#musicnote').textContent=SET.docker?'dubplate runs in Docker: its music folder is the one mounted for it (DUBPLATE_MUSIC in the compose file).':SET.music_from_cli?'dubplate was started with --music, so that folder is used. Start it without --music to choose here.':'';
  $('#setmsg').textContent=window.INFO&&INFO.here===false?AWAY:(msg||'');$('#slskdstatus').textContent='';drawExtras();if(SET.slskd.key_set)testSlskd(true);setSums();setDirty()}
@@ -2579,6 +2585,7 @@ function setDiff(){const body={};if(!SET)return body;
  if($('#set_auto').checked!==!!SET.analysis_auto)body.analysis_auto=$('#set_auto').checked;
  const rg=$('#set_range').value;if(rg&&rg!==String(SET.analysis_range))body.analysis_range=rg.split(',').map(Number);
  if($('#set_dbcue').checked!==!!SET.downbeat_cue)body.downbeat_cue=$('#set_dbcue').checked;
+ if($('#set_p3bpm').checked!==(SET.puppi3_bpm!==false))body.puppi3_bpm=$('#set_p3bpm').checked;
  if($('#set_gmb').checked!==!!(SET.genres||{}).mb)body.genre_mb=$('#set_gmb').checked;
  if($('#set_out').checked!==!!SET.outside)body.outside_on=$('#set_out').checked;
  const dc=$('#set_dc').value.trim(),lf=$('#set_lf').value.trim();if(dc)body.discogs_token=dc;if(lf)body.lastfm_key=lf;
@@ -2595,7 +2602,7 @@ function setDiff(){const body={};if(!SET)return body;
  const by=buyTicked();if(JSON.stringify(by)!==JSON.stringify(SET.buy||[]))body.buy=by;
  return body}
 // the Save bar shows once something is changed, with where; and while a message is up
-const SECOF={music:'music',extra_folders:'music',slskd_url:'soul',slskd_key:'soul',move_downloads:'soul',analysis_auto:'analysis',analysis_range:'analysis',downbeat_cue:'sticks',genre_mb:'genres',outside_on:'genres',discogs_token:'genres',lastfm_key:'genres',acoustid_key:'lookup',decks:'sticks',deck_settings:'sticks',buy:'buy'};
+const SECOF={music:'music',extra_folders:'music',slskd_url:'soul',slskd_key:'soul',move_downloads:'soul',analysis_auto:'analysis',analysis_range:'analysis',downbeat_cue:'sticks',puppi3_bpm:'dj',genre_mb:'genres',outside_on:'genres',discogs_token:'genres',lastfm_key:'genres',acoustid_key:'lookup',decks:'sticks',deck_settings:'sticks',buy:'buy'};
 let SETDIRTY=false;
 // the BPM ranges dubplate offers (Settings → Analysis), the chosen one selected
 function rangeView(){const R=SET.analysis_ranges||[[70,180]],c=String(SET.analysis_range||R[0]);
@@ -2892,6 +2899,7 @@ new ResizeObserver(()=>document.documentElement.style.setProperty('--toph',$('he
 function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  if(!x){d.classList.remove('open');d.setAttribute('aria-hidden','true');dockApply();return}
  d.classList.add('open');d.removeAttribute('aria-hidden');
+ const P3U=x.p3_used||[],p3b=P3U.includes('bpm'),p3fb=!!(x.p3&&x.p3.bpm&&!x.tk_bpm),appColor=P3U.includes('color')?0:x.tk_color,appHype=P3U.includes('hype')?0:x.tk_hype;
  const tkc=camelotOf(x.tk_key),app=esc(x.app||'Traktor'),ki=keyInfo(x.camelot),sv=setNav(),sk=sv?sv.findIndex(([r])=>r.file.path===x.path):-1,k=LIBROWS.findIndex(r=>r.path===x.path),more=!!LIB&&LIBROWS.length<LIB.matched,BT=setBetween(x);
  const canPrev=sv?sk>0:k>0,canNext=sv?sk>=0&&sk<sv.length-1:k>=0&&(k<LIBROWS.length-1||more);
  // what's for the user to decide about this song: shown only when there's something
@@ -2902,7 +2910,7 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  else if(x.todo)needs.push(x.bpm?`It was analysed by an older dubplate, so its BPM, key and highs may be off. <button type="button" class="mini" data-reana>Analyse it again</button>`:`It isn't analysed yet. <button type="button" class="mini" data-reana>Analyse it</button>`);
  if(x.suspect)needs.push(`<b style="display:inline;color:var(--warn)">Suspect:</b> ${esc(x.suspect)}. An encoder cuts the highs off, and a FLAC made of the file later doesn't bring them back. Not proven fake: listen to the hi-hats on a good system before you play it out.`);
  if(x.differs)needs.push(`${app} has another BPM or key${x.tk_bpm?` (${fmtBpm(x.tk_bpm)}${x.tk_key?', '+esc(x.tk_key):''})`:''}. Rekordbox sticks get ${app}'s, with its beat grid and cue points.`);
- if(x.genre_differs)needs.push(`Its genre${x.app&&x.genre_shown?` (from ${app})`:''} says something else than the genres found online${x.online?` (${esc(x.online.genres.join(', '))})`:''}.`);
+ if(x.genre_differs)needs.push(`Its genre${P3U.includes('genre')?` tag${x.genre?` (${esc(x.genre)})`:''}`:x.app&&x.genre_shown?` (from ${app})`:''} says something else than the genres found online${x.online?` (${esc(x.online.genres.join(', '))})`:''}.`);
  d.innerHTML=`<div id="dock-handle" title="Drag to make the panel wider or narrower"></div><div class="din">
  <div class="dhead"><button type="button" data-dmove="-1" ${canPrev?'':'disabled'} title="The song before, in the ${sv?'set':'list'}" aria-label="The song before">‹</button><button type="button" data-dmove="1" ${canNext?'':'disabled'} title="The next song, in the ${sv?'set':'list'}" aria-label="The next song">›</button>
   <h2 id="drtitle">${cdot(x.tk_color)}${esc(x.title||x.rel)}</h2><button type="button" id="drdock" class="hidden"></button><button type="button" id="drclose" aria-label="Close" title="Close (Esc)">✕</button></div>
@@ -2911,22 +2919,24 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  ${needs.length?`<div class="needs"><b>Needs a look</b><ul>${needs.map(n=>`<li>${n}</li>`).join('')}</ul></div>`:''}
  ${x.error?'':'<div class="wv wait" id="drwave" role="img" aria-label="The song\'s waveform"></div><div class="wvcap" id="drcues"></div>'}
  <dl class="kv" style="margin-top:12px">
-  <dt>BPM</dt><dd class="n">${fmtBpm(x.bpm)||'–'}${x.bpm_heard?` <span class="small">· yours (dubplate heard ${fmtBpm(x.bpm_heard)})</span>`:''}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}
-   ${x.bpm?`<div class="row bpmfix" style="margin-top:6px;gap:6px"><button type="button" class="mini" data-bpm="2" title="Twice as fast: dubplate heard it at half its tempo">×2</button><button type="button" class="mini" data-bpm="0.5" title="Half as fast: dubplate heard it at double its tempo">÷2</button><input type="number" id="drbpm" min="40" max="300" step="0.01" placeholder="BPM" aria-label="Its BPM" style="width:86px"><button type="button" class="mini" data-bpm="set">Set</button>${x.bpm_heard?'<button type="button" class="mini" data-bpm="undo" title="Back to the BPM dubplate heard">As heard</button>':''}<button type="button" class="tip" data-tip="${esc(STTIP.bpm)}">?</button></div><div class="small" id="drbpmmsg" role="status">${x.bpm_heard&&x.tk_grid?`Rekordbox sticks get ${app}'s beat grid for this song, not this BPM.`:''}</div>`:''}</dd>
+  <dt>BPM</dt><dd class="n">${fmtBpm(x.bpm)||'–'}${x.bpm_heard?` <span class="small">· ${p3b?'from puppi3\'s Track Analyzer':'yours'} (dubplate heard ${fmtBpm(x.bpm_heard)})</span>`:''}${x.tk_bpm?` <span class="small">· ${app} ${fmtBpm(x.tk_bpm)}</span>`:''}
+   ${x.bpm?`<div class="row bpmfix" style="margin-top:6px;gap:6px"><button type="button" class="mini" data-bpm="2" title="Twice as fast: dubplate heard it at half its tempo">×2</button><button type="button" class="mini" data-bpm="0.5" title="Half as fast: dubplate heard it at double its tempo">÷2</button><input type="number" id="drbpm" min="40" max="300" step="0.01" placeholder="BPM" aria-label="Its BPM" style="width:86px"><button type="button" class="mini" data-bpm="set">Set</button>${x.bpm_heard&&!p3b?`<button type="button" class="mini" data-bpm="undo" title="${p3fb?'Take your BPM off: back to puppi3\'s Track Analyzer\'s, if that\'s on in Settings → DJ apps':'Back to the BPM dubplate heard'}">${p3fb?'Not mine':'As heard'}</button>`:''}<button type="button" class="tip" data-tip="${esc(STTIP.bpm)}">?</button></div><div class="small" id="drbpmmsg" role="status">${x.bpm_heard&&x.tk_grid?`Rekordbox sticks get ${app}'s beat grid for this song, not this BPM.`:''}</div>`:''}</dd>
   <dt>Key</dt><dd>${x.camelot?`${keyChip(x.camelot)} ${ki&&KEYNOTE!=='musical'?esc(ki.long):''}`:'–'}${x.tk_key?` <span class="small">· ${app} ${tkc?keyChip(tkc):esc(x.tk_key)}</span>`:''}</dd>
   <dt>Loudness</dt><dd class="n">${x.lufs!=null?fmtLufs(x.lufs)+(x.lra!=null?` <span class="small">· range ${x.lra.toFixed(1)} LU</span>`:''):'–'}</dd>
   <dt>Length</dt><dd class="n">${fmtSecs(x.secs)||'–'}</dd>
   ${x.suspect||x.cut!=null?`<dt>Highs</dt><dd>${x.suspect?`<span style="color:var(--warn)">⚠ Suspect: ${esc(x.suspect)}.</span>`:x.cut?`The sound stops at ${kHz(x.cut)}.`:'No sharp cut: the sound goes on to the top.'}${x.kbps?` <span class="small">· ${x.kbps} kbps</span>`:''}</dd>`:''}
-  ${x.genre_shown?`<dt>Genre</dt><dd>${esc(x.genre_shown)}</dd>`:''}
+  ${x.genre_shown?`<dt>Genre</dt><dd>${esc(x.genre_shown)}${P3U.includes('genre')?' <span class="small">· puppi3\'s Track Analyzer</span>':''}</dd>`:''}
   ${x.online?`<dt>Online</dt><dd>${x.online.genres.length?`${esc(x.online.genres.join(', '))} <span class="small">· ${esc(x.online.from.join(', '))}, for its ${x.online.level}</span>`:'<span class="small">nothing found</span>'}</dd>`:''}
-  ${x.app&&(x.tk_color||x.tk_hype||x.tk_rating)?`<dt>${app}</dt><dd>${x.tk_color?cdot(x.tk_color)+COLORS[x.tk_color]+' ':''}${x.tk_hype?`${hypeChip(x.tk_hype)} hype `:''}${stars(x.tk_rating)}</dd>`:''}
+  ${x.app&&(appColor||appHype||x.tk_rating)?`<dt>${app}</dt><dd>${appColor?cdot(appColor)+COLORS[appColor]+' ':''}${appHype?`${hypeChip(appHype)} hype `:''}${stars(x.tk_rating)}</dd>`:''}
+  ${x.p3?`<dt>Track Analyzer</dt><dd>${p3Heard(x.p3)}</dd>`:''}
   ${x.plays||x.last_played?`<dt>Played</dt><dd>${x.plays?plural(x.plays,'time'):''}${x.last_played?`${x.plays?', last':'Last'} on ${fmtDay(x.last_played)}`:''}${x.plays_by?` <span class="small">· ${esc(x.plays_by)}</span>`:''}</dd>`:''}
   <dt>File</dt><dd class="n"><span class="fmt" style="margin:0">${esc(x.ext.toUpperCase())}</span> ${kb(x.size)}<div class="path">${esc(x.rel)}</div></dd>
   ${x.tk_cues?`<dt>Cues</dt><dd class="n">${x.tk_cues} from ${app} <span class="small">· go on rekordbox sticks</span></dd>`:''}
  </dl>
  <label class="fieldlabel" for="drnote" style="margin-top:12px">Your note<button type="button" class="tip" data-tip="${esc(STTIP.note)}">?</button></label>
  <input type="text" id="drnote" maxlength="200" placeholder="e.g. out at the second break" value="${esc(x.note||'')}" style="width:100%"><div class="small" id="drnotemsg" role="status"></div>
- ${x.app&&(x.tk_color||x.tk_rating||x.genre_shown)?`<p class="small">${app}'s colour, stars, genre and comment go on rekordbox sticks too.</p>`:''}
+ ${x.app&&(appColor||x.tk_rating||x.genre_shown&&!P3U.includes('genre'))?`<p class="small">${app}'s colour, stars, genre and comment go on rekordbox sticks too.</p>`:''}
+ ${P3U.length?`<p class="small">puppi3's Track Analyzer's ${P3U.map(u=>({genre:'genre',color:'colour',hype:'hype',bpm:'BPM'})[u]).join(', ').replace(/, ([^,]*)$/,' and $1')} ${P3U.length>1?'go':'goes'} on rekordbox sticks too: ${x.app?`${app} has none`:'no DJ app has the song'}.</p>`:''}
  <div class="row" style="margin-top:10px"><button type="button" class="play big" data-play="${esc(x.path)}" data-label="Listen">▶ Listen</button>${addSetBtn(x)}${TAGEXT.test(x.path)?'<button type="button" data-tagedit title="Change its title, artist, album, genre, year, track, comment or label in the file">Edit tags…</button>':''}</div>
  ${BT?`<div class="dsec"><h3>Between this and the next song</h3><p class="small" style="margin:0 0 6px">Songs that fit both this one and “${esc(BT.next.file.title||BT.next.label)}”. ＋ puts one between them.</p><div id="drbetween" class="small">Looking…</div></div>`:''}
  ${x.camelot?'<div class="dsec"><h3>Mixes well with</h3><div id="drwheel"></div><div id="drfitslist" class="small">Looking…</div></div>':''}
@@ -2947,6 +2957,12 @@ function drawDrawer(x){const d=$('#drawer'),was=LIBSEL;LIBSEL=x;histSong(x,was);
  // one line for the name; the whole name under it when it's cut
  const h=$('#drtitle');$('#drfull').classList.toggle('hidden',h.scrollWidth<=h.clientWidth);
  dockApply();syncPlay();songExtras(x);waveLoad(x);if(BT)betweenDraw(x,BT)}
+// what puppi3's Track Analyzer heard in a song (its results, read on this computer): its genres
+// (as it writes them into tags), colour, hype, the moods it hears most, its fitted BPM
+function p3Heard(h){const moods=(h.moods||[]).filter(m=>m[1]>=0.5).sort((a,b)=>b[1]-a[1]).map(m=>m[0]);
+ const g=esc((h.genre||'').split(';').map(n=>n.trim()).filter(Boolean).join(' · '));
+ const bits=[h.color&&COLORS[h.color]?cdot(h.color)+COLORS[h.color]:'',h.hype?`${hypeChip(h.hype)} hype`:'',moods.length?'sounds '+esc(moods.join(', ')):'',h.bpm?`${fmtBpm(h.bpm)} BPM`:''].filter(Boolean);
+ return (g||'<span class="small">no genre</span>')+(bits.length?`<div class="small" style="margin-top:2px">${bits.join(' · ')}</div>`:'')}
 // whether a DJ app's beat grid goes on sticks for the song in the panel, from what the panel's
 // waveform found (that reads Serato's grid in the song's own tags; the Library's list doesn't)
 function gridNote(x,r){x.tk_grid=!!r.grid;if(r.grid&&r.app)x.grid_app=r.app;const m=$('#drbpmmsg');
@@ -2954,11 +2970,15 @@ function gridNote(x,r){x.tk_grid=!!r.grid;if(r.grid&&r.app)x.grid_app=r.app;cons
 async function bpmFix(x,how){const p=x.copy_of||x.path,heard=x.bpm_heard||x.bpm,m=()=>$('#drbpmmsg');
  let v=how==='undo'?null:how==='set'?parseFloat($('#drbpm').value):Math.round(x.bpm*parseFloat(how)*100)/100;
  if(how==='set'&&!(v>=40&&v<=300)){if(m())m().textContent='Type a BPM between 40 and 300.';return}
- if(v!=null&&Math.abs(v-heard)<0.005)v=null; // what was heard: nothing of yours to keep
+ // what was heard: nothing of yours to keep (unless puppi3's BPM would be taken instead: then
+ // yours keeps dubplate's)
+ if(v!=null&&!(x.p3&&x.p3.bpm&&!x.tk_bpm)&&Math.abs(v-heard)<0.005)v=null;
  const r=await api('/api/bpm',{path:p,bpm:v}).catch(()=>({error:'dubplate isn\'t answering: the BPM wasn\'t saved.'}));if(r.error){if(m())m().textContent=r.error;return}
- for(const o of new Set([x,...LIBROWS.filter(o=>o.path===p||o.copy_of===p)])){const h=r.heard??(o.bpm_heard||o.bpm);if(r.bpm==null){o.bpm=h;delete o.bpm_heard}else{o.bpm=r.bpm;o.bpm_heard=h}}
+ for(const o of new Set([x,...LIBROWS.filter(o=>o.path===p||o.copy_of===p)])){const h=r.heard??(o.bpm_heard||o.bpm);
+  if(r.bpm!=null){o.bpm=r.bpm;o.bpm_heard=h}else if(r.p3&&r.now!=null){o.bpm=r.now;o.bpm_heard=h}else{o.bpm=h;delete o.bpm_heard}
+  o.p3_used=(o.p3_used||[]).filter(u=>u!=='bpm');if(r.bpm==null&&r.p3)o.p3_used.push('bpm')}
  if(LIB)drawLibTable();if(LIBSEL===x)drawDrawer(x);
- if(m())m().textContent=r.bpm==null?'Back to the BPM dubplate heard.':`Kept: ${fmtBpm(r.bpm)} BPM. `+(x.tk_grid?`Rekordbox sticks get ${x.grid_app||x.app}'s beat grid for this song, not this BPM.`:'Rekordbox sticks get a beat grid at this tempo the next time you update them.')}
+ if(m())m().textContent=r.bpm==null?(r.p3?`Back to puppi3's Track Analyzer's ${fmtBpm(r.now)} BPM.`:'Back to the BPM dubplate heard.'):`Kept: ${fmtBpm(r.bpm)} BPM. `+(x.tk_grid?`Rekordbox sticks get ${x.grid_app||x.app}'s beat grid for this song, not this BPM.`:'Rekordbox sticks get a beat grid at this tempo the next time you update them.')}
 // ---- the panel's waveform: dubplate reads the song once (then keeps it), the DJ app gives its cue
 // points, loops and beat grid; a click on it, or on a cue under it, listens from there
 // (dubplate keeps the waveform itself, so asking again is quick and brings the cues as they are

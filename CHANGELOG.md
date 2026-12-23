@@ -4,6 +4,15 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## Not released yet
 
+- **puppi3's Track Analyzer's results, read straight in.** When it's on this computer (or its data
+  folder is mounted into Docker), dubplate reads what it heard in each song, without changing
+  anything of it: its colour and hype fill in where your DJ apps have none, its genres fill in
+  songs whose files have none (and genre filters find songs by its genres too), and the song
+  panel shows its genres, colour, hype, moods and fitted BPM. Its BPM, fitted to the whole song,
+  is used where no DJ app has one and dubplate heard another; your own BPM still comes first, and
+  Settings → DJ apps can turn its BPM off. Rekordbox sticks get the same: its colour, its genre
+  for songs with none, "Hype NN" in the comment, and a beat grid at its BPM. Only its 2.x
+  versions are read; another version is left alone.
 - **New tags don't mean a new analysis.** When Lidarr, Picard or another app changes a song's
   tags (or only its date), dubplate now listens to the start of the file instead of analysing it
   all again: the same sound keeps its BPM, key, loudness and stick analysis, with the new tags.

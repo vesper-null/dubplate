@@ -210,21 +210,36 @@ fn lookup_own(path: &str, size: u64, mtime: u64) -> Option<Result<Facts, String>
     })
 }
 
-/// the same, looking the file up on disk, with your BPM for it if you gave one (crate::bpmfix)
+/// the same, looking the file up on disk, with your BPM for it if you gave one (crate::bpmfix),
+/// else puppi3's Track Analyzer's where no DJ app has one (crate::puppi3data::tempo)
 pub fn facts_of(path: &str) -> Option<Facts> {
     let (size, mtime) = stamp(path)?;
     let mut f = lookup(path, size, mtime)?.ok()?;
-    if let Some(b) = crate::bpmfix::of_song(path) {
+    if let Some((b, _)) = tempo_of(path, size, &f) {
         f.bpm = b;
     }
     Some(f)
 }
 
-/// the BPM the analysis heard in a song, whatever you gave it
-pub fn heard_bpm(path: &str) -> Option<f32> {
-    let (size, mtime) = stamp(path)?;
-    lookup(path, size, mtime)?.ok().map(|f| f.bpm)
+/// the BPM one song is taken at instead of the one heard (`f`'s), and whether it's puppi3's
+pub fn tempo_of(path: &str, size: u64, f: &Facts) -> Option<(f32, bool)> {
+    if let Some(b) = crate::bpmfix::of_song(path) {
+        return Some((b, false));
+    }
+    let p3 = crate::puppi3data::results();
+    let hers = p3.of(path, Some(f.secs)).or_else(|| p3.of_song(&crate::copy::Ledger::copies(), path, Some(f.secs)))?;
+    hers.bpm?;
+    let (apps, _) = crate::mixxx::dj_collections();
+    let app_bpm = apps.iter().find_map(|(_, c)| c.find_listed(path, size)).is_some_and(|e| e.bpm.is_some());
+    crate::puppi3data::tempo(None, app_bpm, Some(hers), Some(f.bpm), crate::puppi3data::bpm_on())
 }
+
+/// the facts the analysis found, as it heard them (no BPM of yours or puppi3's)
+pub fn heard_facts(path: &str) -> Option<Facts> {
+    let (size, mtime) = stamp(path)?;
+    lookup(path, size, mtime)?.ok()
+}
+
 
 /// a song's facts with your BPM for it, if you gave one, and the BPM the analysis heard then
 fn with_fix<'a>(facts: Option<&'a Facts>, fix: Option<f32>) -> (Option<std::borrow::Cow<'a, Facts>>, Option<f32>) {
@@ -684,7 +699,8 @@ pub struct Row {
     #[serde(flatten)]
     pub facts: Option<Facts>,
     pub error: Option<String>,
-    /// the genre: the DJ app's (puppi3's track analyzer fills Traktor's), else the file's tag
+    /// the genre: the DJ app's (puppi3's track analyzer fills Traktor's), else the file's tag, else
+    /// the one puppi3's track analyzer heard (`p3_used` has "genre")
     pub genre_shown: String,
     /// the DJ app that knows the song (Traktor, Mixxx or Serato, the preferred one first), and its values
     pub app: Option<&'static str>,
@@ -725,6 +741,12 @@ pub struct Row {
     /// to be analysed again because of the BPM range chosen in Settings
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub range_again: bool,
+    /// what puppi3's Track Analyzer heard in it (crate::puppi3data), and which of that is used
+    /// here because no DJ app has it: "genre", "color", "hype", "bpm" (`bpm_heard` is then dubplate's)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p3: Option<crate::puppi3data::Song>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub p3_used: Vec<&'static str>,
 }
 
 /// "Not played lately": played before, but not in this many days
@@ -745,7 +767,7 @@ fn plays_of(apps: &[(&'static str, std::sync::Arc<crate::traktor::Collection>)],
     (n, last, by.join(" · "))
 }
 
-const COLOR_NAMES: [&str; 8] = ["", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Magenta"];
+pub const COLOR_NAMES: [&str; 8] = ["", "Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Magenta"];
 
 /// what a song is filed under when browsing by `group` (genres, which can be several, are
 /// done in `library`)
@@ -812,6 +834,8 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let show = s("show");
     let (group, chosen) = (s("group"), b.get("in").and_then(Value::as_str).map(str::to_string));
     let (apps, _) = crate::mixxx::dj_collections();
+    // what puppi3's Track Analyzer heard, for what no DJ app has (and its BPM, if that's on)
+    let (p3, p3_bpm) = (crate::puppi3data::results(), crate::puppi3data::bpm_on());
     let inside_owned: Vec<String> = if group == "folder" {
         chosen.as_deref().unwrap_or("").split('/').filter(|s| !s.is_empty()).map(str::to_string).collect()
     } else {
@@ -858,9 +882,10 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             lib.each(|t| {
                 let facts = st.map.get(&t.path).and_then(|e| e.facts.as_ref());
                 let tk = apps.iter().find_map(|(_, c)| c.find_listed(&t.path, t.size));
-                let genre = genre_of(tk, facts);
+                let hers = p3.of(&t.path, facts.map(|f| f.secs));
+                let genre = genre_of(tk, hers, facts);
                 let (online, _) = memo.song(&online_genres, &t.n_artist, &t.n_album, genre, |g| genre_parts(g).into_iter().map(|p| p.1).collect());
-                known.extend(with_online(genre_parts(genre), online).into_iter().map(|p| p.0));
+                known.extend(with_hers(with_online(genre_parts(genre), online), hers).into_iter().map(|p| p.0));
             });
             for w in &mut genre_want {
                 w.whole = w.whole && known.contains(&w.key);
@@ -885,13 +910,16 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             let stale_here = todo_here && st.map.contains_key(key);
             stale += usize::from(stale_here);
             *fmt_counts.entry(t.ext.trim_start_matches('.').to_lowercase()).or_default() += 1;
-            let (fixed, bpm_heard) = with_fix(e.and_then(|e| e.facts.as_ref()), crate::bpmfix::of(&fixes, &ledger, &t.path));
+            let found = apps.iter().find_map(|(name, c)| c.find_listed(&t.path, t.size).map(|en| (*name, en)));
+            let tk = found.map(|(_, en)| en);
+            let heard = e.and_then(|e| e.facts.as_ref());
+            let hers = p3.of(&t.path, heard.map(|f| f.secs)).or_else(|| p3.of(key, heard.map(|f| f.secs)));
+            let tempo = crate::puppi3data::tempo(crate::bpmfix::of(&fixes, &ledger, &t.path), tk.is_some_and(|e| e.bpm.is_some()), hers, heard.map(|f| f.bpm), p3_bpm);
+            let (fixed, bpm_heard) = with_fix(heard, tempo.map(|t| t.0));
             let facts = fixed.as_deref();
             let error = e.and_then(|e| e.error.as_ref());
             let sus = facts.and_then(|f| crate::quality::suspect(&t.ext, f.kbps, f.cut));
             suspects += usize::from(sus.is_some());
-            let found = apps.iter().find_map(|(name, c)| c.find_listed(&t.path, t.size).map(|en| (*name, en)));
-            let tk = found.map(|(_, en)| en);
             let (plays, last_played, plays_by) = if found.is_some() { plays_of(&apps, &t.path, t.size) } else { (0, String::new(), String::new()) };
             let was_played = plays > 0 || !last_played.is_empty();
             // (a play with no date isn't known to be old)
@@ -899,10 +927,15 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             played += usize::from(was_played);
             not_lately += usize::from(not_lately_here);
             let dif = matches!((facts, tk), (Some(f), Some(tk)) if differs(f, tk));
-            let hype = tk.and_then(crate::traktor::Entry::hype);
-            let color = tk.map_or(0, |e| e.color);
-            let genre = genre_of(tk, facts);
-            let (online, gdif) = memo.song(&online_genres, &t.n_artist, &t.n_album, genre, |g| genre_parts(g).into_iter().map(|p| p.1).collect());
+            let app_hype = tk.and_then(crate::traktor::Entry::hype);
+            let hype = app_hype.or(hers.and_then(|h| h.hype));
+            let app_color = tk.map_or(0, |e| e.color);
+            let color = if app_color > 0 { app_color } else { hers.map_or(0, |h| h.color) };
+            let genre = genre_of(tk, hers, facts);
+            // (whether the genres found online say something else is about the song's own genre,
+            // the one a tag fix would change: not puppi3's)
+            let own_genre = genre_of(tk, None, facts);
+            let (online, gdif) = memo.song(&online_genres, &t.n_artist, &t.n_album, own_genre, |g| genre_parts(g).into_iter().map(|p| p.1).collect());
             checked += usize::from(online.is_some_and(|o| !o.genres.is_empty()));
             genre_differ += usize::from(gdif);
             if let Some(f) = facts {
@@ -942,7 +975,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             // the filters a menu can change, and browsing: a song that passes all but one counts for
             // that one's choices (what picking another would show); one that passes them all, for all
             let year = facts.map_or(0, |f| f.year);
-            let genres = with_online(genre_parts(genre), online);
+            let genres = with_hers(with_online(genre_parts(genre), online), hers);
             let has_key = keys.is_empty() || facts.is_some_and(|f| keys.contains(&f.camelot));
             let has_hype = hype_min.is_none_or(|m| hype.is_some_and(|h| f64::from(h) >= m));
             let has_year = year_lo.is_none() && year_hi.is_none() || year > 0 && year_lo.is_none_or(|l| f64::from(year) >= l) && year_hi.is_none_or(|h| f64::from(year) <= h);
@@ -1026,6 +1059,23 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 tk_cues: tk.map_or(0, |e| crate::traktor::cues(e).len()),
                 tk_color: color,
                 tk_hype: hype,
+                p3_used: hers.map_or_else(Vec::new, |h| {
+                    let mut used = Vec::new();
+                    if !h.genre.is_empty() && genre == h.genre {
+                        used.push("genre");
+                    }
+                    if app_color == 0 && h.color > 0 {
+                        used.push("color");
+                    }
+                    if app_hype.is_none() && h.hype.is_some() {
+                        used.push("hype");
+                    }
+                    if tempo.is_some_and(|t| t.1) && bpm_heard.is_some() {
+                        used.push("bpm");
+                    }
+                    used
+                }),
+                p3: hers.cloned(),
                 tk_rating: tk.map_or(0, |e| e.rating),
                 differs: dif,
                 online: online.cloned(),
@@ -1112,7 +1162,9 @@ impl GenreWant {
         if self.whole {
             return genres.iter().any(|(k, _)| *k == self.key);
         }
-        crate::text::norm(genre).contains(&self.norm) || online.is_some_and(|o| o.genres.iter().any(|g| crate::text::norm(g).contains(&self.norm)))
+        crate::text::norm(genre).contains(&self.norm)
+            || online.is_some_and(|o| o.genres.iter().any(|g| crate::text::norm(g).contains(&self.norm)))
+            || genres.iter().any(|(_, name)| crate::text::norm(name).contains(&self.norm))
     }
 }
 
@@ -1125,9 +1177,25 @@ fn genre_groups_named(groups: HashMap<String, (usize, HashMap<String, usize>)>) 
 }
 
 /// a song's genre: the DJ app's when it has one (puppi3's track analyzer writes its subgenre into
-/// Traktor's), else the file's tag
-fn genre_of<'a>(app: Option<&'a crate::traktor::Entry>, facts: Option<&'a Facts>) -> &'a str {
-    app.map(|e| e.genre.as_str()).filter(|g| !g.trim().is_empty()).or(facts.map(|f| f.genre.as_str())).unwrap_or("")
+/// Traktor's), else the file's tag, else the one puppi3's track analyzer heard (crate::puppi3data:
+/// its DJ genres don't take the place of a tag; writing them into tags is its own job)
+fn genre_of<'a>(app: Option<&'a crate::traktor::Entry>, hers: Option<&'a crate::puppi3data::Song>, facts: Option<&'a Facts>) -> &'a str {
+    // (hers only where the file is known to have none: a song not analysed yet may have one)
+    app.map(|e| e.genre.as_str())
+        .filter(|g| !g.trim().is_empty())
+        .or(facts.map(|f| if f.genre.trim().is_empty() { hers.map_or("", |h| h.genre.as_str()) } else { f.genre.as_str() }))
+        .unwrap_or("")
+}
+
+/// a song's genres with the ones puppi3's track analyzer heard added: a filter or a menu finds
+/// the song by those too
+fn with_hers(mut parts: Vec<(String, String)>, hers: Option<&crate::puppi3data::Song>) -> Vec<(String, String)> {
+    for p in hers.map(|h| genre_parts(&h.genre)).unwrap_or_default() {
+        if !parts.iter().any(|q| q.0 == p.0) {
+            parts.push(p);
+        }
+    }
+    parts
 }
 
 /// the first analysis that kept all of a song's genres: songs analysed before have none or only
@@ -1305,15 +1373,18 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
     let set = &set[..];
     // your BPMs for songs the analysis heard wrong (a copy isn't offered, so no copies' needed)
     let (fixes, ledger) = (crate::bpmfix::load(), HashMap::new());
-    // what the DJ app knows (Traktor's, Mixxx's or Serato's genre, puppi3's hype), else the file
+    // what the DJ app knows (Traktor's, Mixxx's or Serato's genre, puppi3's hype), else what
+    // puppi3's track analyzer heard (crate::puppi3data), else the file
     let (apps, _) = crate::mixxx::dj_collections();
     let app_entry = |path: &str, size: u64| apps.iter().find_map(|(_, c)| c.find_listed(path, size));
+    let (p3, p3_bpm) = (crate::puppi3data::results(), crate::puppi3data::bpm_on());
     let (mut mine, mut set_hype, mut set_genres) = (Vec::new(), Vec::new(), Vec::new());
     for p in set {
         let app = app_entry(p, std::fs::metadata(crate::paths::longp(p)).map_or(0, |m| m.len()));
         let facts = facts_of(p);
-        set_hype.extend(app.and_then(crate::traktor::Entry::hype));
-        set_genres.push(genre_parts(genre_of(app, facts.as_ref())));
+        let hers = p3.of(p, facts.as_ref().map(|f| f.secs));
+        set_hype.extend(app.and_then(crate::traktor::Entry::hype).or(hers.and_then(|h| h.hype)));
+        set_genres.push(genre_parts(genre_of(app, hers, facts.as_ref())));
         mine.extend(facts);
     }
     if mine.is_empty() {
@@ -1351,10 +1422,13 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
                 return;
             }
             let e = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime);
-            let fixed = with_fix(e.and_then(|e| e.facts.as_ref()), crate::bpmfix::of(&fixes, &ledger, &t.path)).0;
-            let facts = fixed.as_deref();
             let app = app_entry(&t.path, t.size);
-            let genre = genre_of(app, facts);
+            let heard = e.and_then(|e| e.facts.as_ref());
+            let hers = p3.of(&t.path, heard.map(|f| f.secs));
+            let tempo = crate::puppi3data::tempo(crate::bpmfix::of(&fixes, &ledger, &t.path), app.is_some_and(|e| e.bpm.is_some()), hers, heard.map(|f| f.bpm), p3_bpm);
+            let fixed = with_fix(heard, tempo.map(|t| t.0)).0;
+            let facts = fixed.as_deref();
+            let genre = genre_of(app, hers, facts);
             let parts = with_online(genre_parts(genre), memo.online(&online_genres, &t.n_artist, &t.n_album));
             counts.add(&parts);
             analysed += usize::from(facts.is_some());
@@ -1381,7 +1455,7 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
             if loud_gap > 6.0 {
                 return;
             }
-            let hype = mid_hype.and(app).and_then(crate::traktor::Entry::hype);
+            let hype = mid_hype.and_then(|_| app.and_then(crate::traktor::Entry::hype).or(hers.and_then(|h| h.hype)));
             let hype_gap = match (mid_hype, hype) {
                 (Some(m), Some(h)) => f32::from(m.abs_diff(h)) / 3.0,
                 _ => 0.0,
@@ -1422,6 +1496,7 @@ fn main_genres(has: Vec<(String, String, f32)>, set: &[Vec<(String, String)>]) -
 /// have a genre. Its songs don't need to be analysed for this; their genre tags do.
 pub fn set_genres(lib: &crate::library::Library, set: &[String]) -> Vec<(String, String, f32)> {
     let (apps, _) = crate::mixxx::dj_collections();
+    let p3 = crate::puppi3data::results();
     let copies = lib.own_copies();
     let set: Vec<String> = set.iter().map(|p| copies.get(p).map_or_else(|| p.clone(), |o| o.path.clone())).collect();
     let set_at: HashMap<&String, usize> = set.iter().enumerate().map(|(i, p)| (p, i)).collect();
@@ -1437,7 +1512,7 @@ pub fn set_genres(lib: &crate::library::Library, set: &[String]) -> Vec<(String,
             }
             let facts = st.map.get(&t.path).filter(|e| e.size == t.size && e.mtime == t.mtime).and_then(|e| e.facts.as_ref());
             let app = apps.iter().find_map(|(_, c)| c.find_listed(&t.path, t.size));
-            let parts = with_online(genre_parts(genre_of(app, facts)), memo.online(&online, &t.n_artist, &t.n_album));
+            let parts = with_online(genre_parts(genre_of(app, p3.of(&t.path, facts.map(|f| f.secs)), facts)), memo.online(&online, &t.n_artist, &t.n_album));
             counts.add(&parts);
             if let Some(&i) = set_at.get(&t.path) {
                 of_set[i] = parts;

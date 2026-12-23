@@ -728,7 +728,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
                 "root": lib.root(), "count": lib.len().saturating_sub(lib.own_copies().len()), "ready": lib.is_ready(), "music_away": music_away,
                 "scanning": lib.scanning.load(Ordering::SeqCst), "progress": lib.progress.load(Ordering::Relaxed),
                 "scanned": when(lib.scanned_at()), "ffmpeg": ff.is_some() && fp.is_some(), "windows": WINDOWS, "mac": cfg!(target_os = "macos"),
-                "version": update::VERSION, "appdir": paths::app_dir(), "datadir": paths::data_dir(), "started": *STARTED, "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "engine_versions": crate::enginestick::VERSIONS.iter().map(|v| [v.0, v.1]).collect::<Vec<_>>(), "decks": crate::decks::view(), "buy": buy_stores(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
+                "version": update::VERSION, "appdir": paths::app_dir(), "datadir": paths::data_dir(), "started": *STARTED, "soulseek": slskd::configured(), "outside": crate::outside::on(), "dj_music": discover::setting_str("dj_music"), "traktor": crate::traktor::collection().ok().flatten().map(|c| c.len()), "mixxx": crate::mixxx::collection().ok().flatten().map(|c| c.len()), "serato": crate::serato::collection().ok().flatten().map(|c| c.len()), "rekordbox": crate::rekordbox_app::collection().ok().flatten().map(|c| c.len()), "virtualdj": crate::virtualdj::collection().ok().flatten().map(|c| c.len()), "engine": crate::enginedj::collection().ok().flatten().map(|c| c.len()), "puppi3": Some(crate::puppi3data::results().len()).filter(|n| *n > 0), "engine_versions": crate::enginestick::VERSIONS.iter().map(|v| [v.0, v.1]).collect::<Vec<_>>(), "decks": crate::decks::view(), "buy": buy_stores(), "ffmpeg_installing": fi.0, "ffmpeg_log": fi.1,
                 "home": home, "dest": ctx.dest.clone().unwrap_or_default(),
                 // opened on the computer dubplate runs on (settings, rekordbox sticks and updates
                 // only work there)
@@ -833,7 +833,11 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             }
         }
         "/api/changes" => crate::changes::view(&crate::changes::list()),
-        "/api/puppi3" => crate::puppi3::status(),
+        "/api/puppi3" => {
+            let mut v = crate::puppi3::status();
+            v["results"] = crate::puppi3data::status();
+            v
+        }
         "/api/tags/job" => TAGJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().map_or(json!({}), |j| serde_json::to_value(j).unwrap_or_default()),
         "/api/tags/lookup/job" => LOOKJOB.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().map_or(json!({}), |j| serde_json::to_value(j).unwrap_or_default()),
         p if p.starts_with("/api/job/") => {
@@ -1476,13 +1480,32 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                         .collect();
                     // on a guest: songs it doesn't have, at the home (crate::homesongs)
                     crate::homesongs::fill_missing(&mut results, &reqs, &mut facts);
-                    // what the DJ app knows of each song: colour, hype (puppi3's), genre, stars
+                    // what the DJ app knows of each song: colour, hype (puppi3's), genre, stars; what
+                    // puppi3's track analyzer heard where it doesn't (crate::puppi3data)
+                    let p3 = crate::puppi3data::results();
                     let dj: serde_json::Map<String, Value> = results
                         .iter()
                         .filter_map(|r| r.file.as_ref())
                         .filter_map(|f| {
-                            let (name, e) = apps.iter().find_map(|(n, c)| c.find(&f.path, f.size).map(|e| (*n, e)))?;
-                            Some((f.path.clone(), json!({"app": name, "color": e.color, "hype": e.hype(), "genre": e.genre, "rating": e.rating})))
+                            let found = apps.iter().find_map(|(n, c)| c.find(&f.path, f.size).map(|e| (*n, e)));
+                            let secs = facts.get(&f.path).and_then(|v| v.get("secs")).and_then(Value::as_f64).map(|s| s as f32);
+                            let hers = p3.of(&f.path, secs);
+                            if found.is_none() && hers.is_none() {
+                                return None;
+                            }
+                            let e = found.map(|f| f.1);
+                            let color = e.map_or(0, |e| e.color);
+                            let color = if color > 0 { color } else { hers.map_or(0, |h| h.color) };
+                            let hype = e.and_then(crate::traktor::Entry::hype).or(hers.and_then(|h| h.hype));
+                            // (its genre only for a song known to have none, in the DJ app or the file:
+                            // one not analysed yet may have a tag)
+                            let no_tag = facts.get(&f.path).and_then(|v| v.get("genre")).and_then(Value::as_str).is_some_and(|g| g.trim().is_empty());
+                            let genre = e
+                                .map(|e| e.genre.as_str())
+                                .filter(|g| !g.trim().is_empty())
+                                .or(hers.filter(|_| no_tag).map(|h| h.genre.as_str()))
+                                .unwrap_or("");
+                            Some((f.path.clone(), json!({"app": found.map(|f| f.0), "color": color, "hype": hype, "genre": genre, "rating": e.map_or(0, |e| e.rating)})))
                         })
                         .collect();
                     json!({"results": results, "traktor": traktor.is_some(), "facts": facts, "dj": dj})
@@ -1532,7 +1555,13 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
             match known {
                 None => json!({"error": "That file isn't in your library folders."}),
                 Some(p) => match crate::bpmfix::set(&p, b.get("bpm").and_then(Value::as_f64)) {
-                    Ok(bpm) => json!({"ok": true, "bpm": bpm, "heard": crate::analysis::heard_bpm(&p)}),
+                    // (and the one it's at now: yours, else puppi3's, else the one heard)
+                    Ok(bpm) => {
+                        let heard = crate::analysis::heard_facts(&p);
+                        let size = std::fs::metadata(crate::paths::longp(&p)).map_or(0, |m| m.len());
+                        let now = heard.as_ref().and_then(|f| crate::analysis::tempo_of(&p, size, f));
+                        json!({"ok": true, "bpm": bpm, "heard": heard.map(|f| f.bpm), "now": now.map(|t| t.0), "p3": now.is_some_and(|t| t.1)})
+                    }
                     Err(e) => json!({"error": e}),
                 },
             }
@@ -1901,6 +1930,8 @@ fn settings_view(ctx: &Ctx) -> Value {
         "analysis_range": crate::analysis::range(),
         "analysis_ranges": crate::analysis::RANGES,
         "downbeat_cue": discover::load_settings().get("downbeat_cue").and_then(Value::as_bool) == Some(true),
+        // puppi3's Track Analyzer's BPM for songs no DJ app has one for (crate::puppi3data)
+        "puppi3_bpm": crate::puppi3data::bpm_on(),
         "move_downloads": slskd::move_folder(),
         "slskd": {
             "url": discover::setting_str("slskd_url").unwrap_or_else(|| slskd::default_url().into()),
@@ -2379,6 +2410,9 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     }
     if let Some(on) = b.get("downbeat_cue").and_then(Value::as_bool) {
         discover::save_setting("downbeat_cue", Value::from(on));
+    }
+    if let Some(on) = b.get("puppi3_bpm").and_then(Value::as_bool) {
+        discover::save_setting("puppi3_bpm", Value::from(on));
     }
     if let Some(on) = b.get("genre_mb").and_then(Value::as_bool) {
         discover::save_setting("genre_mb", Value::from(on));
