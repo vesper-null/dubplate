@@ -56,6 +56,7 @@ mod tests;
 mod text;
 mod traktor;
 mod update;
+mod views;
 mod wave;
 
 use clap::{Args, Parser, Subcommand};

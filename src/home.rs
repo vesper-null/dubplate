@@ -5,7 +5,7 @@
 
 //! One memory, reachable from anywhere (docs/settings.html#home-and-guests). One dubplate is the **home** (usually the
 //! one in Docker on the music server): it keeps the sets, picks, notes, BPM fixes, deck settings,
-//! Recent changes and the settings that aren't about one computer. The others are its **guests**:
+//! saved Library views, Recent changes and the settings that aren't about one computer. The others are its **guests**:
 //! they read and save those through the home, over the user's Cloudflare tunnel.
 //!
 //! Who gets in at the home: the computer it runs on; a browser logged in with the home's password
@@ -26,7 +26,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 /// the files of the one memory: a guest reads and saves these through the home
-pub const SHARED: &[&str] = &["settings.json", "my-sets.json", "sets.json", "picks.json", "changes.json", "notes.json", "deck-settings.json", "bpm-fixes.json"];
+pub const SHARED: &[&str] = &["settings.json", "my-sets.json", "sets.json", "picks.json", "changes.json", "notes.json", "deck-settings.json", "bpm-fixes.json", "views.json"];
 /// the home's login, guests and logins (in the data folder, never sent to a guest)
 pub const ACCESS_FILE: &str = "home-access.json";
 /// how a song in the music folder travels between home and guest
@@ -1130,6 +1130,7 @@ fn what_file(name: &str) -> &'static str {
         "notes.json" => "notes on songs",
         "deck-settings.json" => "deck settings",
         "bpm-fixes.json" => "BPM fixes",
+        "views.json" => "saved views",
         _ => "settings",
     }
 }
@@ -1143,6 +1144,7 @@ pub(crate) fn merge(name: &str, base: &Value, ours: &Value, theirs: &Value, here
     let field = match name {
         "my-sets.json" | "changes.json" => Some("id"),
         "sets.json" => Some("dest"),
+        "views.json" => Some("name"),
         _ => None,
     };
     let mut said = Vec::new();

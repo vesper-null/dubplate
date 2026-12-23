@@ -756,6 +756,7 @@ fn get(ctx: &Ctx, path: &str, q: &HashMap<String, String>, here: bool) -> Value 
             }
         }
         "/api/settings" => settings_view(ctx),
+        "/api/views" => json!({"views": crate::views::load()}),
         "/api/genres/job" => json!(crate::genres::job()),
         "/api/jobs" => jobs_view(ctx),
         "/api/outside/job" => json!(crate::outside::job()),
@@ -1519,6 +1520,11 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                 },
             }
         }
+        // a saved Library view kept or forgotten
+        "/api/views" => match crate::views::change(b) {
+            Ok(v) => json!({"ok": true, "views": v}),
+            Err(e) => json!({"error": e}),
+        },
         // your BPM for a song the analysis heard wrong (null: the analysis's again)
         "/api/bpm" => {
             lib.wait_ready();

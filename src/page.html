@@ -457,6 +457,9 @@ button.keytip{cursor:pointer}
 /* ---- Library: typed filter chips, saved views, a list that scrolls on its own, one line a song */
 .qchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--acc);color:var(--acc);border-radius:2px;padding:2px 3px 2px 10px;font-size:13px;background:color-mix(in srgb,var(--acc) 8%,transparent)}
 .qchip button{border:0;background:none;padding:0 5px;color:inherit;font-size:13px;line-height:1.2}
+.qchip button.ql{padding:0;cursor:text}
+.qhint{margin:6px 0 0}.qhint b{color:var(--acc);font-weight:600}
+.vchip.on{border-color:var(--acc)}.vchip.on button:first-child{color:var(--acc)}
 .views{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
 .vchip{display:inline-flex;border:1px solid var(--line);border-radius:2px;overflow:hidden}
 .vchip button{border:0;border-radius:0;padding:2px 10px;font-size:13px;background:var(--card)}
@@ -659,7 +662,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
 <h3>Settings</h3>
 <p><b>Settings</b> (in the bar at the top): your main music folder, other folders to also look in (a second drive, a downloads folder), your Traktor collection and your Mixxx, Serato and rekordbox libraries (for beat grids and cue points on rekordbox sticks), and the Soulseek connection. Settings can only be changed on the computer dubplate runs on, or after logging in with the home's password.</p>
 <h3>Home and guests</h3>
-<p>One dubplate, the <b>home</b> (usually the one on your music server, in Docker), keeps your sets, picks, notes, BPM fixes, deck settings, Recent changes and shared settings. Your other computers are <b>guests</b>: paired once with a code the home shows (Settings → Home and guests), they read and save through the home from anywhere, through your Cloudflare tunnel, and send it their Traktor collection. Songs are known by their place in the music folder, so <code>D:\Music\…</code> on one computer and <code>~/Music/…</code> on another are the same song.</p>
+<p>One dubplate, the <b>home</b> (usually the one on your music server, in Docker), keeps your sets, picks, notes, BPM fixes, deck settings, saved views, Recent changes and shared settings. Your other computers are <b>guests</b>: paired once with a code the home shows (Settings → Home and guests), they read and save through the home from anywhere, through your Cloudflare tunnel, and send it their Traktor collection. Songs are known by their place in the music folder, so <code>D:\Music\…</code> on one computer and <code>~/Music/…</code> on another are the same song.</p>
 <h3>It remembers what it copied</h3>
 <p>Each destination has its own memory. Songs already copied to that folder (or that stick) are marked <b>already there</b> and left unticked, so after you've added missing songs to your library you can load the same list again and only the new ones are copied. A song you copied to your DJ folder still shows up for the USB, because the stick has its own memory. Tick one to copy it again, or click <b>Hide songs already there</b> to leave them out of the list.</p>
 <h3>It never changes your library</h3>
@@ -739,12 +742,16 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
       <div id="grouplist" class="grouplist"></div>
     </section>
     <section class="card">
-      <div class="row"><input type="text" id="libq" placeholder="Search, or filter: bpm:150-160 key:9A~ genre:metal format:flac" title="Words find artists, titles, albums, folders and genres. Filters: bpm:150-160 (or bpm:128, or bpm:140+), key:9A (any notation: 1m, Am; add ~ for its neighbours), genre:words, format:flac,mp3, color:red, hype:7. Press Enter." spellcheck="false"><button id="libgo">Search</button><div class="views" id="libviews"></div></div>
+      <div class="row"><input type="text" id="libq" placeholder="Search, or filter: bpm:140-150 key:8A~ genre:techno year:2010-2019" title="Words find artists, titles, albums, folders and genres. Filters: bpm:140-150 (or bpm:128, bpm:140+), key:8A (any notation: 1m, Am; add ~ for the keys that mix), genre:techno (techno* for every genre with techno in it), year:2019 (or 2010-2019, 2015+, 90s), format:flac,mp3, color:red, hype:7. A filter turns into a chip when you type a space after it." spellcheck="false" autocomplete="off"><button id="libgo">Search</button><div class="views" id="libviews"></div></div>
+      <div class="small qhint hidden" id="qhint" aria-live="polite"></div>
       <div class="fchips hidden" id="qchips" style="margin:10px 0 0"></div>
       <div class="row small libfilt">
         <div class="fchips" id="libchips"></div><span class="sp"></span>
         <label class="preferlabel">BPM <input type="number" id="bpmlo" min="40" max="250" step="1" placeholder="from" class="num"> – <input type="number" id="bpmhi" min="40" max="250" step="1" placeholder="to" class="num"></label>
         <label class="preferlabel">Key <select id="keyf" aria-label="Key"><option value="">any</option></select></label>
+        <label class="preferlabel hidden" id="nearbox" title="Also the keys next to it on the Camelot wheel: they mix smoothly with it"><input type="checkbox" id="keynear"> + keys that mix</label>
+        <label class="preferlabel hidden" id="genrebox">Genre <select id="genref" aria-label="Genre" style="max-width:200px"><option value="">any</option></select></label>
+        <label class="preferlabel hidden" id="yearbox">Year <select id="yearf" aria-label="Year"><option value="">any</option></select></label>
         <label class="preferlabel hidden" id="hypebox">Hype <select id="hypef" aria-label="Hype at least"></select><button type="button" class="tip" data-tip="Hype is how energetic a song is, 1 to 10. It's read from “Hype NN” in the song's comment in Traktor or Mixxx, which puppi3's track analyzer writes.">?</button></label>
       </div>
       <div class="tablewrap libscroll" id="libres"><p class="small">Loading…</p></div>
@@ -980,7 +987,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
         <p class="small" style="margin:8px 0 0">What dubplate can make again (the list of your songs, the analysis, waveforms, converted copies) stays in <code id="appdir2">its cache folder</code>.</p>
       </div>
       <div class="setsec hidden" data-sec="home"><h2 class="panelh">Home and guests</h2>
-        <p style="margin:0 0 10px">One dubplate keeps the memory: your sets, picks, notes on songs, BPM fixes, the decks' MY SETTINGS, Recent changes and the settings that aren't about one computer. That one is the <b>home</b>, usually the dubplate on your music server. Your other computers are its <b>guests</b>: they read and save through it, from anywhere, through your Cloudflare tunnel. Each computer keeps its own folders, DJ apps, Soulseek and updates.</p>
+        <p style="margin:0 0 10px">One dubplate keeps the memory: your sets, picks, notes on songs, BPM fixes, the decks' MY SETTINGS, saved Library views, Recent changes and the settings that aren't about one computer. That one is the <b>home</b>, usually the dubplate on your music server. Your other computers are its <b>guests</b>: they read and save through it, from anywhere, through your Cloudflare tunnel. Each computer keeps its own folders, DJ apps, Soulseek and updates.</p>
         <div id="homebox"><p class="small">Looking…</p></div>
       </div>
       <div class="setsec hidden" data-sec="updates"><h2 class="panelh">Updates</h2>
@@ -1038,8 +1045,8 @@ const store={get:k=>{try{return localStorage.getItem('sc_'+k)}catch(e){return nu
 // Where to, saved Library views and filters, the song panel docked, the View menu, the job bar,
 // the set-up steps, Ctrl+K)
 let WT=['stick','folder','playlist'].includes(store.get('wt'))?store.get('wt'):'folder';
-let SAVED=[];try{SAVED=JSON.parse(store.get('views')||'[]')}catch(e){}
-const LIBF={bpm:null,key:null,near:false,genre:'',formats:[],color:'',hype:0};
+let SAVED=[];
+const LIBF={bpm:null,key:null,near:false,genre:'',year:null,formats:[],color:'',hype:0};
 let LIBMORE=false,GROUPFOLD=false,NEXTLIB=null,NEXTOPEN=false,NEXTSTEPS=[],JOBT=null,STICKSAT=0;const JOBSEEN={};
 const DOCK={on:store.get('docked')==='1',w:+store.get('dockw')||560};
 const UI={simple:store.get('ui_simple')==='1',compact:store.get('ui_compact')==='1',covers:store.get('ui_covers')!=='0'};
@@ -1175,8 +1182,6 @@ function keyInfo(c){const m=/^(1[0-2]|[1-9])([AB])$/.exec(c||'');if(!m)return nu
 const keyText=c=>{const k=keyInfo(c);return k?k[KEYNOTE]:String(c||'')};
 const keyTip=c=>{const k=keyInfo(c);return k?`${k.camelot} Camelot · ${k.open} Open Key · ${k.long}`:''};
 const keyChip=(c,cls)=>c?`<span class="cam keytip ${cls||''}" data-tip="${esc(keyTip(c))}">${esc(keyText(c))}</span>`:'';
-function keyOptions(){const v=$('#keyf').value;$('#keyf').innerHTML='<option value="">any</option>'+CAMELOT.map(k=>`<option value="${k}">${esc(keyText(k))}${KEYNOTE==='camelot'?'':' ('+k+')'}</option>`).join('');$('#keyf').value=v}
-keyOptions();
 // Camelot code of a key name ("Ebm" → "2A"), as Traktor gives it
 function camelotOf(name){if(!name)return '';const minor=name.endsWith('m'),t=NOTES.indexOf(minor?name.slice(0,-1):name);if(t<0)return '';
  const n=(((t-(minor?8:11))%12+12)%12*7)%12+1;return n+(minor?'A':'B')}
@@ -1211,23 +1216,25 @@ const GROUPS={artist:['artist','artists'],album:['album','albums'],genre:['genre
 let LIB=null,LIBROWS=[],LIBSEL=null,LIBPOLL=null,LIBN=0,GENON=null,GENPOLL=null;
 const LIBQ={show:'',sort:'title',desc:false,group:store.get('libgroup')===''?'':GROUPS[store.get('libgroup')]?store.get('libgroup'):'artist',in:null};
 $('#libgroup').value=LIBQ.group;
-$('#hypef').innerHTML='<option value="">any</option>'+[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n} or more</option>`).join('');
 const djName=()=>LIB&&LIB.apps&&LIB.apps.length?LIB.apps.join(' or '):'Traktor';
 async function libView(fromInfo){const i=window.INFO;if(!i)return;
  if(fromInfo&&LIB){drawLibHead();return} // (opened straight at Library: the first info loads it)
- libLoad(false);
+ libLoad(false);viewsLoad();
  let S;try{S=await api('/api/settings')}catch(e){return}
  GENON=S.genres||{};genCard();genPoll();
  const f=[{path:S.music,exists:true,main:true},...(S.extra_folders||[])];
  $('#libfolders').innerHTML=f.map(x=>`<div class="extra ${x.exists===false?'missing':''}"><span>📁 ${esc(x.path)}${x.main?' <span class="small">(main)</span>':''}${x.exists===false?' (not found on this computer)':''}</span></div>`).join('')}
-function libBody(append){const P=parseQ($('#libq').value),F=libFilters(),b={q:P.words,show:LIBQ.show,sort:LIBQ.sort,desc:LIBQ.desc,offset:append?LIBROWS.length:0,limit:100};
- if(F.bpm){if(F.bpm[0]!=null)b.bpm_min=F.bpm[0];if(F.bpm[1]!=null)b.bpm_max=F.bpm[1]}
+// the filters as the Library's search takes them (the Library, and the box that adds songs in Set)
+function fBody(F,b){if(F.bpm){if(F.bpm[0]!=null)b.bpm_min=F.bpm[0];if(F.bpm[1]!=null)b.bpm_max=F.bpm[1]}
+ if(F.year){if(F.year[0]!=null)b.year_min=F.year[0];if(F.year[1]!=null)b.year_max=F.year[1]}
  if(F.key)b.keys=F.near?keyNear(F.key):[F.key];if(F.hype)b.hype_min=F.hype;
- if(F.genre)b.genre=F.genre;if(F.formats&&F.formats.length)b.formats=F.formats;if(F.color)b.color=F.color;
+ if(F.genre)b.genre=F.genre;if(F.formats&&F.formats.length)b.formats=F.formats;if(F.color)b.color=F.color;return b}
+function libBody(append){const P=parseQ($('#libq').value),b=fBody(libFilters(),{q:P.words,show:LIBQ.show,sort:LIBQ.sort,desc:LIBQ.desc,offset:append?LIBROWS.length:0,limit:100});
  if(LIBQ.group){b.group=LIBQ.group;if(LIBQ.in!=null)b.in=LIBQ.in}return b}
-async function libLoad(append){const my=++LIBN;if(!append)libRemember();let r;try{r=await api('/api/analysis/library',libBody(append))}catch(e){return}
+// typing: the address stays one place back (each letter isn't a step back)
+async function libLoad(append,typing){const my=++LIBN;if(!append)libRemember(typing);let r;try{r=await api('/api/analysis/library',libBody(append))}catch(e){return}
  if(my!==LIBN)return; // a newer search is on its way
- LIB=r;LIBROWS=append?LIBROWS.concat(r.rows):r.rows;drawLibHead();drawGroups();drawLibTable();drawQChips();if(!append)$('#libres').scrollTop=0}
+ LIB=r;LIBROWS=append?LIBROWS.concat(r.rows):r.rows;drawLibHead();drawGroups();drawLibTable();drawQChips();drawMenus();drawViews();if(!append)$('#libres').scrollTop=0}
 // the numbers (each one a filter), the analysis card and the charts (also while the analysis runs)
 function drawLibHead(){const r=LIB,j=r.job||{},app=djName();
  const st=(show,cls,n,word,tip)=>`<button type="button" class="stat ${cls} ${LIBQ.show===show?'active':''}" data-show="${show}" title="${esc(tip)}"><i></i><b>${n.toLocaleString()}</b> ${word}</button>`,pct=n=>Math.round(100*n/Math.max(1,r.total));
@@ -1334,8 +1341,12 @@ async function genCheck(body,open){$('#gentext').textContent='Starting…';$('#g
  if(r.error){$('#gentext').innerHTML=`<span style="color:var(--bad)">${esc(r.error)}</span>`;return r.error}genPoll(open,true)}
 $('#gengo').onclick=()=>{const all=$('#genscope').value==='all',b=libBody(false);delete b.offset;delete b.limit;genCheck({filter:all?{}:b,again:$('#genagain').checked})};
 $('#genstop').onclick=async()=>{await api('/api/genres/stop',{});genPoll(null,true)};
-$('#libgo').onclick=libSearch;$('#libq').onkeydown=e=>{if(e.key==='Enter')libSearch()};
-['#bpmlo','#bpmhi','#keyf','#hypef'].forEach(s=>$(s).addEventListener('change',()=>{libFromInputs();libLoad(false)}));
+$('#libgo').onclick=libSearch;$('#libq').onkeydown=e=>{if(e.key==='Enter'){clearTimeout(LIBT);libSearch()}};
+// the search follows the typing; a filter becomes a chip once a space follows it
+let LIBT=null;
+$('#libq').addEventListener('input',()=>{libCommit(false);drawQHint();clearTimeout(LIBT);LIBT=setTimeout(()=>libLoad(false,true),300)});
+['keyup','click','focus','blur'].forEach(ev=>$('#libq').addEventListener(ev,()=>setTimeout(drawQHint)));
+['#bpmlo','#bpmhi','#keyf','#keynear','#genref','#yearf','#hypef'].forEach(s=>$(s).addEventListener('change',()=>{libFromInputs();libLoad(false)}));
 $('#libmore').onclick=()=>libLoad(true);
 const showClick=e=>{if(LIBOV&&e.target.closest('[data-show],[data-key]'))libOv(false);const b=e.target.closest('[data-show]');if(b){LIBQ.show=b.dataset.show===LIBQ.show&&b.dataset.show?'':b.dataset.show;libLoad(false);return}
  const k=e.target.closest('[data-key]');if(k){LIBF.key=k.dataset.key;LIBF.near=false;libSync();libLoad(false)}};
@@ -1814,7 +1825,7 @@ document.addEventListener('click',e=>{if(!$('#mysets').classList.contains('hidde
  if(!e.target.closest('.addbox'))$('#addres').classList.add('hidden')});
 
 // ---- the box that adds songs: words, or filters as in the Library's search (bpm:150-155 key:9A~)
-function qBody(P,limit){const F=P.F,b={q:P.words,limit};if(F.bpm){if(F.bpm[0]!=null)b.bpm_min=F.bpm[0];if(F.bpm[1]!=null)b.bpm_max=F.bpm[1]}if(F.key)b.keys=F.near?keyNear(F.key):[F.key];if(F.genre)b.genre=F.genre;if(F.formats)b.formats=F.formats;if(F.color)b.color=F.color;if(F.hype)b.hype_min=F.hype;return b}
+function qBody(P,limit){return fBody(P.F,{q:P.words,limit})}
 function addDraw(){const el=$('#addres'),rows=MS.addrows;if(!rows.length){el.classList.add('hidden');el.innerHTML='';return}
  if(MS.addk>=rows.length)MS.addk=rows.length-1;
  el.innerHTML=rows.map((x,k)=>{const there=RESULTS.some(r=>r.file&&r.file.path===x.path);
@@ -2556,7 +2567,7 @@ async function testSlskd(quiet){if(!quiet)$('#slskdstatus').textContent='Testing
 $('#testslskd').onclick=()=>testSlskd();
 $('#set_theme').value=store.get('theme')||'';
 $('#set_theme').onchange=e=>setTheme(e.target.value);
-$('#set_keynote').onchange=e=>{KEYNOTE=e.target.value;store.set('keynote',KEYNOTE);keyOptions();if(RESULTS.length)render();if(LIB){drawLibHead();drawGroups();drawLibTable()}if(LIBSEL)drawDrawer(LIBSEL);drawQChips();vmenuDraw()};
+$('#set_keynote').onchange=e=>{KEYNOTE=e.target.value;store.set('keynote',KEYNOTE);drawMenus();if(RESULTS.length)render();if(LIB){drawLibHead();drawGroups();drawLibTable()}if(LIBSEL)drawDrawer(LIBSEL);drawQChips();vmenuDraw()};
 // what Save settings would change: Display and Updates take effect straight away, so never here
 function setDiff(){const body={};if(!SET)return body;
  const m=$('#set_music').value.trim();if(m!==SET.music)body.music=m;
@@ -2676,7 +2687,7 @@ async function homeDraw(){const box=$('#homebox'),I=window.INFO||{},sum=$('[data
   box.innerHTML=`<p style="margin:0 0 8px"><b>This computer is a guest of the home at ${esc(G.url)}.</b> ${G.away?`<span style="color:var(--warn)">The home can't be reached (since ${esc(hwhen(G.away))}): you're working on its last copy.</span>`:G.error?`<span style="color:var(--bad)">${esc(G.error)}</span>`:G.reached?`Last reached ${esc(hwhen(G.reached))}.`:''}</p>
    ${W.length?`<p style="margin:0 0 8px">Changed here, waiting for the home: <b>${esc(W.join(', '))}</b>. They go to the home as soon as it answers.</p>`:''}
    ${(G.merged||[]).length?`<p class="small" style="margin:0 0 4px"><b>Changed on both sides while the home was away:</b></p><ul class="small" style="margin:0 0 8px;padding-left:18px">${G.merged.map(m=>`<li>${esc(m[1])} <span style="color:var(--mute)">${esc(hwhen(m[0]))}</span></li>`).join('')}</ul>`:''}
-   <p class="small" style="margin:0 0 10px">Its sets, picks, notes, BPM fixes, deck settings, Recent changes and shared settings are the home's: dubplate fetches the home's changes every 20 seconds and saves straight to the home. When the home can't be reached, you work on its last copy: changes are kept here and go to the home when it's back. A set changed on both sides meanwhile is kept twice (this computer's under a name that says so), never merged silently. This computer's Traktor collection goes to the home whenever it changes${G.sent?` (last sent ${esc(hwhen(G.sent[0]))}, ${plural(G.sent[1],'song')})`:''}.</p>
+   <p class="small" style="margin:0 0 10px">Its sets, picks, notes, BPM fixes, deck settings, saved views, Recent changes and shared settings are the home's: dubplate fetches the home's changes every 20 seconds and saves straight to the home. When the home can't be reached, you work on its last copy: changes are kept here and go to the home when it's back. A set changed on both sides meanwhile is kept twice (this computer's under a name that says so), never merged silently. This computer's Traktor collection goes to the home whenever it changes${G.sent?` (last sent ${esc(hwhen(G.sent[0]))}, ${plural(G.sent[1],'song')})`:''}.</p>
    <div class="row"><button type="button" id="hsync">Fetch now</button><button type="button" id="hsend">Send my Traktor collection</button><button type="button" id="hleave">Stop using the home</button></div><p class="small" id="hmsg" role="status" style="margin:8px 0 0"></p>
    <h3 class="subh" style="margin-top:22px">Sticks made here</h3>
    <p class="small" style="margin:0 0 8px">Sticks made on this computer get the home's analysis of each song (beat grid, key, waveforms, the DJ apps' cue points), so they come out the same as sticks made at the home, and a stick made on one keeps its songs when the other updates it. A song of a set this computer doesn't have (away from the music folder) comes from the home, and is kept here for the next stick. Away from the home, the songs and analyses fetched before still go on sticks; others are analysed here.</p>
@@ -2747,47 +2758,124 @@ function keyParse(v){v=String(v||'').trim();if(!v)return '';const u=v.toUpperCas
  return camelotOf((SH[nm]||nm)+(/^m(in(or)?)?$/i.test(m[3]||'')?'m':''))}
 // a key and the keys that mix smoothly with it on the Camelot wheel
 function keyNear(c){const m=/^(1[0-2]|[1-9])([AB])$/.exec(c||'');if(!m)return c?[c]:[];const n=+m[1],l=m[2],w=k=>((k-1+12)%12)+1;return [c,w(n+1)+l,w(n-1)+l,n+(l==='A'?'B':'A')]}
-// the search box: words, and filters typed as name:value (quotes for spaces: genre:"dark disco")
-function parseQ(text){const words=[],F={};const re=/(\w+):("[^"]*"|\S+)|("[^"]*"|\S+)/g;let m;
- while((m=re.exec(text||''))){if(!m[1]){words.push(m[3]);continue}const k=m[1].toLowerCase(),v=m[2].replace(/^"|"$/g,'');
-  if(k==='bpm'){const b=/^(\d+(?:\.\d+)?)(?:[-–](\d+(?:\.\d+)?))?(\+)?$/.exec(v);if(b){const lo=+b[1];F.bpm=b[3]?[lo,null]:b[2]?[lo,+b[2]]:[Math.floor(lo*0.97),Math.ceil(lo*1.03)];continue}}
-  else if(k==='key'){const c=keyParse(v.replace(/~$/,''));if(c){F.key=c;F.near=v.endsWith('~');continue}}
-  else if(k==='genre'&&v){F.genre=v;continue}
-  else if(k==='format'||k==='fmt'){const f=v.toLowerCase().split(',').map(x=>x.trim().replace(/^\./,'')).filter(Boolean);if(f.length){F.formats=f;continue}}
-  else if((k==='color'||k==='colour')&&v){F.color=v;continue}
-  else if(k==='hype'){const h=parseInt(v);if(h>0){F.hype=Math.min(10,h);continue}}
-  words.push(m[0])}
- return {words:words.join(' '),F}}
-const LIBF0={bpm:null,key:null,near:false,genre:'',formats:[],color:'',hype:0};
-// the filters for the next search: the chips, and what's typed in the box but not searched yet
-function libFilters(){return {...LIBF,...parseQ($('#libq').value).F}}
-function libSearch(){const P=parseQ($('#libq').value);if(Object.keys(P.F).length){Object.assign(LIBF,P.F);$('#libq').value=P.words;libSync()}libLoad(false)}
+// the search box: words, and filters typed as name:value (quotes for spaces: genre:"dark disco";
+// an open quote runs to the end, as while it's typed)
+const QRE=/(\w+):((?:"[^"]*"?|[^\s"])*)|("[^"]*"?|\S+)/g;
+// the filters' names, and how each is written (shown while one is typed, or when a value isn't one)
+const QF={bpm:'bpm',key:'key',genre:'genre',year:'year',format:'formats',fmt:'formats',color:'color',colour:'color',hype:'hype'};
+const QEG={bpm:'bpm:140-150 · bpm:128 (give or take 3%) · bpm:140+ · bpm:<100',key:'key:8A · key:Am · key:1m · key:8A~ (with the keys that mix)',
+ genre:'genre:techno · genre:"dark disco" · genre:techno* (every genre with techno in its name) · genre:house,disco (either)',
+ year:'year:2019 · year:2010-2019 · year:2015+ · year:<2000 · year:90s',formats:'format:flac · format:flac,mp3',color:'color:red (the DJ app\'s colour)',hype:'hype:7 (7 or more)'};
+// a number or a range: 128, 140-150, 140+, >140, <100
+function qRange(v){const m=/^([<>])?(\d+(?:\.\d+)?)(?:[-–](\d+(?:\.\d+)?))?(\+)?$/.exec(v);if(!m)return null;const a=+m[2];
+ if(m[1]==='<')return m[3]||m[4]?null:[null,a];if(m[1]==='>'||m[4])return m[3]?null:[a,null];return m[3]?[Math.min(a,+m[3]),Math.max(a,+m[3])]:[a,a]}
+// one name:value -> {f, F: what it sets} | {f, bad} (a value the filter doesn't take) | null (no such filter)
+function qTerm(k,v){const f=QF[k];if(!f)return null;const no={f,bad:true};
+ if(f==='bpm'){const r=qRange(v);if(!r)return no;return {f,F:{bpm:r[0]!=null&&r[0]===r[1]?[Math.floor(r[0]*0.97),Math.ceil(r[0]*1.03)]:r}}}
+ if(f==='year'){const d=/^(\d{2}|\d{4})s$/i.exec(v);if(d){let y=+d[1];if(d[1].length===2)y+=y<30?2000:1900;y-=y%10;return {f,F:{year:[y,y+9]}}}
+  const r=qRange(v);return !r||r.some(x=>x!=null&&(x<1000||x>2999||x%1))?no:{f,F:{year:r}}}
+ if(f==='key'){const c=keyParse(v.replace(/~$/,''));return c?{f,F:{key:c,near:v.endsWith('~')}}:no}
+ if(f==='genre'){const g=v.split(',').map(x=>x.trim()).filter(x=>x.replace(/\*$/,'').trim());return g.length?{f,F:{genre:g.join(',')}}:no}
+ if(f==='formats'){const x=v.toLowerCase().split(',').map(x=>x.trim().replace(/^\./,'')).filter(Boolean);return x.length?{f,F:{formats:x}}:no}
+ if(f==='color')return v.trim()?{f,F:{color:v.trim()}}:no;
+ const h=parseInt(v);return h>0?{f,F:{hype:Math.min(10,h)}}:no}
+// one more filter into F: a second genre joins the first (either of them), anything else replaces
+function qAdd(F,P){for(const k in P){if(k==='genre'&&F.genre&&P.genre){const g=F.genre.split(',');for(const x of P.genre.split(','))if(!g.some(y=>y.toLowerCase()===x.toLowerCase()))g.push(x);F.genre=g.join(',')}else F[k]=P[k]}return F}
+// -> {words, F, odd: names that are no filter (searched as words), bad: [filter, as typed] not read}
+function parseQ(text){const words=[],F={},odd=[],bad=[];
+ for(const m of String(text||'').matchAll(QRE)){if(!m[1]){words.push(m[3].replace(/"/g,''));continue}
+  const t=qTerm(m[1].toLowerCase(),m[2].replace(/"/g,''));
+  if(!t){words.push(m[0]);odd.push(m[0]);continue}
+  if(t.bad){bad.push([t.f,m[0]]);continue}
+  qAdd(F,t.F)}
+ return {words:words.join(' '),F,odd,bad}}
+const LIBF0={bpm:null,key:null,near:false,genre:'',year:null,formats:[],color:'',hype:0};
+// the filters for the next search: the chips, and what's typed in the box but not a chip yet
+function libFilters(){return qAdd(JSON.parse(JSON.stringify(LIBF)),parseQ($('#libq').value).F)}
+// the box's finished filters (a space after them, and the caret past it; `all`: every one) become
+// chips, out of the box
+function libCommit(all){const el=$('#libq'),v=el.value,c=el.selectionStart??v.length;let out='',at=0,cut=0,any=false;
+ for(const m of v.matchAll(QRE)){if(!m[1])continue;const end=m.index+m[0].length,sp=/\s/.test(v[end]||'');if(!all&&(!sp||c>=m.index&&c<=end))continue;
+  const t=qTerm(m[1].toLowerCase(),m[2].replace(/"/g,''));if(!t||t.bad)continue;
+  qAdd(LIBF,t.F);any=true;const stop=end+(sp?1:0);out+=v.slice(at,m.index);cut+=Math.max(0,Math.min(c,stop)-m.index);at=stop}
+ if(!any)return false;el.value=out+v.slice(at);if(all)el.value=el.value.trim();
+ const p=Math.max(0,Math.min(el.value.length,c-cut));if(document.activeElement===el)el.setSelectionRange(p,p);libSync();return true}
+function libSearch(){libCommit(true);drawQHint();libLoad(false)}
+// under the box: how the filter being typed is written; a value that isn't one; a name that's no filter
+function drawQHint(){const el=$('#qhint'),box=$('#libq'),v=box.value,c=box.selectionStart??v.length,P=parseQ(v);let h='';
+ if(document.activeElement===box)for(const m of v.matchAll(QRE)){if(!m[1])continue;const end=m.index+m[0].length;
+  if(c>=m.index&&c<=end){const f=QF[m[1].toLowerCase()];if(f)h=esc(QEG[f]).replace(/^(\w+:)/,'<b>$1</b>');break}}
+ if(!h&&P.bad.length){const [f,raw]=P.bad[0];h=`<b>${esc(raw)}</b> isn't one: try ${esc(QEG[f])}`}
+ if(!h&&P.odd.length)h=`There's no filter called “${esc(P.odd[0].split(':')[0])}”: it's searched as words. The filters: bpm, key, genre, year, format, color, hype.`;
+ el.innerHTML=h;el.classList.toggle('hidden',!h)}
 // the controls under the box -> the filters, and back
 function libFromInputs(){const lo=parseFloat($('#bpmlo').value),hi=parseFloat($('#bpmhi').value);LIBF.bpm=lo>0||hi>0?[lo>0?lo:null,hi>0?hi:null]:null;
- const kv=$('#keyf').value;if(kv!==(LIBF.key||'')){LIBF.key=kv||null;LIBF.near=false}LIBF.hype=+$('#hypef').value||0;drawQChips()}
-function libSync(){const b=LIBF.bpm||[];$('#bpmlo').value=b[0]??'';$('#bpmhi').value=b[1]??'';$('#keyf').value=LIBF.key||'';$('#hypef').value=LIBF.hype||'';drawQChips()}
-function drawQChips(){const c=[],x=(k,label)=>c.push(`<span class="qchip">${label}<button type="button" data-qx="${k}" aria-label="Remove this filter" title="Remove this filter">✕</button></span>`),b=LIBF.bpm;
+ const kv=$('#keyf').value;LIBF.key=kv||null;LIBF.near=!!kv&&$('#keynear').checked;LIBF.genre=$('#genref').value;
+ const yv=$('#yearf').value;if(yv!=='range')LIBF.year=yv?[+yv,+yv]:null;LIBF.hype=+$('#hypef').value||0;drawQChips()}
+function libSync(){const b=LIBF.bpm||[];$('#bpmlo').value=b[0]??'';$('#bpmhi').value=b[1]??'';drawMenus();drawQChips()}
+const yearText=a=>a[0]==null?`Up to ${a[1]}`:a[1]==null?`${a[0]} and later`:a[0]===a[1]?`${a[0]}`:`${a[0]}–${a[1]}`;
+// the menus list only the choices that still have songs (the other filters as they are), with
+// how many; the choice made stays, with none
+function drawMenus(){const M=LIB&&LIB.menus||{},F=LIBF,n=x=>x?` (${x})`:'';
+ const kc=M.key||{},kv=F.key||'';
+ $('#keyf').innerHTML='<option value="">any</option>'+CAMELOT.filter(k=>kc[k]||k===kv).map(k=>`<option value="${k}">${esc(keyText(k))}${KEYNOTE==='camelot'?'':' ('+k+')'}${n(kc[k])}</option>`).join('');
+ $('#keyf').value=kv;$('#nearbox').classList.toggle('hidden',!kv);$('#keynear').checked=!!F.near;
+ const gl=M.genre||[],gv=F.genre||'',gi=gl.find(([g])=>g.toLowerCase()===gv.toLowerCase());
+ $('#genref').innerHTML='<option value="">any</option>'+(gv&&!gi?`<option value="${esc(gv)}">${esc(gv.split(',').join(' or '))}</option>`:'')+gl.map(([g,c])=>`<option value="${esc(g)}">${esc(g)}${n(c)}</option>`).join('');
+ $('#genref').value=gi?gi[0]:gv;$('#genrebox').classList.toggle('hidden',!gl.length&&!gv);
+ const yc=M.year||{},yv=F.year,ys=Object.keys(yc).map(Number).sort((a,b)=>b-a),one=yv&&yv[0]!=null&&yv[0]===yv[1]?yv[0]:null,range=yv&&one==null;
+ $('#yearf').innerHTML='<option value="">any</option>'+(range?`<option value="range">${esc(yearText(yv))}</option>`:'')+(one!=null&&!yc[one]?`<option value="${one}">${one}</option>`:'')+ys.map(y=>`<option value="${y}">${y}${n(yc[y])}</option>`).join('');
+ $('#yearf').value=range?'range':one!=null?String(one):'';$('#yearbox').classList.toggle('hidden',!ys.length&&!yv);
+ const hc=M.hype||{},hv=F.hype||0,atLeast=k=>Object.entries(hc).reduce((a,[h,c])=>a+(+h>=k?c:0),0);
+ $('#hypef').innerHTML='<option value="">any</option>'+[1,2,3,4,5,6,7,8,9,10].filter(k=>atLeast(k)||k===hv).map(k=>`<option value="${k}">${k} or more${n(atLeast(k))}</option>`).join('');$('#hypef').value=hv||''}
+// a chip's filter as it's typed (clicking a chip puts it back in the box to change it)
+function qText(k){const F=LIBF,q=s=>/[\s,"]/.test(s)?`"${s}"`:s,r=a=>a[0]==null?`<${a[1]}`:a[1]==null?`${a[0]}+`:a[0]===a[1]?`${a[0]}`:`${a[0]}-${a[1]}`;
+ return k==='bpm'?'bpm:'+r(F.bpm):k==='key'?`key:${keyText(F.key).replace(/\s/g,'')}${F.near?'~':''}`:k==='genre'?'genre:'+F.genre.split(',').map(q).join(','):
+  k==='year'?'year:'+r(F.year):k==='formats'?'format:'+F.formats.join(','):k==='color'?'color:'+q(F.color):k==='hype'?'hype:'+F.hype:''}
+function qOff(k){if(k==='all')Object.assign(LIBF,JSON.parse(JSON.stringify(LIBF0)));else{LIBF[k]=JSON.parse(JSON.stringify(LIBF0[k]));if(k==='key')LIBF.near=false}}
+function drawQChips(){const c=[],x=(k,label)=>c.push(`<span class="qchip"><button type="button" class="ql" data-qe="${k}" title="${esc(qText(k))}: click to change it">${label}</button><button type="button" data-qx="${k}" aria-label="Remove this filter" title="Remove this filter">✕</button></span>`),b=LIBF.bpm;
  if(b)x('bpm',b[0]==null?`BPM up to ${b[1]}`:b[1]==null?`BPM ${b[0]} and up`:`BPM ${b[0]}–${b[1]}`);
- if(LIBF.key)x('key',`Key ${esc(keyText(LIBF.key))}${LIBF.near?' and its neighbours':''}`);
- if(LIBF.genre)x('genre',`Genre: ${esc(LIBF.genre)}`);if(LIBF.formats.length)x('formats',esc(LIBF.formats.map(f=>f.toUpperCase()).join(' or ')));
+ if(LIBF.key)x('key',`Key ${esc(keyText(LIBF.key))}${LIBF.near?' + keys that mix':''}`);
+ if(LIBF.genre)x('genre',`Genre: ${LIBF.genre.split(',').map(g=>g.endsWith('*')?`any with “${esc(g.slice(0,-1))}”`:esc(g)).join(' or ')}`);
+ if(LIBF.year)x('year','Year '+esc(yearText(LIBF.year)).replace(/^Up/,'up'));
+ if(LIBF.formats.length)x('formats',esc(LIBF.formats.map(f=>f.toUpperCase()).join(' or ')));
  if(LIBF.color)x('color',`Colour: ${esc(LIBF.color)}`);if(LIBF.hype)x('hype',`Hype ${LIBF.hype} or more`);
  const el=$('#qchips');el.innerHTML=c.join('')+(c.length>1?'<button type="button" class="mini" data-qx="all">Clear all</button>':'');el.classList.toggle('hidden',!c.length)}
-$('#qchips').onclick=e=>{const b=e.target.closest('[data-qx]');if(!b)return;const k=b.dataset.qx;
- if(k==='all')Object.assign(LIBF,{...LIBF0,formats:[]});else LIBF[k]=LIBF0[k]===undefined?null:Array.isArray(LIBF0[k])?[]:LIBF0[k];if(k==='key')LIBF.near=false;libSync();libLoad(false)};
-// saved views: the search, filters, grouping and sort, under a name (also in Ctrl+K)
-function drawViews(){$('#libviews').innerHTML=(SAVED.length?'<span class="small">Saved views:</span> ':'')+SAVED.map((v,k)=>`<span class="vchip"><button type="button" data-vk="${k}" title="Show this view">${esc(v.name)}</button><button type="button" data-vx="${k}" title="Forget this view" aria-label="Forget ${esc(v.name)}">✕</button></span>`).join('')+
- `<button type="button" class="mini" id="viewsave">+ Save this view</button><span id="viewsavebox" class="hidden row" style="display:inline-flex;gap:6px"><input type="text" id="viewname" placeholder="Name it" spellcheck="false" style="width:160px;flex:none;padding:4px 8px"><button type="button" class="mini" id="viewok">Save</button></span>`}
-function viewNow(){const P=parseQ($('#libq').value);return {q:P.words,f:{...LIBF,...P.F},show:LIBQ.show,group:LIBQ.group,in:LIBQ.in,sort:LIBQ.sort,desc:LIBQ.desc}}
-function applyView(v){$('#libq').value=v.q||'';Object.assign(LIBF,{...LIBF0,formats:[]},v.f||{});
- Object.assign(LIBQ,{show:v.show||'',group:v.group??'artist',in:v.in??null,sort:v.sort||'title',desc:!!v.desc});$('#libgroup').value=LIBQ.group;store.set('libgroup',LIBQ.group);libSync();
+$('#qchips').onclick=e=>{const ed=e.target.closest('[data-qe]'),box=$('#libq');
+ if(ed){const k=ed.dataset.qe,t=qText(k);qOff(k);box.value=(box.value.trim()?box.value.trimEnd()+' ':'')+t;libSync();box.focus();box.setSelectionRange(box.value.length,box.value.length);drawQHint();return}
+ const b=e.target.closest('[data-qx]');if(!b)return;qOff(b.dataset.qx);libSync();libLoad(false)};
+// saved views: the search, filters, browsing and sort, under a name (also in Ctrl+K). Kept in the
+// data folder, so they're backed up and a guest has the home's; the ones this browser kept before
+// go there once
+const viewKey=v=>JSON.stringify([v.q||'',Object.keys(LIBF0).map(k=>(v.f||{})[k]??LIBF0[k]),v.show||'',v.group??'artist',v.in??null,v.sort||'title',!!v.desc]);
+function viewNow(){const P=parseQ($('#libq').value);return {q:P.words,f:libFilters(),show:LIBQ.show,group:LIBQ.group,in:LIBQ.in,sort:LIBQ.sort,desc:LIBQ.desc}}
+const viewOn=()=>{const k=viewKey(viewNow());return SAVED.findIndex(v=>viewKey(v)===k)};
+// (a name being typed isn't drawn over)
+function drawViews(force){const box=$('#viewsavebox');if(!force&&box&&!box.classList.contains('hidden'))return;const on=viewOn(),used=viewKey(viewNow())!==viewKey({});
+ $('#libviews').innerHTML=(SAVED.length?'<span class="small">Views:</span> ':'')+SAVED.map((v,k)=>`<span class="vchip${k===on?' on':''}"><button type="button" data-vk="${k}" aria-pressed="${k===on}" title="${k===on?'Showing this view: click to clear it':'Show this view'}">${k===on?'★ ':''}${esc(v.name)}</button><button type="button" data-vx="${k}" title="Forget this view" aria-label="Forget ${esc(v.name)}">✕</button></span>`).join('')+
+ (on<0&&used?'<button type="button" class="mini" id="viewsave" title="Keep this search, its filters, the browsing and the sort under a name">☆ Save view</button>':'')+
+ `<span id="viewsavebox" class="hidden row" style="display:inline-flex;gap:6px"><input type="text" id="viewname" placeholder="Name it" maxlength="60" spellcheck="false" style="width:160px;flex:none;padding:4px 8px"><button type="button" class="mini" id="viewok">Save</button><span class="small" id="viewerr"></span></span>`}
+async function viewsChange(b){let r;try{r=await api('/api/views',b)}catch(e){return {error:'dubplate didn\'t answer.'}}if(!r.error)SAVED=r.views||[];return r}
+// (the browser's: tried once a page; their genre:metal found every genre with metal in it, so they
+// come as genre:metal*)
+let VIEWSMOVED=false;
+async function viewsLoad(){let r;try{r=await api('/api/views')}catch(e){return}if(r.views)SAVED=r.views;
+ let old=[];try{old=JSON.parse(store.get('views')||'[]')}catch(e){}
+ if(!VIEWSMOVED&&Array.isArray(old)&&old.length){VIEWSMOVED=true;
+  old.forEach(v=>{if(v&&v.f&&v.f.genre&&!/[*,]/.test(v.f.genre))v.f.genre+='*'});
+  if(!(await viewsChange({add:old})).error)store.set('views','[]')}
+ drawViews()}
+function applyView(v){$('#libq').value=v.q||'';Object.assign(LIBF,JSON.parse(JSON.stringify(LIBF0)),v.f||{});
+ Object.assign(LIBQ,{show:v.show||'',group:v.group??'artist',in:v.in??null,sort:v.sort||'title',desc:!!v.desc});$('#libgroup').value=LIBQ.group;store.set('libgroup',LIBQ.group);libSync();drawQHint();
  if(location.hash!=='#library')location.hash='#library';libLoad(false)}
-$('#libviews').onclick=e=>{const t=e.target;
- if(t.dataset.vk!=null){applyView(SAVED[+t.dataset.vk]);return}
- if(t.dataset.vx!=null){SAVED.splice(+t.dataset.vx,1);store.set('views',JSON.stringify(SAVED));drawViews();return}
+$('#libviews').onclick=async e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.vk!=null){const k=+t.dataset.vk;applyView(k===viewOn()?{group:LIBQ.group}:SAVED[k]);return}
+ if(t.dataset.vx!=null){const v=SAVED[+t.dataset.vx];if(!v)return;const r=await viewsChange({forget:v.name});if(r.error)pageProblem(r.error);drawViews(true);return}
  if(t.id==='viewsave'){t.classList.add('hidden');$('#viewsavebox').classList.remove('hidden');$('#viewname').focus();return}
  if(t.id==='viewok')saveView()};
-$('#libviews').addEventListener('keydown',e=>{if(e.target.id==='viewname'){if(e.key==='Enter')saveView();if(e.key==='Escape'){e.stopPropagation();drawViews()}}});
-function saveView(){const n=$('#viewname').value.trim();if(!n){$('#viewname').focus();return}SAVED=SAVED.filter(v=>v.name!==n);SAVED.push({name:n,...viewNow()});store.set('views',JSON.stringify(SAVED));drawViews()}
+$('#libviews').addEventListener('keydown',e=>{if(e.target.id==='viewname'){if(e.key==='Enter')saveView();if(e.key==='Escape'){e.stopPropagation();drawViews(true)}}});
+async function saveView(){const n=$('#viewname').value.trim();if(!n){$('#viewname').focus();return}
+ const r=await viewsChange({save:{name:n,...viewNow()}});if(r.error){$('#viewerr').textContent=r.error;return}drawViews(true)}
 // the list scrolls on its own: more songs come as it nears the end
 $('#libres').addEventListener('scroll',()=>{const e=$('#libres');if(LIB&&LIBROWS.length<LIB.matched&&!LIBMORE&&e.scrollTop+e.clientHeight>e.scrollHeight-300){LIBMORE=true;libLoad(true).finally(()=>{LIBMORE=false})}});
 
@@ -3077,7 +3165,7 @@ function palDraw(){const q=PAL.q.trim().toLowerCase(),words=q.split(/\s+/).filte
 function palRun(k){const i=PAL.items[k];if(!i)return;palClose();i.run()}
 $('#palq').oninput=()=>{PAL.q=$('#palq').value;PAL.k=0;palDraw();clearTimeout(PAL.t);const P=parseQ(PAL.q);
  if(P.words.trim().length<2&&!Object.keys(P.F).length){PAL.songs=[];return}
- PAL.t=setTimeout(async()=>{const my=++PAL.n,F=P.F,b={q:P.words,limit:6};if(F.bpm){if(F.bpm[0]!=null)b.bpm_min=F.bpm[0];if(F.bpm[1]!=null)b.bpm_max=F.bpm[1]}if(F.key)b.keys=F.near?keyNear(F.key):[F.key];if(F.genre)b.genre=F.genre;if(F.formats)b.formats=F.formats;if(F.color)b.color=F.color;if(F.hype)b.hype_min=F.hype;
+ PAL.t=setTimeout(async()=>{const my=++PAL.n,b=qBody(P,6);
   let r;try{r=await api('/api/analysis/library',b)}catch(e){return}if(my!==PAL.n||!PAL.open)return;PAL.songs=r.rows||[];palDraw()},300)};
 $('#palq').onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=PAL.items.length;if(!n)return;PAL.k=(PAL.k+(e.key==='ArrowDown'?1:n-1))%n;palDraw()}else if(e.key==='Enter'){e.preventDefault();palRun(PAL.k)}};
 $('#pallist').onclick=e=>{const b=e.target.closest('[data-pk]');if(b)palRun(+b.dataset.pk)};
@@ -3382,9 +3470,9 @@ const HIST={until:0},histQuiet=()=>Date.now()<HIST.until;
 function libSnap(){return {group:LIBQ.group,in:LIBQ.in,show:LIBQ.show,sort:LIBQ.sort,desc:LIBQ.desc,q:$('#libq').value,f:JSON.parse(JSON.stringify(LIBF))}}
 function libApply(s){if(!s||typeof s!=='object')return;if(s.group===''||GROUPS[s.group])LIBQ.group=s.group;LIBQ.in=s.in??null;LIBQ.show=s.show||'';LIBQ.sort=s.sort||'title';LIBQ.desc=!!s.desc;
  $('#libgroup').value=LIBQ.group;$('#libq').value=s.q||'';for(const k in LIBF0)LIBF[k]=s.f&&k in s.f?s.f[k]:JSON.parse(JSON.stringify(LIBF0[k]));libSync()}
-function libRemember(){const s=libSnap(),j=JSON.stringify(s);store.set('libstate',j);
+function libRemember(typing){const s=libSnap(),j=JSON.stringify(s);store.set('libstate',j);
  if(histQuiet()||VIEW!=='library')return;const st=history.state||{};if(st.lib&&JSON.stringify(st.lib)===j)return;
- if(st.lib)history.pushState({lib:s},'','#library');else history.replaceState({lib:s},'','#library')}
+ if(st.lib&&!typing)history.pushState({lib:s},'','#library');else history.replaceState({lib:s},'','#library')}
 function histSong(x,was){if(histQuiet())return;const st=history.state||{};
  if(x&&!was)history.pushState({...st,song:x.path},'');else if(x&&st.song)history.replaceState({...st,song:x.path},'');
  else if(!x&&was&&st.song){HIST.until=Date.now()+400;history.back()}}
@@ -3440,7 +3528,7 @@ async function mxSetsUI(){const el=$('#mxsets');if(!el)return;
 // ---- Simple: the rarely used cards wait under Details, at the bottom of the page
 for(const [v,what] of [['set','songs that fit this set'],['library','genres online, your folders'],['sticks','what the decks played']]){const b=document.createElement('button');b.type='button';b.className='detailsbtn';b.dataset.details=v;b.textContent=`Details: ${what} ▸`;$('#v_'+v).appendChild(b)}
 
-uiApply();drawViews();libSync();dockApply();
+uiApply();viewsLoad();libSync();dockApply();
 
 // ---- start
 $('#dest').value=DEST;wtShow(WT);show(location.hash.slice(1)||'set');info();upd(false);jobsPoll();livePoll();

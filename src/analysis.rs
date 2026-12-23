@@ -775,11 +775,17 @@ fn folder_step<'a>(rel: &'a str, inside: &[&str]) -> Option<&'a str> {
 /// the Library view's numbers and charts, and a page of songs: `q` words to look for, `bpm_min` /
 /// `bpm_max`, `keys` Camelot codes, `hype_min`, `show` all | analysed | todo | differs | genre |
 /// errors (genre: the song's genre differs from the ones found online),
+/// `year_min` / `year_max`, `genre` (names, a comma between them: any of them; a genre's whole
+/// name is that genre, a part of one or a name ending in * every genre with it in the name),
+/// `formats`, `color`,
 /// `group` artist | album | genre | folder | key | color to browse by (its values come back as
 /// `groups`, counted under the other filters) and `in` the value chosen (for folders, a path
 /// like "Shiv/Nine Inch Nails": its songs, with its folders one level down as `groups`), `sort`
 /// title | bpm | key | lufs | secs | hype. With `pairs` true: only the (artist, album) of every
 /// song that matches, each once (to check their genres online).
+///
+/// `menus` has what the Library's menus can offer: for key, genre, year and hype, how many songs
+/// each choice would leave, the other filters as they are (a choice with none isn't there).
 pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let s = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let n = |k: &str| b.get(k).and_then(Value::as_f64);
@@ -788,7 +794,16 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let (lo, hi, hype_min) = (n("bpm_min"), n("bpm_max"), n("hype_min"));
     // the Library's typed filters: a genre (the song's own or one found online has it), file
     // formats, a DJ app colour (an unknown colour matches no song)
-    let genre_want = crate::text::norm(&s("genre"));
+    let mut genre_want: Vec<GenreWant> = s("genre")
+        .split(',')
+        .map(|w| w.trim())
+        .filter(|w| !w.trim_end_matches('*').trim().is_empty())
+        .map(|w| {
+            let part = w.trim_end_matches('*').trim();
+            GenreWant { norm: crate::text::norm(part), key: crate::genres::key(part), whole: !w.ends_with('*') }
+        })
+        .collect();
+    let (year_lo, year_hi) = (n("year_min"), n("year_max"));
     let formats: Vec<String> = b.get("formats").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_lowercase).collect()).unwrap_or_default();
     let color_want = s("color");
     // one song, by its path (the song panel opening a song from elsewhere)
@@ -832,7 +847,25 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let (notes, ledger) = (crate::notes::load(), crate::copy::Ledger::copies());
     // your BPMs for songs the analysis heard wrong, and the range songs are heard in
     let (fixes, range) = (crate::bpmfix::load(), range());
+    // what the menus can offer: each choice's songs under the other filters
+    let (mut menu_key, mut menu_year, mut menu_hype): (HashMap<String, usize>, HashMap<u16, usize>, HashMap<u8, usize>) = Default::default();
+    let mut menu_genre: HashMap<String, (usize, HashMap<String, usize>)> = HashMap::new();
     with_store(|st| {
+        // a genre asked for by its whole name (one a song has) is that genre; anything else, every
+        // genre with it in the name
+        if genre_want.iter().any(|w| w.whole) {
+            let mut known = std::collections::HashSet::new();
+            lib.each(|t| {
+                let facts = st.map.get(&t.path).and_then(|e| e.facts.as_ref());
+                let tk = apps.iter().find_map(|(_, c)| c.find_listed(&t.path, t.size));
+                let genre = genre_of(tk, facts);
+                let (online, _) = memo.song(&online_genres, &t.n_artist, &t.n_album, genre, |g| genre_parts(g).into_iter().map(|p| p.1).collect());
+                known.extend(with_online(genre_parts(genre), online).into_iter().map(|p| p.0));
+            });
+            for w in &mut genre_want {
+                w.whole = w.whole && known.contains(&w.key);
+            }
+        }
         lib.each(|t| {
             let orig = copies.get(&t.path);
             if show == "copies" {
@@ -900,43 +933,78 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 let hay = crate::text::norm(&format!("{} {} {} {} {}", t.artist, t.title, t.album, t.rel, genre));
                 q.iter().all(|w| hay.contains(w.as_str()))
             }) && (lo.is_none() && hi.is_none() || facts.is_some_and(|f| lo.is_none_or(|l| f64::from(f.bpm) >= l) && hi.is_none_or(|h| f64::from(f.bpm) <= h)))
-                && (keys.is_empty() || facts.is_some_and(|f| keys.contains(&f.camelot)))
-                && hype_min.is_none_or(|m| hype.is_some_and(|h| f64::from(h) >= m))
-                && (genre_want.is_empty()
-                    || crate::text::norm(genre).contains(&genre_want)
-                    || online.is_some_and(|o| o.genres.iter().any(|g| crate::text::norm(g).contains(&genre_want))))
                 && (formats.is_empty() || formats.iter().any(|f| t.ext.eq_ignore_ascii_case(f)))
                 && color_n.is_none_or(|c| c == usize::from(color))
                 && (only.is_empty() || t.path == only);
             if !keep {
                 return;
             }
-            // browsing: count what this song is filed under, then keep it if it's in the one chosen
-            // (folders: songs inside the chosen one, counted by the folder one level down)
-            if group == "folder" {
+            // the filters a menu can change, and browsing: a song that passes all but one counts for
+            // that one's choices (what picking another would show); one that passes them all, for all
+            let year = facts.map_or(0, |f| f.year);
+            let genres = with_online(genre_parts(genre), online);
+            let has_key = keys.is_empty() || facts.is_some_and(|f| keys.contains(&f.camelot));
+            let has_hype = hype_min.is_none_or(|m| hype.is_some_and(|h| f64::from(h) >= m));
+            let has_year = year_lo.is_none() && year_hi.is_none() || year > 0 && year_lo.is_none_or(|l| f64::from(year) >= l) && year_hi.is_none_or(|h| f64::from(year) <= h);
+            let has_genre = genre_want.is_empty() || genre_want.iter().any(|w| w.finds(genre, online, &genres));
+            // browsing: what this song is filed under, and whether it's in the one chosen (folders:
+            // songs inside the chosen one, by the folder one level down)
+            let mut parts = Vec::new();
+            let (filed, in_group) = if group == "folder" {
                 let Some(step) = folder_step(&t.rel, &inside) else { return };
-                let g = if step.is_empty() { "(songs in this folder)".to_string() } else { step.to_string() };
-                *groups.entry(g).or_default() += 1;
+                (if step.is_empty() { "(songs in this folder)".to_string() } else { step.to_string() }, true)
             } else if group == "genre" {
                 // a song with several genres is under each of them
-                let mut parts = genre_parts(genre);
+                parts = genre_parts(genre);
                 if parts.is_empty() {
                     parts.push((NO_GENRE.into(), NO_GENRE.into()));
                 }
-                for (k, name) in &parts {
-                    let g = genre_groups.entry(k.clone()).or_default();
+                (String::new(), chosen_key.as_ref().is_none_or(|c| parts.iter().any(|p| p.0 == *c)))
+            } else if !group.is_empty() {
+                let g = group_of(&group, t, facts, color);
+                let in_it = chosen.as_ref().is_none_or(|c| *c == g);
+                (g, in_it)
+            } else {
+                (String::new(), true)
+            };
+            let misses = [has_key, has_hype, has_year, has_genre, in_group].iter().filter(|x| !**x).count();
+            if misses > 1 {
+                return;
+            }
+            let counts = |passes: bool| misses == 0 || !passes;
+            if counts(in_group) {
+                if group == "genre" {
+                    for (k, name) in &parts {
+                        let g = genre_groups.entry(k.clone()).or_default();
+                        g.0 += 1;
+                        *g.1.entry(name.clone()).or_default() += 1;
+                    }
+                } else if !group.is_empty() {
+                    *groups.entry(filed).or_default() += 1;
+                }
+            }
+            if counts(has_key) {
+                if let Some(f) = facts.filter(|f| !f.camelot.is_empty()) {
+                    *menu_key.entry(f.camelot.clone()).or_default() += 1;
+                }
+            }
+            if counts(has_genre) {
+                for (k, name) in &genres {
+                    let g = menu_genre.entry(k.clone()).or_default();
                     g.0 += 1;
                     *g.1.entry(name.clone()).or_default() += 1;
                 }
-                if chosen_key.as_ref().is_some_and(|c| !parts.iter().any(|p| p.0 == *c)) {
-                    return;
+            }
+            if counts(has_year) && year > 0 {
+                *menu_year.entry(year).or_default() += 1;
+            }
+            if counts(has_hype) {
+                if let Some(h) = hype {
+                    *menu_hype.entry(h).or_default() += 1;
                 }
-            } else if !group.is_empty() {
-                let g = group_of(&group, t, facts, color);
-                *groups.entry(g.clone()).or_default() += 1;
-                if chosen.as_ref().is_some_and(|c| *c != g) {
-                    return;
-                }
+            }
+            if misses > 0 {
+                return;
             }
             rows.push(Row {
                 path: t.path.clone(),
@@ -1013,17 +1081,40 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let offset = b.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
     let limit = b.get("limit").and_then(Value::as_u64).unwrap_or(100).min(500) as usize;
     let page: Vec<Row> = rows.into_iter().skip(offset).take(limit).collect();
+    let mut genre_menu: Vec<(usize, String)> = genre_groups_named(menu_genre);
+    genre_menu.sort_by_cached_key(|(_, name)| name.to_lowercase());
+    let menus = json!({
+        "key": menu_key, "year": menu_year, "hype": menu_hype,
+        "genre": genre_menu.into_iter().map(|(n, name)| json!([name, n])).collect::<Vec<_>>(),
+    });
     let mut keys_sorted: Vec<(String, usize)> = key_counts.into_iter().collect();
     keys_sorted.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     json!({
         "total": total, "analysed": analysed, "pending": pending, "stale": stale, "never": pending - stale, "formats": fmt_counts, "errors": errors, "differs": differ, "hyped": hyped, "played": played, "not_lately": not_lately, "not_lately_days": NOT_LATELY_DAYS, "copies": n_copies,
         "genre_checked": checked, "genre_differs": genre_differ, "suspect": suspects,
         "traktor": !apps.is_empty(), "apps": apps.iter().map(|(n, _)| *n).collect::<Vec<_>>(), "groups": groups,
-        "bpm_bins": bins, "keys": keys_sorted, "matched": matched, "rows": page, "job": job(), "auto": auto_on(),
+        "bpm_bins": bins, "keys": keys_sorted, "menus": menus, "matched": matched, "rows": page, "job": job(), "auto": auto_on(),
     })
 }
 
 // ---------------------------------------------------------------------------- genres
+
+/// one genre asked for in the Library: by its whole name (`key`, as `genres::key` spells it), or
+/// every genre with `norm` in its name (the song's own, or one found online)
+struct GenreWant {
+    norm: String,
+    key: String,
+    whole: bool,
+}
+
+impl GenreWant {
+    fn finds(&self, genre: &str, online: Option<&crate::genres::Online>, genres: &[(String, String)]) -> bool {
+        if self.whole {
+            return genres.iter().any(|(k, _)| *k == self.key);
+        }
+        crate::text::norm(genre).contains(&self.norm) || online.is_some_and(|o| o.genres.iter().any(|g| crate::text::norm(g).contains(&self.norm)))
+    }
+}
 
 /// browsing by genre: each genre's songs, under its most common spelling
 fn genre_groups_named(groups: HashMap<String, (usize, HashMap<String, usize>)>) -> Vec<(usize, String)> {
@@ -1589,6 +1680,57 @@ pub(crate) mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn library_years_whole_genres_and_menus_with_only_what_each_choice_leaves() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var("LOCALAPPDATA", tmp.path().join("app"));
+        let root = tmp.path().join("Music");
+        std::fs::create_dir_all(&root).unwrap();
+        // (file, BPM, key, genre, year)
+        let songs = [("A - One.mp3", 140.0, "8A", "Techno", 2019), ("B - Two.mp3", 145.0, "9A", "Hard Techno", 2021), ("C - Three.mp3", 150.0, "3B", "Techno; Acid", 2005), ("D - Four.mp3", 128.0, "8A", "House", 0)];
+        for (n, ..) in songs {
+            std::fs::write(root.join(n), n).unwrap();
+        }
+        let lib = crate::library::Library::new(&root.to_string_lossy());
+        lib.scan(|_| {});
+        let mut at = HashMap::new();
+        lib.each(|t| {
+            at.insert(t.rel.clone(), (t.path.clone(), t.size, t.mtime));
+        });
+        with_store(|s| {
+            for (n, bpm, key, genre, year) in songs {
+                let (p, size, mtime) = at[n].clone();
+                let facts = Facts { bpm, camelot: key.into(), genre: genre.into(), year, ..Default::default() };
+                s.map.insert(p, Entry { size, mtime, v: VERSION, fp: String::new(), facts: Some(facts), error: None, r: None });
+            }
+        });
+        let q = |b: Value| library(&lib, &b);
+        let titles = |r: &Value| -> Vec<String> { r["rows"].as_array().unwrap().iter().map(|x| x["title"].as_str().unwrap().to_string()).collect() };
+        // a genre's whole name is that genre; a part of one, or a *, every genre with it in its name
+        assert_eq!(titles(&q(json!({"genre": "techno"}))), ["One", "Three"]);
+        assert_eq!(titles(&q(json!({"genre": "Techno*"}))), ["One", "Two", "Three"]);
+        assert_eq!(titles(&q(json!({"genre": "tech"}))), ["One", "Two", "Three"]);
+        assert_eq!(titles(&q(json!({"genre": "house, acid"}))), ["Three", "Four"], "any of them");
+        // years: a song without one is left out by a year filter
+        assert_eq!(titles(&q(json!({"year_min": 2010}))), ["One", "Two"]);
+        assert_eq!(titles(&q(json!({"year_min": 2000, "year_max": 2019}))), ["One", "Three"]);
+        // the menus: what each choice would leave, the other filters as they are
+        let r = q(json!({"keys": ["8A"], "year_min": 2010}));
+        assert_eq!(titles(&r), ["One"]);
+        assert_eq!(r["menus"]["key"], json!({"8A": 1, "9A": 1}), "the keys of the songs from 2010 on");
+        assert_eq!(r["menus"]["year"], json!({"2019": 1}), "the years of the 8A songs (Four has none)");
+        assert_eq!(r["menus"]["genre"], json!([["Techno", 1]]));
+        // browsing by genre counts under the filters too; the menus, inside the genre chosen
+        let r = q(json!({"group": "genre", "in": "Techno", "year_min": 2000}));
+        assert_eq!(titles(&r), ["One", "Three"]);
+        let groups: HashMap<String, u64> = r["groups"].as_array().unwrap().iter().map(|g| (g[0].as_str().unwrap().to_string(), g[1].as_u64().unwrap())).collect();
+        assert_eq!(groups, HashMap::from([("Techno".into(), 2), ("Hard Techno".into(), 1), ("Acid".into(), 1)]));
+        assert_eq!(r["menus"]["key"], json!({"8A": 1, "3B": 1}));
+        assert_eq!(r["menus"]["year"], json!({"2019": 1, "2005": 1}), "Two is Hard Techno, Four has no year");
+        with_store(|s| s.map.retain(|p, _| !at.values().any(|a| a.0 == *p)));
+    }
 
     /// a minute of noise as a 192 kbps MP3 with a title (None when ffmpeg isn't installed)
     pub(crate) fn noise_mp3(path: &std::path::Path, kbps: &str) -> Option<String> {
