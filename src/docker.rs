@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // This program is free software under the GNU Affero General Public License v3 or later; see LICENSE.
 
-//! dubplate in Docker, on a home server (docs/docker.md). The image sets DUBPLATE_DOCKER=1.
+//! dubplate in Docker, on a home server (docs/install.html#home-server). The image sets DUBPLATE_DOCKER=1.
 //! There, updates come as a new image, formatting a stick stays with the desktop app, and the
 //! browser on the server itself arrives through Docker's gateway rather than from 127.0.0.1.
 

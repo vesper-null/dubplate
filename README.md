@@ -24,9 +24,11 @@ on its own: the one change it makes to your songs is a tag you edit yourself.
   stick (songs older decks can't play are converted), or a rekordbox stick that Pioneer CDJs
   and XDJs read, with Traktor's, Mixxx's, Serato's, rekordbox's, VirtualDJ's or Engine DJ's beat grids, hot cues, colours and ratings on it.
   The same stick can play on Denon, Numark and RANE decks too (an Engine DJ library beside the rekordbox one).
+  Cue points and loops saved on Pioneer decks stay when dubplate updates the stick, and your
+  notes on songs show on the deck as their comment.
   The Sticks view shows what's on each stick, with backups and restore.
 - **Knows your library.** BPM, key (Camelot, Open Key or by name) and loudness for every
-  song; browse by artist, album, genre or folder, with typed filters and saved views; a song
+  song; browse by artist, album, genre or folder, with typed filters and saved views; a half-time BPM fixed with one click (×2); a song
   panel with what mixes well (a Camelot wheel), its versions and where it is; songs that fit your set; and
   songs you've saved twice, found by their audio.
 - **Edits tags.** Title, artist, album, album artist, genre, year, track, comment and label, on
@@ -37,9 +39,11 @@ on its own: the one change it makes to your songs is a tag you edit yourself.
 - **Fills the gaps.** Through your own [slskd](https://github.com/slskd/slskd), it searches
   Soulseek for the missing songs, shows the files it found and downloads the ones you pick.
 - **Reads what your DJ tools know.** Traktor's collection and the Mixxx, Serato, rekordbox, VirtualDJ and Engine DJ libraries
-  (playlists, crates, grids, keys, cues), and the hype scores and colours
-  [puppi3's track analyzer](https://github.com/puppi3-music/puppi3s-dj-tools) writes into
-  Traktor.
+  (playlists, crates, grids, keys, cues), and the genres, colours, hype and fitted BPM
+  [puppi3's Track Analyzer](https://github.com/puppi3-music/puppi3s-dj-tools) hears, read straight
+  from its data folder.
+- **Keeps your prep safe.** Settings, sets, notes and stick backups live in a data folder to back
+  up, and Settings → Your data saves them all to one file to keep or take to another computer.
 
 ## Get it
 
@@ -64,7 +68,7 @@ has the steps.
 
 1. Run dubplate. Your browser opens its page.
 2. Drop your song list onto it, or load a playlist **From Traktor…**, **From Mixxx…**, **From Serato…**, **From rekordbox…**, **From VirtualDJ…** or **From Engine DJ…**.
-3. Check what it found: green found, orange a guess to check, purple another version, red
+3. Check what it found: green found, amber a guess to check, blue another version, red
    missing.
 4. Beside the list, choose **a folder**, **a plain USB stick** or **a rekordbox stick**, and
    send the set.
@@ -98,8 +102,10 @@ cargo build --release   # target/release/dubplate
 
 ## Credits
 
-- The page's layout and look are modeled on [puppi3's DJ tools](https://github.com/puppi3-music/puppi3s-dj-tools)
-  by DJ Puppi3 (no code is copied from them).
+- The page's layout is modeled on [puppi3's DJ tools](https://github.com/puppi3-music/puppi3s-dj-tools)
+  by DJ Puppi3 (no code is copied from them); its look is Vesper Null's.
+- Fonts: Space Grotesk, Inter and IBM Plex Mono, under the SIL Open Font License (texts in
+  `assets/fonts` and `docs/fonts`).
 - Rekordbox sticks are made with [rbxport](https://github.com/chrisle/rbxport) by Chris Le
   (GPL-2.0-or-later), whose `rbl-*` crates dubplate uses, pinned to v1.11.0. Two of them are
   carried with a fix each (see their `DUBPLATE.md`): `rbl-core` in `vendor/rbl-core`, for sticks

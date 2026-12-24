@@ -37,7 +37,7 @@
 <h4>Get started</h4><ul class="toc">
 <li><details><summary><a href="index.html">Start here</a></summary><ul class="secs"><li><a href="index.html#what-dubplate-does">What dubplate does</a></li><li><a href="index.html#where-do-you-want-to-start">Where do you want to start?</a></li><li><a href="index.html#which-kind-of-copy-do-you-need">Which kind of copy do you need?</a></li><li><a href="index.html#what-you-need">What you need</a></li></ul></details></li>
 <li><details><summary><a href="install.html">Install</a></summary><ul class="secs"><li><a href="install.html#windows">Windows</a></li><li><a href="install.html#linux">Linux</a></li><li><a href="install.html#mac">Mac</a></li><li><a href="install.html#home-server">On a home server</a></li><li><a href="install.html#where-it-looks-for-your-music">Where it looks for your music</a></li><li><a href="install.html#updates">Updates</a></li></ul></details></li>
-<li><details><summary><a href="first-set.html">Your first set</a></summary><ul class="secs"><li><a href="first-set.html#1-give-it-your-list">1. Give it your list</a></li><li><a href="first-set.html#2-check-what-it-found">2. Check what it found</a></li><li><a href="first-set.html#3-choose-where-they-go">3. Choose where they go</a></li><li><a href="first-set.html#4-copy">4. Copy</a></li><li><a href="first-set.html#every-option-explains-itself">Every option explains itself</a></li></ul></details></li>
+<li><details><summary><a href="first-set.html">Your first set</a></summary><ul class="secs"><li><a href="first-set.html#1-give-it-your-list">1. Give it your list</a></li><li><a href="first-set.html#2-check-what-it-found">2. Check what it found</a></li><li><a href="first-set.html#build-your-set">Build your set</a></li><li><a href="first-set.html#3-choose-where-they-go">3. Choose where they go</a></li><li><a href="first-set.html#4-copy">4. Copy</a></li><li><a href="first-set.html#every-option-explains-itself">Every option explains itself</a></li></ul></details></li>
 </ul>
 <h4>Guides</h4><ul class="toc">
 <li><details><summary><a href="song-lists.html">Song lists</a></summary><ul class="secs"><li><a href="song-lists.html#what-you-can-give-it">What you can give it</a></li><li><a href="song-lists.html#getting-a-list-out-of-other-apps">Getting a list out of other apps</a></li><li><a href="song-lists.html#how-songs-are-matched">How songs are matched</a></li></ul></details></li>
@@ -48,9 +48,9 @@
 <li><details><summary><a href="library.html">Library &amp; duplicates</a></summary><ul class="secs"><li><a href="library.html#bpm-key-and-loudness">BPM, key and loudness</a></li><li><a href="library.html#songs-that-fit">Songs that fit</a></li><li><a href="library.html#genres-online">Genres online</a></li><li><a href="library.html#songs-you-dont-have">Songs you don't have</a></li><li><a href="library.html#edit-tags">Edit tags</a></li><li><a href="library.html#duplicates">Duplicates</a></li></ul></details></li>
 </ul>
 <h4>Reference</h4><ul class="toc">
-<li><details><summary><a href="settings.html">Settings</a></summary><ul class="secs"><li><a href="settings.html#settings">Settings</a></li><li><a href="settings.html#dj-apps">DJ apps</a></li><li><a href="settings.html#using-the-page-from-your-phone-or-another-computer">Using the page from your phone or another computer</a></li><li><a href="settings.html#what-dubplate-keeps">What dubplate keeps</a></li></ul></details></li>
+<li><details><summary><a href="settings.html">Settings</a></summary><ul class="secs"><li><a href="settings.html#settings">Settings</a></li><li><a href="settings.html#dj-apps">DJ apps</a></li><li><a href="settings.html#using-the-page-from-your-phone-or-another-computer">Using the page from your phone or another computer</a></li><li><a href="settings.html#home-and-guests">Home and guests: one memory, from anywhere</a></li><li><a href="settings.html#what-dubplate-keeps">What dubplate keeps</a></li></ul></details></li>
 <li><details open><summary><a href="terminal.html" aria-current="page">Terminal</a></summary><ul class="secs"><li><a href="#commands">Commands</a></li><li><a href="#options-for-copy">Options for copy</a></li><li><a href="#options-for-the-page">Options for the page</a></li><li><a href="#updates">Updates</a></li></ul></details></li>
-<li><details><summary><a href="help.html">Help & glossary</a></summary><ul class="secs"><li><a href="help.html#something-s-not-working">Something's not working</a></li><li><a href="help.html#questions">Questions</a></li><li><a href="help.html#privacy">Privacy</a></li><li><a href="help.html#dj-and-audio-words">DJ and audio words</a></li></ul></details></li>
+<li><details><summary><a href="help.html">Help & glossary</a></summary><ul class="secs"><li><a href="help.html#something-s-not-working">Something's not working</a></li><li><a href="help.html#questions">Questions</a></li><li><a href="help.html#privacy">Privacy: what stays where</a></li><li><a href="help.html#dj-and-audio-words">DJ and audio words</a></li></ul></details></li>
 </ul>
 </nav>
 </details>
@@ -71,6 +71,7 @@ dubplate copy  mixxx E:\ --rekordbox --from-playlist "Crates / Psy"   # a Mixxx 
 dubplate restore-stick E:                   # list a rekordbox stick's backups
 dubplate restore-stick E: "2026-11-27 21.04.10"   # put one back
 dubplate update                             # install the newest version</code></pre>
+<p>On Windows, run these in PowerShell or Command Prompt in dubplate's folder (<code>cd</code> there first), as <code>.\dubplate.exe</code>, or with its full path: the installer puts it in <code>%LOCALAPPDATA%\Programs\dubplate</code>. On a Mac the program is inside the app: <code>/Applications/dubplate.app/Contents/MacOS/dubplate</code>.</p>
 <p>Songs it can't find are printed in red and saved next to your list as <code>friday-missing.csv</code>.</p>
 <p>Files you chose for songs in the page (and Soulseek downloads it gave to a song) are used here too, so the terminal copies the same files the page would.</p>
 
@@ -88,6 +89,7 @@ dubplate update                             # install the newest version</code><
 <tr><td><code>--skip-rekordbox</code></td><td>Leave out songs your rekordbox library already has.</td></tr>
 <tr><td><code>--skip-virtualdj</code></td><td>Leave out songs your VirtualDJ library already has.</td></tr>
 <tr><td><code>--skip-engine</code></td><td>Leave out songs your Engine DJ library already has.</td></tr>
+<tr><td><code>--from-playlist NAME</code></td><td>Which playlist or crate, when the list is a DJ app (<code>traktor</code>, <code>mixxx</code>, <code>serato</code>, <code>rekordbox</code>, <code>virtualdj</code>, <code>engine</code>) or a file with several.</td></tr>
 <tr><td><code>--strict</code></td><td>Don't copy best guesses.</td></tr>
 <tr><td><code>--any-version</code></td><td>Copy the version you have when the exact one isn't there.</td></tr>
 <tr><td><code>--usb</code></td><td>A plain USB for the decks: a numbered folder, converting what decks can't play.</td></tr>
@@ -109,6 +111,7 @@ dubplate update                             # install the newest version</code><
 <tr><td><code>serve --port 8767</code></td><td>Use another port (if 8765 is taken; 8766 is puppi3's Track Analyzer's).</td></tr>
 <tr><td><code>serve --dest FOLDER</code></td><td>Start with this destination folder filled in.</td></tr>
 <tr><td><code>serve --host 0.0.0.0</code></td><td>Allow other devices on your network; see <a href="settings.html#using-the-page-from-your-phone-or-another-computer">Settings</a>.</td></tr>
+<tr><td><code>serve --allow-host NAME</code></td><td>With <code>--host 0.0.0.0</code>: another name the page may be opened under, like a reverse proxy's <code>dubplate.example.com</code>.</td></tr>
 </tbody></table></div>
 
 <h2 id="updates">Updates</h2>

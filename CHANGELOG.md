@@ -8,6 +8,16 @@ Each version's notes are shown in dubplate's update card before you install it.
   downloads now look like dubplate's page: Night by default, Day with the buttons beside the logo,
   the same fonts and the crescent mark. The one-page guide carries its fonts inside it, so it
   looks the same without the internet.
+- **The guides, checked against this version.** What had fallen behind is fixed: rekordbox
+  sticks do get cue points (from your DJ apps, and the ones saved on the decks stay), a
+  half-time BPM can be fixed (×2), puppi3's Track Analyzer's results and sticks made on a guest
+  are in the rekordbox stick guide, the update buttons are in Settings → Updates, a logged-in
+  browser can change Settings, and the Docker image has no `latest` before 1.0.0. New: Settings →
+  Sticks' deck settings, Your data, terminal use on Windows and the Mac, Mac and Docker in the
+  ffmpeg help, and glossary words (cues, Camelot, home and guest, Docker). Each guide's sidebar
+  lists all its sections again.
+- The page's tips call other-version songs blue, the colour they've had since the new look
+  (they said purple).
 
 ## 1.0.0-rc.4
 

@@ -7,30 +7,43 @@ cargo test             # unit tests, on a fake library in a temp folder (never r
 cargo build --release  # target/release/dubplate
 ```
 
-- **Code layout** (`src/`):
-  - `library.rs`: reading the library and matching.
-  - `text.rs`: name normalisation, version tags, and a port of Python's difflib.
-  - `lists.rs`: reading lists.
-  - `copy.rs`: copying, USB conversion, the copy memory.
-  - `server.rs` and `page.html`: the web page.
-  - `discover.rs`: dubplate's settings file.
-  - `slskd.rs`: Soulseek through slskd (search, ranking, downloads), with a fake slskd for tests.
-  - `update.rs`: the updater.
-  - `rekordbox.rs`: rekordbox sticks (analysis, export, backups, restore) with rbxport's engine.
-  - `sticks.rs`: the sticks plugged in and what's on them; a folder's songs.
-  - `traktor.rs` / `mixxx.rs`: reading Traktor's collection and Mixxx's library.
-  - `playlists.rs`: .m3u8, Traktor .nml and rekordbox .xml playlist files.
-  - `analysis.rs`: BPM, key, loudness and fingerprints for the library; songs that fit;
-    duplicates.
+- **Code layout** (`src/`; each file starts with a line saying what it's for):
+  - The page: `server.rs` (the web page and its JSON API, access rules in `handle`) and
+    `page.html` (the whole page: HTML, CSS with the Night/Day colours in `:root`, script).
+  - Your list and library: `lists.rs` (reading lists), `library.rs` (the library, search, matching),
+    `text.rs` (name normalisation, version tags, a port of Python's difflib), `picks.rs` (your
+    choice of file for a song), `quality.rs` (suspect files).
+  - Copying: `copy.rs` (copies, USB conversion, the memory of what went where), `folders.rs`,
+    `playlists.rs` (.m3u8, .nml, .xml, .vdjfolder), `sets.rs` (your sets as a Mixxx list file).
+  - Sticks: `rekordbox.rs` (rekordbox sticks with rbxport's engine: analysis, export, backups,
+    restore), `enginestick.rs` (the Engine DJ library beside it), `sticks.rs` (sticks plugged in and
+    what's on them), `decks.rs` (My decks), `deckcues.rs` (cues saved on decks stay),
+    `decksettings.rs` (deck settings and MY SETTINGS), `format.rs` (FAT32 formatting), `mp3.rs`.
+  - DJ apps, read only: `traktor.rs`, `mixxx.rs`, `serato.rs`, `rekordbox_app.rs`, `virtualdj.rs`,
+    `enginedj.rs`; `puppi3.rs` (installing puppi3's Track Analyzer) and `puppi3data.rs` (its results).
+  - The Library: `analysis.rs` (BPM, key, loudness, fingerprints; songs that fit; duplicates),
+    `bpmfix.rs` (your BPM), `notes.rs`, `views.rs` (saved views), `wave.rs` (the panel's waveform),
+    `genres.rs` and `outside.rs` (online, when turned on), `tagedit.rs`, `lookup.rs` and
+    `coverart.rs` (Edit tags).
+  - Your data: `paths.rs` (the data and cache folders, `DATA_FILES`), `discover.rs` (settings),
+    `changes.rs` (Recent changes and undo), `mydata.rs` (Save / Restore), `log.rs` (the problem
+    report).
+  - Elsewhere: `home.rs` and `homesongs.rs` (home and guests, below), `docker.rs`, `slskd.rs`
+    (Soulseek, with a fake slskd for tests), `update.rs` (the updater), `main.rs` (the commands),
+    `tests.rs`.
+- **Fonts and icons.** `assets/fonts` (Space Grotesk, Inter, IBM Plex Mono, with their OFL texts)
+  are built into the program and served at `/fonts/<name>`. The app icons in `assets/icons` come
+  from `tools/make-icons.py` (the crescent; `build.rs` puts the Windows one in the .exe).
 - **`vendor/rbl-core`**: rbxport's `rbl-core` crate (v1.11.0) with one fix, used in place of the git
   copy through `[patch]` in `Cargo.toml`: renames on a stick are flushed, so a FAT32 stick pulled
   out mid-export on Linux isn't broken. What changed and when to drop it: `vendor/rbl-core/DUBPLATE.md`.
 - **`vendor/rbl-export`**: rbxport's `rbl-export` crate (v1.11.0) with one fix, used the same way:
   a stick an older dubplate wrote (no library id, songs known by path) is taken over by the songs'
   ids, so none is copied again. See `vendor/rbl-export/DUBPLATE.md`.
-- **Builds.** Every push builds and tests the Windows, Linux and macOS programs on GitHub's machines
-  (`.github/workflows/build.yml`), including a smoke test of each built program
-  (`tests/smoke_exe.py`, with a path over Windows' 260-character limit).
+- **Builds.** Every push to GitHub builds and tests the Windows and Linux programs on GitHub's
+  machines (`.github/workflows/build.yml`), including a smoke test of each built program
+  (`tests/smoke_exe.py`, with a path over Windows' 260-character limit). Its Mac job no longer
+  starts for this repository (December 2026): the Mac build is made locally (below).
 - **Windows build on Linux.** `sh tools/build-windows.sh --test` builds `windows/dubplate.exe` in
   Docker with the mingw-w64 toolchain (`x86_64-pc-windows-gnu`; no Visual Studio, and SQLCipher's
   OpenSSL builds as is), runs the smoke test on it under Wine, and only then puts it in place.
@@ -68,7 +81,10 @@ cargo build --release  # target/release/dubplate
 - **The guides** (`docs/`) are plain HTML and one stylesheet, no build step: the website at
   vesper-null.github.io/dubplate (GitHub Pages, from `docs/` on `main`). `tools/make-guide.py`
   puts them all in one page, `dubplate-guide.html`, that goes in the Windows and Mac zips and in
-  each release on its own.
+  each release on its own, with the stylesheet and fonts inside it so it works offline. Their look
+  is the page's: the colours in `docs/guide.css` follow `page.html`'s `:root` (Night, and Day as
+  `data-theme="light"`), and `docs/fonts` is a copy of `assets/fonts`: change both together. Each
+  guide's sidebar lists every guide's `h2` sections; add a section there when you add an `h2`.
 - **Where dubplate is published:** github.com/vesper-null/dubplate (from 1.0.0-rc.1). If it ever
   moves, point these at the new home: `update::REPO` (owner/name of a GitHub repository with
   releases as below; `None` turns updates off), the "releases page" links in `docs/install.html`,
@@ -129,5 +145,9 @@ cargo build --release  # target/release/dubplate
   public address get 401 for everything but the page, fonts, `/api/login` and
   `/api/home/pair` unless owner; an `X-Dubplate-Key` request only reaches `/api/home/*`.
   Updates, ffmpeg, formatting and puppi3's installer stay `here`-only.
+  Sticks anywhere (`src/homesongs.rs`): a guest's rekordbox stick gets each song's analysis from
+  the home (`/api/home/track`) and songs it doesn't have (`/api/home/song`, as they are or as MP3
+  320), kept in `<cache>/from-home` (20 GB at most); offline changes wait in
+  `from-home/waiting.json` and go to the home when it answers.
 
 Versions before 2.0 were a single Python script; it's in the git history.
