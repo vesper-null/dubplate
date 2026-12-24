@@ -2,7 +2,7 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
-## Not released yet
+## 1.0.0-rc.4
 
 - **A Windows installer.** `dubplate-windows-setup.exe` puts dubplate in the Start menu (and on
   the desktop if you like), for you only: it doesn't need an administrator. dubplate still updates
