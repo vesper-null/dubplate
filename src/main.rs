@@ -374,6 +374,9 @@ fn run(mut cli: Cli) -> i32 {
                 server::open_browser(&url);
                 return 0;
             }
+            if WINDOWS {
+                std::thread::spawn(|| update::note_installed(update::VERSION));
+            }
             let music_from_cli = cli.music.is_some();
             let music = resolve_music(cli.music);
             server::serve(server::Options {

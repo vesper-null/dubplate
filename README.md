@@ -47,7 +47,7 @@ Download the program for your computer from the [releases page](../../releases):
 
 | | File | Then |
 |---|---|---|
-| Windows | `dubplate-windows-x86_64.exe` | Double-click it. If Windows warns about an "unknown publisher" (it isn't code-signed), click **More info → Run anyway**. |
+| Windows | `dubplate-windows-setup.exe` (or `dubplate-windows-x86_64.exe`, the program on its own) | Double-click it. If Windows says "Windows protected your PC" (it isn't code-signed), click **More info → Run anyway**. The installer puts it in the Start menu, for you only: no administrator needed. |
 | macOS 11+ | `dubplate-macos.zip` | Unzip it and drag **dubplate** into Applications. The first time, macOS says it can't open it (it isn't signed by a paid Apple developer ID): click **Done**, then **System Settings → Privacy & Security → Open Anyway**. |
 | Linux | `dubplate-linux-x86_64` | `install -m 755 dubplate-linux-x86_64 ~/.local/bin/dubplate`, then run `dubplate`. |
 

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Makes a release from this computer, in one go: the Windows, Mac and Linux downloads built from one
-# commit and tested, SHA256SUMS (the updater checks downloads against it), the release on GitHub with
+# Makes a release from this computer, in one go: the Windows (program, zip and installer), Mac and
+# Linux downloads built from one commit and tested, SHA256SUMS (the updater checks downloads against it), the release on GitHub with
 # the version's notes from CHANGELOG.md, then every file downloaded back from GitHub and checked
 # against what was built. The tag also has GitHub build and push the home's Docker image
 # (.github/workflows/docker.yml, on Linux); this waits for that, pulls the image and checks that it
@@ -56,7 +56,7 @@ grep -q '[^[:space:]]' "$DIST/../notes-$V.md" || die "CHANGELOG.md has no notes 
 grep -A1 '^name = "dubplate"$' Cargo.lock | grep -q "^version = \"$V\"" || die "Cargo.lock still has the old version: run cargo build once and commit it"
 
 built() { [ "$(cat "$1/checkout/.commit" 2>/dev/null)" = "$HEAD" ] || die "$1 didn't build this commit"; }
-say "Windows (tested under Wine)"
+say "Windows and its installer (tested under Wine)"
 sh tools/build-windows.sh --test
 built target/windows-gnu
 say "Mac (checked: macOS 11+, its libraries, signature)"
@@ -69,6 +69,7 @@ built target/linux-musl
 say "Packing into $DIST"
 python3 tools/make-guide.py docs "$DIST/dubplate-guide.html"
 cp windows/dubplate.exe "$DIST/dubplate-windows-x86_64.exe"
+cp windows/dubplate-setup.exe "$DIST/dubplate-windows-setup.exe"
 python3 -c "import os, sys, zipfile; z = zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED); [z.write(f, os.path.basename(f)) for f in sys.argv[2:]]; z.close()" \
     "$DIST/dubplate-windows.zip" windows/dubplate.exe "$DIST/dubplate-guide.html"
 cp mac/dubplate.app/Contents/MacOS/dubplate "$DIST/dubplate-macos"

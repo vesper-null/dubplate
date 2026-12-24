@@ -4,6 +4,11 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## Not released yet
 
+- **A Windows installer.** `dubplate-windows-setup.exe` puts dubplate in the Start menu (and on
+  the desktop if you like), for you only: it doesn't need an administrator. dubplate still updates
+  itself from its page, where it's installed, and Windows Settings → Apps shows the version you
+  have and can remove it (your settings, sets and stick backups stay). The program on its own and
+  the zip are still there too.
 - **puppi3's Track Analyzer's results, read straight in.** When it's on this computer (or its data
   folder is mounted into Docker), dubplate reads what it heard in each song, without changing
   anything of it: its colour and hype fill in where your DJ apps have none, its genres fill in

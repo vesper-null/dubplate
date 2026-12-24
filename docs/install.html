@@ -44,12 +44,25 @@
 <main>
 <p class="kicker">Get started</p>
 <h1>Install dubplate</h1>
-<p class="lede">dubplate is a single program. Download it, run it, and it opens in your web browser. There's no installer and nothing else to set up.</p>
+<p class="lede">dubplate is a single program. Download it, run it, and it opens in your web browser. There's nothing else to set up. On Windows an installer can also put it in the Start menu.</p>
 <h2 id="windows">Windows</h2>
+<p>Two ways to get the same program, and both keep themselves up to date: the installer puts dubplate in the Start menu; the zip is the program on its own, to keep in any folder you like.</p>
+<h3 id="windows-installer">With the installer</h3>
 <ol class="steps">
-<li><b>Download it</b>Go to dubplate's <a href="https://github.com/vesper-null/dubplate/releases">releases page</a> and, under the newest release, download <code>dubplate-windows.zip</code>. It holds the program and <code>dubplate-guide.html</code>: all these guides in one page that opens without the internet.</li>
+<li><b>Download it</b>Go to dubplate's <a href="https://github.com/vesper-null/dubplate/releases">releases page</a> and, under the newest release, download <code>dubplate-windows-setup.exe</code>. If your browser warns that it isn't commonly downloaded, keep it: in Edge, point at the download, click <span class="btn">…</span> → <span class="btn">Keep</span>, then <span class="btn">Show more</span> → <span class="btn">Keep anyway</span>.</li>
+<li><b>Double-click it</b>Windows shows <strong>"Windows protected your PC"</strong>, because dubplate isn't signed by a paid certificate. Click <span class="btn">More info</span>, then <span class="btn">Run anyway</span>. You only see this once: not when you start dubplate, and not after updates.</li>
+<li><b>Click Install</b>It doesn't ask for an administrator password: dubplate goes in your own user folder (<code>AppData\Local\Programs\dubplate</code>). On the last page, leave <strong>Start dubplate now</strong> ticked and click <span class="btn">Finish</span>. If dubplate was already open, the installer asks you to close its window first.</li>
+<li><b>Your browser opens dubplate's page</b>A small window opens as well. Keep it open while you use dubplate; closing it stops the program. From then on, start dubplate from the Start menu.</li>
+</ol>
+<ul>
+<li>To remove it: Windows Settings → Apps → Installed apps → <strong>dubplate</strong> → <span class="btn">Uninstall</span>. Your settings, sets and stick backups stay, so installing it again carries on where you left off.</li>
+<li>Used the zip until now? Run the installer once and start dubplate from the Start menu from then on: it finds your settings and sets by itself (they're kept apart from the program). Then delete the old <code>dubplate.exe</code>.</li>
+</ul>
+<h3 id="windows-zip">Without installing</h3>
+<ol class="steps">
+<li><b>Download it</b>From the <a href="https://github.com/vesper-null/dubplate/releases">releases page</a>, under the newest release, download <code>dubplate-windows.zip</code>. It holds the program and <code>dubplate-guide.html</code>: all these guides in one page that opens without the internet.</li>
 <li><b>Unzip it somewhere handy</b>Right-click the zip, choose <span class="btn">Extract All…</span> and pick your Documents folder, for example. <code>dubplate.exe</code> is the whole program.</li>
-<li><b>Double-click dubplate.exe</b>The first time, Windows may show <strong>"Windows protected your PC"</strong>, because dubplate isn't signed by a paid certificate. Click <span class="btn">More info</span>, then <span class="btn">Run anyway</span>. You only see this once, not after updates.</li>
+<li><b>Double-click dubplate.exe</b>The first time, Windows shows <strong>"Windows protected your PC"</strong>, because dubplate isn't signed by a paid certificate. Click <span class="btn">More info</span>, then <span class="btn">Run anyway</span>. You only see this once, not after updates.</li>
 <li><b>Your browser opens dubplate's page</b>A small window opens as well. Keep it open while you use dubplate; closing it stops the program.</li>
 </ol>
 
@@ -127,6 +140,7 @@ Mount the music at the <strong>same path</strong> it has on the server, so the s
 <li>Changed your mind? <strong>Go back to …</strong> at the bottom of the page returns to the version you had.</li>
 <li>dubplate checks for updates at most every 6 hours, and sends nothing else. Untick <strong>check automatically</strong> at the bottom of the page to stop that; <strong>Check for updates</strong> still works.</li>
 <li>Your settings, your library list and what you've copied are kept through updates.</li>
+<li>Installed with the Windows installer? It updates the same way, where it's installed, and Windows Settings → Apps shows the new version.</li>
 </ul>
 
 <div class="note careful"><strong>Test builds</strong>Until version 1.0, every release is a test build (an "alpha", a "beta" or a "release candidate", like 1.0.0-rc.1). Test builds update to newer test builds. Expect rough edges, and check anything important on your own gear first.</div>

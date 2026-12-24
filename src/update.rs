@@ -462,7 +462,37 @@ fn swap(new_exe: &[u8], version: &str, what: &str) -> Result<(), String> {
     } else if had_old {
         let _ = std::fs::rename(&old, backup_dir()); // keep what was there; previous() also looks in previous.new
     }
+    note_installed(version);
     Ok(())
+}
+
+/// the entry the Windows installer (tools/windows-installer.nsi) makes in Settings → Apps
+const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\dubplate";
+
+/// Keep the version Settings → Apps shows in step with the program, after an update or
+/// "Go back" (and at startup, for a swap made by a version from before the installer). Only for
+/// the copy the installer put in place: its uninstaller sits beside it.
+pub fn note_installed(version: &str) {
+    if !cfg!(windows) {
+        return;
+    }
+    let Ok(exe) = exe_path() else { return };
+    if !exe.with_file_name("uninstall.exe").is_file() {
+        return;
+    }
+    let reg = std::env::var("SystemRoot")
+        .map(|r| format!(r"{r}\System32\reg.exe"))
+        .unwrap_or_else(|_| "reg".into());
+    let mut query = std::process::Command::new(&reg);
+    query.args(["query", UNINSTALL_KEY, "/v", "DisplayVersion"]);
+    let Ok(out) = crate::copy::quiet(&mut query).output() else { return };
+    // (no entry: removed by hand; don't make half of one)
+    if !out.status.success() || String::from_utf8_lossy(&out.stdout).split_whitespace().last() == Some(version) {
+        return;
+    }
+    let mut add = std::process::Command::new(&reg);
+    add.args(["add", UNINSTALL_KEY, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", version, "/f"]);
+    let _ = crate::copy::quiet(&mut add).output();
 }
 
 /// was this process started by restart()? (songcopy, dubplate's old name, used SONGCOPY_RESTART)

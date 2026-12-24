@@ -34,6 +34,12 @@ cargo build --release  # target/release/dubplate
 - **Windows build on Linux.** `sh tools/build-windows.sh --test` builds `windows/dubplate.exe` in
   Docker with the mingw-w64 toolchain (`x86_64-pc-windows-gnu`; no Visual Studio, and SQLCipher's
   OpenSSL builds as is), runs the smoke test on it under Wine, and only then puts it in place.
+  It also makes the installer, `windows/dubplate-setup.exe` (released as `dubplate-windows-setup.exe`):
+  NSIS's `makensis` in a small Debian image, from `tools/windows-installer.nsi`. It installs for one
+  user (no administrator) in `%LOCALAPPDATA%\Programs\dubplate`, a folder the updater can write to,
+  with a Start-menu entry and a Settings → Apps entry whose version `update::note_installed` keeps
+  in step after an update or "Go back". `--test` runs `tests/setup_wine.py` on it under Wine
+  (install, the updater's swap on the installed copy, refusing while dubplate is open, uninstall).
   First run about 5 minutes (two Docker images, ~3.8 GB together); later runs rebuild only what changed.
 - **Mac build on Linux.** `sh tools/build-macos.sh` builds `mac/dubplate.app` and
   `mac/dubplate-macos.zip`, the app zipped for copying to a Mac (one program for Intel and Apple
