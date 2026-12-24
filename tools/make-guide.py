@@ -6,10 +6,10 @@ dubplate-guide.html, shipped in the Windows and Mac downloads and on its own in 
 
 The pages go in the order of the guides' sidebar. Each becomes a section (id = its file name
 without .html), its ids get the page's name in front (install.html#mac becomes #install--mac) and
-links between pages are turned into links within the page. The stylesheet is put inside the page.
-The fonts still come from the web when there is a connection; without one the page uses the
-computer's own fonts.
+links between pages are turned into links within the page. The stylesheet and its fonts
+(docs/fonts, ~220 KB as text) are put inside the page, so it looks the same with no connection.
 """
+import base64
 import html
 import pathlib
 import re
@@ -76,9 +76,18 @@ assert 'class="offline"' in side
 head = index[: index.index("</head>")]
 head = re.sub(r"<title>.*?</title>", f"<title>dubplate {html.escape(version)}: the guides</title>", head, flags=re.S)
 css = (docs / "guide.css").read_text(encoding="utf-8")
+
+
+def font(m):
+    data = (docs / "fonts" / m.group(1)).read_bytes()
+    return 'url("data:font/woff2;base64,%s")' % base64.b64encode(data).decode()
+
+
+css, fonts = re.subn(r"url\(fonts/([\w.-]+\.woff2)\)", font, css)
+assert fonts and "url(fonts/" not in css, "guide.css: fonts not found"
 head = head.replace('<link rel="stylesheet" href="guide.css">', "<style>\n" + css + """
 .page + .page { margin-top: 4.5rem; padding-top: 2.5rem; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-.offline { font-size: .8rem; opacity: .75; margin-top: 1rem; }
+.offline { font-size: 12.5px; line-height: 1.45; color: var(--mute); margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 </style>""")
 assert "<style>" in head, "the stylesheet link wasn't found"
 

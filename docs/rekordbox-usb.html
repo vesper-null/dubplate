@@ -5,18 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Rekordbox USB · dubplate guides</title>
 <meta name="description" content="Make a USB stick Pioneer CDJs and XDJs read like one exported from rekordbox: playlists with BPM, key, beat grids and waveforms, with automatic backups.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,600..800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23121218'/%3E%3Cg transform='translate(15.7 8) scale(.4138)'%3E%3Cpath fill='%23e8e9ef' d='M71.97 103.06 73.44 104.7C65.64 111.72 55.32 116 44 116C19.7 116 0 96.3 0 72C0 48 19.21 28.49 43.1 28.01V0H44.9V28.01C58.62 28.28 70.79 34.84 78.67 44.91L77.02 46.2C69.47 36.81 57.89 30.8 44.9 30.8V72H43.1V30.84C21.18 31.78 3.7 49.85 3.7 72C3.7 94.75 22.15 113.2 44.9 113.2C55.26 113.2 64.73 109.38 71.97 103.06ZM45.7 81C45.7 81.94 44.94 82.7 44 82.7C43.06 82.7 42.3 81.94 42.3 81C42.3 80.06 43.06 79.3 44 79.3C44.94 79.3 45.7 80.06 45.7 81ZM45.7 89C45.7 89.94 44.94 90.7 44 90.7C43.06 90.7 42.3 89.94 42.3 89C42.3 88.06 43.06 87.3 44 87.3C44.94 87.3 45.7 88.06 45.7 89Z'/%3E%3C/g%3E%3C/svg%3E">
+<script>
+// Night unless Day was chosen with the buttons beside the logo; the choice is kept in this browser
+(function () {
+  var root = document.documentElement, key = "dubplate-guide-look", look = "night";
+  function set(to) {
+    look = to === "day" ? "day" : "night";
+    if (look === "day") root.setAttribute("data-theme", "light"); else root.removeAttribute("data-theme");
+    document.querySelectorAll(".theme button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.look === look)); });
+  }
+  try { set(localStorage.getItem(key)); } catch (e) { set("night"); }
+  document.addEventListener("DOMContentLoaded", function () { set(look); });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".theme button");
+    if (!b) return;
+    set(b.dataset.look);
+    try { localStorage.setItem(key, look); } catch (e) {}
+  });
+})();
+</script>
 <link rel="stylesheet" href="guide.css">
 </head>
 <body>
 <div class="shell">
 <aside class="side">
-<a class="brand" href="index.html"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="var(--ink)"/>
-<circle cx="17" cy="17" r="12.5" fill="none" stroke="var(--bg)" stroke-opacity=".25" stroke-width=".8"/>
-<circle cx="17" cy="17" r="9.5" fill="none" stroke="var(--bg)" stroke-opacity=".25" stroke-width=".8"/>
-<circle cx="17" cy="17" r="6" fill="var(--acc)"/><circle cx="17" cy="17" r="1.4" fill="var(--bg)"/></svg><div><b>dubplate</b><span>Guides</span></div></a>
+<div class="top"><a class="brand" href="index.html"><svg viewBox="0 0 78.67 116" aria-hidden="true"><path fill="currentColor" d="M71.97 103.06 73.44 104.7C65.64 111.72 55.32 116 44 116C19.7 116 0 96.3 0 72C0 48 19.21 28.49 43.1 28.01V0H44.9V28.01C58.62 28.28 70.79 34.84 78.67 44.91L77.02 46.2C69.47 36.81 57.89 30.8 44.9 30.8V72H43.1V30.84C21.18 31.78 3.7 49.85 3.7 72C3.7 94.75 22.15 113.2 44.9 113.2C55.26 113.2 64.73 109.38 71.97 103.06ZM45.7 81C45.7 81.94 44.94 82.7 44 82.7C43.06 82.7 42.3 81.94 42.3 81C42.3 80.06 43.06 79.3 44 79.3C44.94 79.3 45.7 80.06 45.7 81ZM45.7 89C45.7 89.94 44.94 90.7 44 90.7C43.06 90.7 42.3 89.94 42.3 89C42.3 88.06 43.06 87.3 44 87.3C44.94 87.3 45.7 88.06 45.7 89Z"/></svg><div><b>dubplate</b><span>Guides</span></div></a>
+<div class="theme" role="group" aria-label="Look"><button type="button" data-look="night">Night</button><button type="button" data-look="day">Day</button></div></div>
 <details id="nav" open><summary>All guides</summary>
 <nav aria-label="Guides">
 <h4>Get started</h4><ul class="toc">
@@ -40,6 +55,7 @@
 </nav>
 </details>
 <p class="alpha">dubplate is a <strong>release candidate</strong>: the last test builds before 1.0. Try anything on your own gear before a gig.</p>
+<p class="madeby"><svg viewBox="0 0 78.67 116" aria-hidden="true"><path fill="currentColor" d="M71.97 103.06 73.44 104.7C65.64 111.72 55.32 116 44 116C19.7 116 0 96.3 0 72C0 48 19.21 28.49 43.1 28.01V0H44.9V28.01C58.62 28.28 70.79 34.84 78.67 44.91L77.02 46.2C69.47 36.81 57.89 30.8 44.9 30.8V72H43.1V30.84C21.18 31.78 3.7 49.85 3.7 72C3.7 94.75 22.15 113.2 44.9 113.2C55.26 113.2 64.73 109.38 71.97 103.06ZM45.7 81C45.7 81.94 44.94 82.7 44 82.7C43.06 82.7 42.3 81.94 42.3 81C42.3 80.06 43.06 79.3 44 79.3C44.94 79.3 45.7 80.06 45.7 81ZM45.7 89C45.7 89.94 44.94 90.7 44 90.7C43.06 90.7 42.3 89.94 42.3 89C42.3 88.06 43.06 87.3 44 87.3C44.94 87.3 45.7 88.06 45.7 89Z"/></svg><span>made by Vesper Null<br>Montréal, QC</span></p>
 </aside>
 <main>
 <p class="kicker">Guides</p>

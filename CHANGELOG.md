@@ -2,6 +2,13 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
+## Not released yet
+
+- **The guides have dubplate's new look.** The guides website and the guide in the Windows and Mac
+  downloads now look like dubplate's page: Night by default, Day with the buttons beside the logo,
+  the same fonts and the crescent mark. The one-page guide carries its fonts inside it, so it
+  looks the same without the internet.
+
 ## 1.0.0-rc.4
 
 - **A Windows installer.** `dubplate-windows-setup.exe` puts dubplate in the Start menu (and on
