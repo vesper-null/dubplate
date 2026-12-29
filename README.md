@@ -25,12 +25,17 @@ on its own: the one change it makes to your songs is a tag you edit yourself.
   and XDJs read, with Traktor's, Mixxx's, Serato's, rekordbox's, VirtualDJ's or Engine DJ's beat grids, hot cues, colours and ratings on it.
   The same stick can play on Denon, Numark and RANE decks too (an Engine DJ library beside the rekordbox one).
   Cue points and loops saved on Pioneer decks stay when dubplate updates the stick, and your
-  notes on songs show on the deck as their comment.
+  notes on songs show on the deck as their comment. Songs no DJ app has cued get memory cues
+  from their song map (beat in, breaks, drops, beat ends).
   The Sticks view shows what's on each stick, with backups and restore.
 - **Knows your library.** BPM, key (Camelot, Open Key or by name) and loudness for every
   song; browse by artist, album, genre or folder, with typed filters and saved views; a half-time BPM fixed with one click (×2); a song
   panel with what mixes well (a Camelot wheel), its versions and where it is; songs that fit your set; and
-  songs you've saved twice, found by their audio.
+  songs you've saved twice, found by their audio. Each song's map shows its intro, breakdowns,
+  drops and outro in bars, with an energy reading and a check for clipped sound.
+- **Plans the set.** Give the tempo you'll play it at: each song shows how far its tempo moves
+  (and whether your decks reach it) and, with key lock off, the key it really sounds in, with a
+  line of the set's energy. The set sheet prints it all.
 - **Edits tags.** Title, artist, album, album artist, genre, year, track, comment and label, on
   one song or on all the songs a Library filter shows (a whole album, say). Only the fields you
   change are written; BPM, key, cue points, ratings, cover art and Serato's and Traktor's data in

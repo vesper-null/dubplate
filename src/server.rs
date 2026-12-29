@@ -1292,7 +1292,9 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
                     crate::sets::SetSong { guess: !path.is_empty() && x.get("guess").and_then(Value::as_bool).unwrap_or(false), path, artist: g("artist"), title: g("title"), album: g("album"), label: g("label") }
                 })
                 .collect();
-            crate::sets::mine_save(s(b, "id"), s(b, "name"), songs)
+            // (how it's played: left as it was when the page doesn't say)
+            let play = b.get("play").map(crate::sets::Play::from_json);
+            crate::sets::mine_save(s(b, "id"), s(b, "name"), songs, play)
         }
         "/api/settings" => match save_settings(lib, b) {
             Ok(()) => settings_view(ctx),
@@ -1930,6 +1932,8 @@ fn settings_view(ctx: &Ctx) -> Value {
         "analysis_range": crate::analysis::range(),
         "analysis_ranges": crate::analysis::RANGES,
         "downbeat_cue": discover::load_settings().get("downbeat_cue").and_then(Value::as_bool) == Some(true),
+        // memory cues from the song map on songs no DJ app has cued (on unless turned off)
+        "map_cues": discover::load_settings().get("map_cues").and_then(Value::as_bool) != Some(false),
         // puppi3's Track Analyzer's BPM for songs no DJ app has one for (crate::puppi3data)
         "puppi3_bpm": crate::puppi3data::bpm_on(),
         "move_downloads": slskd::move_folder(),
@@ -2410,6 +2414,9 @@ fn save_settings(lib: &Arc<Library>, b: &Value) -> Result<(), String> {
     }
     if let Some(on) = b.get("downbeat_cue").and_then(Value::as_bool) {
         discover::save_setting("downbeat_cue", Value::from(on));
+    }
+    if let Some(on) = b.get("map_cues").and_then(Value::as_bool) {
+        discover::save_setting("map_cues", Value::from(on));
     }
     if let Some(on) = b.get("puppi3_bpm").and_then(Value::as_bool) {
         discover::save_setting("puppi3_bpm", Value::from(on));

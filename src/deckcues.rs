@@ -223,32 +223,48 @@ fn decide(dat: Option<&Anlz>, ext: Option<&Anlz>, was: Option<&Written>, new: &[
 }
 
 /// what `before` found: for each song dubplate is putting on the stick, the DJ apps' cue list;
-/// how many have cues a deck set
+/// how many have cues a deck set, and how many got dubplate's own
 pub struct Before {
     given: HashMap<u64, Vec<ExportCue>>,
     pub kept: usize,
+    pub made: usize,
+}
+
+/// whether a deck cued a song first: cues on the stick, where dubplate gave it none
+fn deck_cued_first(dat: Option<&Anlz>, ext: Option<&Anlz>, was: Option<&Written>) -> bool {
+    was.is_none_or(|w| w.base.is_empty()) && !stick_list(dat, ext, was).is_empty()
 }
 
 /// Before an export to a stick dubplate has locked and settled: each song already on it gets the
-/// cue points and loops a deck set there along with the DJ apps'. Reading only: a stick whose
-/// note or analysis can't be read just gets the DJ apps' cues.
-pub fn before(stick: &str, tracks: &mut [SourceTrack]) -> Before {
+/// cue points and loops a deck set there along with the DJ apps'. `made` (by track) are cues
+/// dubplate made for songs no DJ app has cued (crate::songmap's memory cues): they count as the
+/// DJ apps' from then on, but a song a deck cued first doesn't get them. Reading only: a stick
+/// whose note or analysis can't be read just gets the DJ apps' cues.
+pub fn before(stick: &str, tracks: &mut [SourceTrack], made: &[Option<Vec<ExportCue>>]) -> Before {
     let rec = read_record(stick);
     let dirs = analysis_dirs(stick, &rec);
     let mut given = HashMap::new();
-    let mut kept = 0;
-    for t in tracks.iter_mut() {
+    let (mut kept, mut made_on) = (0, 0);
+    for (i, t) in tracks.iter_mut().enumerate() {
+        let files = dirs.get(&t.id).map(|dir| read_files(stick, dir));
+        let (dat, ext) = files.as_ref().map_or((None, None), |(d, e)| (d.as_ref(), e.as_ref()));
+        let was = rec.get(&t.id.to_string());
+        if let Some(m) = made.get(i).and_then(Option::as_ref) {
+            if !deck_cued_first(dat, ext, was) {
+                t.cues.get_or_insert_with(Vec::new).extend(m.iter().cloned());
+                made_on += 1;
+            }
+        }
         let new = t.cues.clone().unwrap_or_default();
-        if let Some(dir) = dirs.get(&t.id) {
-            let (dat, ext) = read_files(stick, dir);
-            if let Some(on) = decide(dat.as_ref(), ext.as_ref(), rec.get(&t.id.to_string()), &new) {
+        if files.is_some() {
+            if let Some(on) = decide(dat, ext, was, &new) {
                 t.cues = Some(on);
                 kept += 1;
             }
         }
         given.insert(t.id, new);
     }
-    Before { given, kept }
+    Before { given, kept, made: made_on }
 }
 
 /// After the export: the note of what each song was given and how its cue lists now read on the
@@ -341,6 +357,18 @@ mod tests {
         // a deck that writes only the DAT: its change is read there
         let (d6, _) = files(&[hot(1, 1000), hot(3, 3000)]);
         assert!(same(&got((&d6, &e), Some(&w), &traktor).unwrap(), &[hot(1, 1000), hot(3, 3000)]));
+    }
+
+    #[test]
+    fn a_song_a_deck_cued_first_gets_no_cues_from_dubplate() {
+        let (d, e) = files(&[hot(1, 1000)]);
+        assert!(deck_cued_first(Some(&d), Some(&e), None));
+        assert!(deck_cued_first(Some(&d), Some(&e), Some(&written(&[hot(1, 1000)], &[]))));
+        // dubplate gave it cues before: the deck's go beside them
+        assert!(!deck_cued_first(Some(&d), Some(&e), Some(&written(&[hot(1, 1000)], &[hot(2, 3000)]))));
+        let (d0, e0) = files(&[]);
+        assert!(!deck_cued_first(Some(&d0), Some(&e0), None));
+        assert!(!deck_cued_first(None, None, None));
     }
 
     #[test]

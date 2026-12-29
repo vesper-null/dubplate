@@ -35,6 +35,17 @@ pub struct Facts {
     /// the file's bitrate, kbps (0: not known)
     #[serde(default, skip_serializing_if = "is_zero")]
     pub kbps: u32,
+    /// the song map (crate::songmap): where its beat plays and stops, its breaks and drops, in
+    /// bars. None: too short to map, or analysed before maps were made
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<crate::songmap::Map>,
+    /// how much is going on in it, 1 to 10 (crate::songmap::energy)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub energy: Option<f32>,
+    /// how often a minute its sound is cut off at full scale (crate::songmap::Heard::clips); None:
+    /// analysed before that was measured
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<f32>,
 }
 
 fn is_zero<T: Default + PartialEq>(v: &T) -> bool {
@@ -43,8 +54,9 @@ fn is_zero<T: Default + PartialEq>(v: &T) -> bool {
 
 /// what an analysis is made of now: entries from before are done again (3 and 4 only have their
 /// tags read again: 3 kept no genre, 4 only a song's first genre field; 5 is only decoded again,
-/// to measure where its sound stops)
-const VERSION: u8 = 6;
+/// to measure where its sound stops; 5 and 6 have their beat grid found again for their song
+/// map, energy and clipping, their BPM and key kept)
+const VERSION: u8 = 7;
 
 /// one file's analysis, valid while the file has this size and date
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -190,23 +202,33 @@ pub fn retagged(songs: &[(String, (u64, u64))]) {
 /// the song's analysis, if it has one for the file as it is now: Ok(facts), Err(why it couldn't
 /// be analysed), or None (not analysed yet)
 pub fn lookup(path: &str, size: u64, mtime: u64) -> Option<Result<Facts, String>> {
-    if let Some(r) = lookup_own(path, size, mtime) {
-        return Some(r);
+    let own = lookup_own(path, size, mtime);
+    if own.as_ref().is_some_and(|(_, v)| *v >= VERSION) {
+        return own.map(|(r, _)| r);
     }
-    // one of dubplate's own copies: the same song as its original, analysed once
-    let o = crate::copy::Ledger::original(path)?;
-    let (size, mtime) = stamp(&o)?;
-    lookup_own(&o, size, mtime)
+    // one of dubplate's own copies: the same song as its original, analysed once (its own
+    // analysis, from before it was known as a copy, only while the original's is no newer)
+    let original = || {
+        let o = crate::copy::Ledger::original(path)?;
+        let (size, mtime) = stamp(&o)?;
+        lookup_own(&o, size, mtime)
+    };
+    match (own, original()) {
+        (Some((r, v)), Some((o, ov))) => Some(if ov > v && o.is_ok() { o } else { r }),
+        (own, o) => own.or(o).map(|(r, _)| r),
+    }
 }
 
-fn lookup_own(path: &str, size: u64, mtime: u64) -> Option<Result<Facts, String>> {
+/// a file's own analysis as it is now, and the version of dubplate's analysis it's from
+fn lookup_own(path: &str, size: u64, mtime: u64) -> Option<(Result<Facts, String>, u8)> {
     with_store(|s| {
         let e = s.map.get(path).filter(|e| e.size == size && e.mtime == mtime)?;
-        Some(match (&e.facts, &e.error) {
+        let r = match (&e.facts, &e.error) {
             (Some(f), _) => Ok(f.clone()),
             (None, Some(err)) => Err(err.clone()),
             (None, None) => Err("not analysed".into()),
-        })
+        };
+        Some((r, e.v))
     })
 }
 
@@ -218,6 +240,9 @@ pub fn facts_of(path: &str) -> Option<Facts> {
     if let Some((b, _)) = tempo_of(path, size, &f) {
         f.bpm = b;
     }
+    // its map in bars at that tempo (twice the tempo, twice the bars)
+    let bpm = f.bpm;
+    f.map = f.map.map(|m| m.at_tempo(bpm));
     Some(f)
 }
 
@@ -283,12 +308,12 @@ pub fn suspects(songs: &[String], measure: bool) -> Value {
 /// keep a song's analysis (`range`: the BPM range its BPM is from)
 fn record(path: &str, size: u64, mtime: u64, range: Option<(u16, u16)>, r: Result<Analysed, String>) {
     let save = with_store(|s| {
-        let (facts, error, fp) = match r {
-            Ok(a) => (Some(a.facts), None, b64(&a.fp)),
-            Err(e) => (None, Some(e), String::new()),
+        let (facts, error, fp, v) = match r {
+            Ok(a) => (Some(a.facts), None, b64(&a.fp), a.v),
+            Err(e) => (None, Some(e), String::new(), VERSION),
         };
         let r = range.filter(|r| *r != DEFAULT_RANGE);
-        s.map.insert(path.to_string(), Entry { size, mtime, v: VERSION, fp, facts, error, r });
+        s.map.insert(path.to_string(), Entry { size, mtime, v, fp, facts, error, r });
         s.unsaved += 1;
         // the file grows with the library: saved every few hundred songs or minute or two
         s.unsaved >= 300 || s.saved_at.is_none_or(|t| t.elapsed().as_secs() >= 90)
@@ -357,6 +382,9 @@ fn unb64(s: &str) -> Vec<u32> {
 pub struct Analysed {
     pub facts: Facts,
     pub fp: Vec<u32>,
+    /// the version of dubplate's analysis it's at: VERSION, unless what's new since couldn't be
+    /// measured this time (the file couldn't be read), so it's tried again
+    pub v: u8,
 }
 
 /// the fingerprint keeps blocks of the song from these times (seconds), as far as the song goes:
@@ -422,9 +450,11 @@ pub fn analyse(path: &str, range: (u16, u16)) -> Result<Analysed, String> {
     let mut printer = Printer::new(rate);
     let mut frames_total: u64 = 0;
     let mut spectrum = crate::quality::Spectrum::new();
-    while let Some((chunk, _stereo)) = stream.next_frames() {
+    let mut listener = crate::songmap::Listener::new(rate, stream.source_channels(), crate::rekordbox::DECODE_CAP_SECS);
+    while let Some((chunk, stereo)) = stream.next_frames() {
         frames_total += chunk.len() as u64;
         spectrum.add(chunk);
+        listener.push(chunk, stereo);
         if let Some(m) = meter.as_mut() {
             if m.add_frames_f32(chunk).is_err() {
                 meter = None;
@@ -445,6 +475,7 @@ pub fn analyse(path: &str, range: (u16, u16)) -> Result<Analysed, String> {
     let (lufs, lra) = meter.map_or((None, None), |m| (m.loudness_global().ok().and_then(finite), m.loudness_range().ok().filter(|v| v.is_finite()).map(|v| v as f32)));
     let key = analysis.key.as_ref();
     let tags = crate::rekordbox::read_tags(path);
+    let reading = crate::songmap::read(listener.finish(), &analysis.tempo.beats, analysis.tempo.bpm as f32);
     let facts = Facts {
         genre: tags.genres,
         year: tags.year,
@@ -456,11 +487,52 @@ pub fn analyse(path: &str, range: (u16, u16)) -> Result<Analysed, String> {
         secs: frames_total as f32 / rate.max(1) as f32,
         cut: spectrum.cut(rate),
         kbps: tags.bitrate,
+        map: reading.map,
+        energy: reading.energy,
+        clip: Some(reading.clip),
     };
-    Ok(Analysed { facts, fp })
+    Ok(Analysed { facts, fp, v: VERSION })
 }
 
-/// where a song's sound stops, from decoding it alone (for one analysed before that was measured)
+/// a song analysed before its map, energy and clipping were measured (and, `cut_too`, where its
+/// sound stops): decoded again and its beat grid found again (in `range`, the BPM range it was
+/// analysed in) for them. Its BPM, key and loudness stay as they were: the same analysis of the
+/// same sound finds the same ones. False when the file couldn't be opened
+fn remeasure(path: &str, range: (u16, u16), facts: &mut Facts, cut_too: bool) -> bool {
+    let Ok(mut stream) = rbl_audio::MonoStream::open(std::path::Path::new(&paths::longp(path))) else { return false };
+    let _one = crate::rekordbox::one_long_at_a_time(&stream, std::fs::metadata(paths::longp(path)).map_or(0, |m| m.len()));
+    let rate = stream.sample_rate();
+    let cap = (crate::rekordbox::DECODE_CAP_SECS * f64::from(rate)) as usize;
+    let mut head: Vec<f32> = Vec::with_capacity(stream.expected_frames().map_or(1 << 22, |f| usize::try_from(f).unwrap_or(cap)).min(cap));
+    let mut spectrum = cut_too.then(crate::quality::Spectrum::new);
+    let mut listener = crate::songmap::Listener::new(rate, stream.source_channels(), crate::rekordbox::DECODE_CAP_SECS);
+    while let Some((chunk, stereo)) = stream.next_frames() {
+        if let Some(sp) = spectrum.as_mut() {
+            sp.add(chunk);
+        }
+        listener.push(chunk, stereo);
+        if head.len() < cap {
+            let take = chunk.len().min(cap - head.len());
+            head.extend_from_slice(&chunk[..take]);
+        }
+    }
+    if head.is_empty() {
+        return true; // nothing to measure
+    }
+    let tempo = rbl_analysis::analyse_grid_with(&head, rate, options_for(range));
+    drop(head);
+    let reading = crate::songmap::read(listener.finish(), &tempo.beats, tempo.bpm as f32);
+    facts.map = reading.map;
+    facts.energy = reading.energy;
+    facts.clip = Some(reading.clip);
+    if let Some(sp) = spectrum {
+        facts.cut = sp.cut(rate);
+    }
+    true
+}
+
+/// where a song's sound stops, from decoding it alone (a test's check on real songs)
+#[cfg(test)]
 pub(crate) fn measure_cut(path: &str) -> Option<u32> {
     let mut stream = rbl_audio::MonoStream::open(std::path::Path::new(&paths::longp(path))).ok()?;
     let mut spectrum = crate::quality::Spectrum::new();
@@ -553,10 +625,19 @@ fn analyse_or_keep(p: &str, size: u64, mtime: u64, range: (u16, u16)) -> (Result
             facts.genre = tags.genres;
             facts.year = tags.year;
             facts.kbps = tags.bitrate;
+            let mut now_v = VERSION;
             if v < VERSION {
-                facts.cut = std::panic::catch_unwind(|| measure_cut(p)).ok().flatten();
+                let range = its_range.unwrap_or(DEFAULT_RANGE);
+                let mut again = facts.clone();
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| remeasure(p, range, &mut again, v < 6))) {
+                    Ok(true) => facts = again,
+                    // it couldn't be opened just now (a share that dropped, a file in use): next time
+                    Ok(false) => now_v = v,
+                    // one that trips up the decoder keeps what it had
+                    Err(_) => {}
+                }
             }
-            return (Ok(Analysed { facts, fp: unb64(&was.fp) }), its_range, kept);
+            return (Ok(Analysed { facts, fp: unb64(&was.fp), v: now_v }), its_range, kept);
         }
     }
     // a file that trips up the decoder is recorded as unreadable, the rest go on
@@ -853,7 +934,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     let mut bins = [0usize; 23]; // 70-185 BPM in 5s
     let mut key_counts: HashMap<String, usize> = HashMap::new();
     let mut groups: HashMap<String, usize> = HashMap::new();
-    let (mut checked, mut genre_differ, mut suspects) = (0usize, 0usize, 0usize);
+    let (mut checked, mut genre_differ, mut suspects, mut clipped) = (0usize, 0usize, 0usize, 0usize);
     // (the genres found online first, then the analysis: always in this order)
     let online_genres = crate::genres::cache();
     let mut memo = crate::genres::Memo::default();
@@ -920,6 +1001,8 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
             let error = e.and_then(|e| e.error.as_ref());
             let sus = facts.and_then(|f| crate::quality::suspect(&t.ext, f.kbps, f.cut));
             suspects += usize::from(sus.is_some());
+            let clip_here = facts.is_some_and(|f| crate::quality::clipped(f.clip));
+            clipped += usize::from(clip_here);
             let (plays, last_played, plays_by) = if found.is_some() { plays_of(&apps, &t.path, t.size) } else { (0, String::new(), String::new()) };
             let was_played = plays > 0 || !last_played.is_empty();
             // (a play with no date isn't known to be old)
@@ -958,6 +1041,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 "differs" => dif,
                 "genre" => gdif,
                 "suspect" => sus.is_some(),
+                "clipped" => clip_here,
                 "errors" => error.is_some(),
                 "played" => was_played,
                 "notlately" => not_lately_here,
@@ -1047,7 +1131,8 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
                 album: t.album.clone(),
                 ext: t.ext.clone(),
                 size: t.size,
-                facts: facts.cloned(),
+                // (its map comes with its panel's waveform: crate::wave::view)
+                facts: facts.map(|f| Facts { map: None, ..f.clone() }),
                 error: error.cloned(),
                 bpm_heard,
                 tk_grid: tk.is_some_and(|e| e.bpm.zip(e.grid_ms).is_some_and(|(b, a)| crate::traktor::grid_ok(b, a))),
@@ -1141,7 +1226,7 @@ pub fn library(lib: &crate::library::Library, b: &Value) -> Value {
     keys_sorted.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     json!({
         "total": total, "analysed": analysed, "pending": pending, "stale": stale, "never": pending - stale, "formats": fmt_counts, "errors": errors, "differs": differ, "hyped": hyped, "played": played, "not_lately": not_lately, "not_lately_days": NOT_LATELY_DAYS, "copies": n_copies,
-        "genre_checked": checked, "genre_differs": genre_differ, "suspect": suspects,
+        "genre_checked": checked, "genre_differs": genre_differ, "suspect": suspects, "clipped": clipped,
         "traktor": !apps.is_empty(), "apps": apps.iter().map(|(n, _)| *n).collect::<Vec<_>>(), "groups": groups,
         "bpm_bins": bins, "keys": keys_sorted, "menus": menus, "matched": matched, "rows": page, "job": job(), "auto": auto_on(),
     })
@@ -1912,7 +1997,7 @@ pub(crate) mod tests {
         assert!(kept, "only its tags changed");
         let f = r.unwrap().facts;
         assert_eq!((f.bpm, f.genre.as_str(), range), (bpm, "Hard Techno", None));
-        record(&p, size2, mtime2, range, Ok(Analysed { facts: f, fp: unb64(&first.fp) }));
+        record(&p, size2, mtime2, range, Ok(Analysed { facts: f, fp: unb64(&first.fp), v: VERSION }));
         assert!(todo(&[(p.clone(), size2, mtime2)], &Default::default()).is_empty());
         assert_eq!(lookup(&p, size2, mtime2).unwrap().unwrap().genre, "Hard Techno");
 

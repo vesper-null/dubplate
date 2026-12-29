@@ -461,6 +461,30 @@ fn decoded_copy(src: &str) -> Result<String, String> {
     result.map(|()| out.to_string_lossy().into_owned())
 }
 
+/// memory cues from a song's map (crate::songmap) for a song no DJ app has cued: the beat coming
+/// in, its breaks and drops, the beat ending, each on the nearest beat of the grid the song goes on
+/// the stick with. They go after the downbeat cue if it got one (one within 50 ms of it is left
+/// out); crate::deckcues::before puts them on, unless a deck cued the song first. None: none
+fn map_cues_for(t: &SourceTrack, map: Option<crate::songmap::Map>) -> Option<Vec<rbl_anlz::cues::ExportCue>> {
+    let map = map?;
+    let grid: Vec<u32> = t
+        .analysis
+        .iter()
+        .find(|(ext, _)| ext == "DAT")
+        .and_then(|(_, dat)| rbl_anlz::parse(dat).ok()?.beat_grid())
+        .map(|beats| beats.iter().map(|b| b.time_ms).collect())
+        .unwrap_or_default();
+    let end = (u32::from(t.duration_sec) + 1) * 1000;
+    let had = t.cues.as_deref().unwrap_or_default();
+    let mut cues: Vec<rbl_anlz::cues::ExportCue> = Vec::new();
+    for (ms, color_id, name) in map.cues(&grid) {
+        if ms < end && had.iter().chain(&cues).all(|c| c.time_ms.abs_diff(ms) > 50) {
+            cues.push(rbl_anlz::cues::ExportCue { kind: 0, time_ms: ms, color_id, comment: name.into(), ..Default::default() });
+        }
+    }
+    (!cues.is_empty()).then_some(cues)
+}
+
 /// what puppi3's Track Analyzer heard in a song (crate::puppi3data), where no DJ app has it: its
 /// colour, its top genre (where the file has none either), "Hype NN" after the comment. Whether
 /// any was taken.
@@ -897,6 +921,8 @@ pub struct Report {
     pub puppi3_bpm: usize,
     /// songs no DJ app had cued that got a memory cue on their first downbeat (Settings → Sticks)
     pub downbeat_cues: usize,
+    /// songs no DJ app had cued that got memory cues from their song map (crate::songmap)
+    pub map_cues: usize,
     /// the deck settings files written (DEVSETTING.DAT, MY SETTINGS: crate::decksettings)
     pub deck_settings: Vec<String>,
     /// the MY SETTINGS files dubplate took from this stick, for the next ones
@@ -1216,6 +1242,10 @@ pub fn export_set_for(
     // Sticks). It counts as the DJ app's (crate::deckcues): one a deck moved or took off stays so
     let downbeat = settings.get("downbeat_cue").and_then(serde_json::Value::as_bool) == Some(true);
     let mut downbeat_cues = 0;
+    // and memory cues from its song map: the beat coming in, its breaks and drops, the beat
+    // ending (crate::songmap). On unless you turned it off (Settings → Sticks)
+    let map_on = settings.get("map_cues").and_then(serde_json::Value::as_bool) != Some(false);
+    let mut made = Vec::new();
     let (mut from_home, mut fetched, mut fetched_bytes, mut analysed_here) = (0, 0, 0u64, 0);
     let mut keys = Vec::new();
     for (i, (song, r)) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).enumerate() {
@@ -1233,12 +1263,14 @@ pub fn export_set_for(
                     t.comment = crate::notes::comment(Some(&n), &t.comment);
                     noted += 1;
                 }
-                if downbeat && t.cues.as_ref().is_none_or(Vec::is_empty) {
+                let uncued = t.cues.as_ref().is_none_or(Vec::is_empty);
+                if downbeat && uncued {
                     if let Some(ms) = t.analysis.iter().find(|(ext, _)| ext == "DAT").and_then(|(_, dat)| crate::bpmfix::first_downbeat(dat)) {
                         t.cues = Some(vec![rbl_anlz::cues::ExportCue { kind: 0, time_ms: ms, ..Default::default() }]);
                         downbeat_cues += 1;
                     }
                 }
+                let mine = if map_on && uncued { map_cues_for(&t, crate::analysis::heard_facts(&song.path).and_then(|f| f.map)) } else { None };
                 mp3_moved += usize::from(via.moved);
                 match via.app.as_deref() {
                     Some("Traktor") => with_traktor += 1,
@@ -1250,6 +1282,7 @@ pub fn export_set_for(
                     _ => {}
                 }
                 keys.push(crate::home::song_key(&song.path));
+                made.push(mine);
                 tracks.push(t);
             }
             Some(Err(e)) => errors.push((song.path.clone(), e)),
@@ -1294,7 +1327,7 @@ pub fn export_set_for(
     settle(stick)?;
     song_ids(stick, &mut tracks, &keys)?;
     // cue points and loops saved on the decks stay (crate::deckcues)
-    let deck_cues = crate::deckcues::before(stick, &mut tracks);
+    let deck_cues = crate::deckcues::before(stick, &mut tracks, &made);
     // the MY SETTINGS a deck saved on this stick, kept for the next sticks; the deck settings
     // from Settings → Sticks → My decks, written with the library (crate::decksettings)
     let my_settings_taken = crate::decksettings::learn(stick, &stick_label(stick));
@@ -1422,6 +1455,7 @@ pub fn export_set_for(
         puppi3,
         puppi3_bpm: p3_bpms,
         downbeat_cues,
+        map_cues: deck_cues.made,
         deck_settings: settings_files.into_iter().map(|(n, _)| n).collect(),
         my_settings_taken,
         from_home,
@@ -2483,6 +2517,23 @@ mod tests {
                 Song { path: p, artist: "Artist".into(), title: t.to_string(), album: String::new() }
             })
             .collect()
+    }
+
+    #[test]
+    fn the_song_map_gives_memory_cues_after_the_downbeat_one() {
+        // beat from bar 1, a break at bar 17, the drop at 25, the beat ending at bar 41 (2 s a bar)
+        let map = crate::songmap::Map::from_parts(0.0, 2.0, vec![[16, 1, 9], [8, 0, 4], [16, 1, 9], [4, 0, 2]]);
+        let t = SourceTrack { duration_sec: 88, cues: Some(vec![rbl_anlz::cues::ExportCue { kind: 0, time_ms: 20, ..Default::default() }]), ..Default::default() };
+        let cues = map_cues_for(&t, Some(map.clone())).unwrap();
+        let got: Vec<(u32, u8, &str)> = cues.iter().map(|c| (c.time_ms, c.color_id, c.comment.as_str())).collect();
+        // (the beat coming in is the downbeat cue already there)
+        assert_eq!(got, [(32_000, 7, "Break"), (48_000, 2, "Main drop"), (80_000, 3, "Beat ends")]);
+        assert!(cues.iter().all(|c| c.kind == 0 && c.loop_time_ms.is_none()));
+        // a song shorter than its map (another edit): none past its end
+        let short = SourceTrack { duration_sec: 40, ..Default::default() };
+        assert_eq!(map_cues_for(&short, Some(map)).unwrap().iter().map(|c| c.time_ms).collect::<Vec<_>>(), [0, 32_000]);
+        // no map: none
+        assert!(map_cues_for(&SourceTrack::default(), None).is_none());
     }
 
     #[test]

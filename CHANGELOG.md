@@ -4,6 +4,29 @@ Each version's notes are shown in dubplate's update card before you install it.
 
 ## Not released yet
 
+- **Song maps.** dubplate now finds where each song's beat plays and where it stops: its intro,
+  its breakdowns, where the drops land and how long its outro gives you to mix out, in bars.
+  The song's panel shows it as a strip under the waveform and in words (click a bar to listen
+  from there), and the set sheet has a Map column ("in 16 · drop 73 · out 32"). Songs analysed
+  before this get their map when you analyse them again (BPM and key stay as they are; about a
+  second a song).
+- **Memory cues from the song map on rekordbox sticks.** Songs no DJ app has cued get memory
+  cues where the beat comes in (green), at each break (blue) and drop (red, the biggest one
+  named "Main drop"), and where the beat ends (orange), on the stick's beat grid. On by default;
+  Settings → Sticks turns it off. One you move or delete on a deck stays that way.
+- **Key at the tempo you'll play it.** In Set, give the tempo you play the set at (or a start
+  and end tempo for a set that speeds up), whether key lock is on, and your decks' tempo range.
+  Each song's Mix shows how far its tempo moves (red past your decks' range); with key lock off,
+  the key it sounds in there, so the key check is right. The set sheet shows the played BPM and
+  key. About 6% of tempo is a semitone, which is 7 steps round the Camelot wheel.
+- **The set's energy.** A line of each song's energy through the set, above the songs, and on
+  the set sheet: the hype your DJ app or puppi3's Track Analyzer gave it, else dubplate's own
+  reading (1 calm to 10 all out, fitted to puppi3's hype). The song's panel shows the reading
+  too.
+- **Clipped songs.** The Library has a Clipped count and filter, and the song's panel says how
+  often a song's sound is cut off at full scale (a loud master, or a file made louder than it
+  can go). For your information: it doesn't make a song Suspect.
+
 - **The guides have dubplate's new look.** The guides website and the guide in the Windows and Mac
   downloads now look like dubplate's page: Night by default, Day with the buttons beside the logo,
   the same fonts and the crescent mark. The one-page guide carries its fonts inside it, so it

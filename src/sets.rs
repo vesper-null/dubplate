@@ -205,6 +205,34 @@ pub struct MySet {
     pub at: u64,
     #[serde(default)]
     pub songs: Vec<SetSong>,
+    /// how it's played, when you said (Set's "Plays at")
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play: Option<Play>,
+}
+
+/// how a set is played: at a tempo (BPM, 0: each song at its own), the same throughout or going
+/// from `from` to `to` over the set; with the decks' key lock (Master Tempo) on or off; and their
+/// tempo range (± percent)
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Play {
+    #[serde(default)]
+    pub from: f32,
+    #[serde(default)]
+    pub to: f32,
+    #[serde(default)]
+    pub lock: bool,
+    #[serde(default)]
+    pub range: u8,
+}
+
+impl Play {
+    /// as the page sent it, within what decks and dance music do (a tempo of 40-300 or none, a
+    /// range of 4-100 %)
+    pub fn from_json(v: &Value) -> Option<Play> {
+        let bpm = |k: &str| v.get(k).and_then(Value::as_f64).filter(|b| (40.0..=300.0).contains(b)).map_or(0.0, |b| (b * 100.0).round() as f32 / 100.0);
+        let range = v.get("range").and_then(Value::as_u64).and_then(|r| u8::try_from(r).ok()).filter(|r| (4..=100).contains(r)).unwrap_or(10);
+        v.is_object().then(|| Play { from: bpm("from"), to: bpm("to"), lock: v.get("lock").and_then(Value::as_bool).unwrap_or(true), range })
+    }
 }
 
 /// at most this many songs in one set, and this long a name
@@ -294,8 +322,9 @@ pub fn mine_get(lib: &crate::library::Library, id: &str, dest: &str) -> Value {
     }
 }
 
-/// save a set built in Set: `id` empty (or a set deleted since) makes a new one. Returns its id
-pub fn mine_save(id: &str, name: &str, songs: Vec<SetSong>) -> Value {
+/// save a set built in Set: `id` empty (or a set deleted since) makes a new one; `play` None
+/// keeps how it's played as it was (Some(None): not said). Returns its id
+pub fn mine_save(id: &str, name: &str, songs: Vec<SetSong>, play: Option<Option<Play>>) -> Value {
     let _g = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut mine = match load_mine() {
         Ok(v) => v,
@@ -307,11 +336,14 @@ pub fn mine_save(id: &str, name: &str, songs: Vec<SetSong>) -> Value {
     let id = match mine.iter_mut().find(|m| !id.is_empty() && m.id == id) {
         Some(m) => {
             (m.name, m.at, m.songs) = (name, at, songs);
+            if let Some(p) = play {
+                m.play = p;
+            }
             m.id.clone()
         }
         None => {
             let id = new_id(&mine);
-            mine.push(MySet { id: id.clone(), name, at, songs });
+            mine.push(MySet { id: id.clone(), name, at, songs, play: play.flatten() });
             id
         }
     };
@@ -402,11 +434,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_set_keeps_its_playing_tempo_until_the_page_changes_it() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var("LOCALAPPDATA", tmp.path().join("app"));
+        let song = SetSong { path: "/m/1.mp3".into(), title: "T".into(), ..Default::default() };
+        let play = Play::from_json(&json!({"from": 140, "to": 150.556, "lock": false, "range": 16}));
+        assert_eq!(play, Some(Play { from: 140.0, to: 150.56, lock: false, range: 16 }));
+        let id = mine_save("", "Friday", vec![song.clone()], Some(play.clone()))["id"].as_str().unwrap().to_string();
+        let saved = || load_mine().unwrap().into_iter().find(|m| m.id == id).unwrap().play;
+        assert_eq!(saved(), play);
+        // the page sent none: kept; it sent null: gone
+        mine_save(&id, "Friday", vec![song.clone()], None);
+        assert_eq!(saved(), play);
+        mine_save(&id, "Friday", vec![song], Some(Play::from_json(&Value::Null)));
+        assert_eq!(saved(), None);
+    }
+
+    #[test]
+    fn a_playing_tempo_stays_within_what_decks_do() {
+        let none = Play { from: 0.0, to: 0.0, lock: true, range: 10 };
+        assert_eq!(Play::from_json(&json!({"from": 20, "to": "x", "range": 3})), Some(none.clone()));
+        assert_eq!(Play::from_json(&json!({"from": 301, "range": 300})), Some(none.clone()));
+        assert_eq!(Play::from_json(&json!({})), Some(none));
+        assert_eq!(Play::from_json(&json!(5)), None);
+    }
+
+    #[test]
     fn mixxx_gets_built_sets_first_and_a_copied_one_of_the_same_name_once() {
         let song = |p: &str| SetSong { path: p.into(), title: "T".into(), ..Default::default() };
         let mine = vec![
-            MySet { id: "a".into(), name: "Friday".into(), at: 2, songs: vec![song("/m/1.mp3"), song(""), song("/m/2.mp3")] },
-            MySet { id: "b".into(), name: "Nothing found".into(), at: 1, songs: vec![song("")] },
+            MySet { id: "a".into(), name: "Friday".into(), at: 2, songs: vec![song("/m/1.mp3"), song(""), song("/m/2.mp3")], play: None },
+            MySet { id: "b".into(), name: "Nothing found".into(), at: 1, songs: vec![song("")], play: None },
         ];
         let copied = vec![
             Set { name: "friday ".into(), dest: "/stick/Friday".into(), at: 3, songs: vec![song("/m/1.mp3")] },

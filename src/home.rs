@@ -1421,7 +1421,7 @@ mod tests {
         for k in ["music", "traktor_folder", "slskd_key", "update_auto", "home_key", "public_address", "extra_folders"] {
             assert!(local_key(k), "{k}");
         }
-        for k in ["analysis_range", "deck_settings", "acoustid_key", "buy", "downbeat_cue"] {
+        for k in ["analysis_range", "deck_settings", "acoustid_key", "buy", "downbeat_cue", "map_cues"] {
             assert!(!local_key(k), "{k}");
         }
     }

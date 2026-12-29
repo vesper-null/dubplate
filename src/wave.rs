@@ -51,8 +51,8 @@ impl Pole {
 const POLES: usize = 3;
 
 /// the three bands, each through its own filters, so a band never takes in another's sound the
-/// way subtracting one from another would
-struct Bands {
+/// way subtracting one from another would (the song map's are split elsewhere: crate::songmap)
+pub(crate) struct Bands {
     low: [Pole; POLES],
     mid_hp: [Pole; POLES],
     mid_lp: [Pole; POLES],
@@ -61,10 +61,14 @@ struct Bands {
 
 impl Bands {
     fn new(rate: f32) -> Bands {
-        let p = |hz| std::array::from_fn(|_| Pole::new(hz, rate));
-        Bands { low: p(LOW_HZ), mid_hp: p(LOW_HZ), mid_lp: p(HIGH_HZ), high: p(HIGH_HZ) }
+        Bands::split_at(rate, LOW_HZ, HIGH_HZ)
     }
-    fn run(&mut self, x: f32) -> [f32; 3] {
+    /// lows below `low` Hz, highs above `high`, mids between
+    pub(crate) fn split_at(rate: f32, low: f32, high: f32) -> Bands {
+        let p = |hz| std::array::from_fn(|_| Pole::new(hz, rate));
+        Bands { low: p(low), mid_hp: p(low), mid_lp: p(high), high: p(high) }
+    }
+    pub(crate) fn run(&mut self, x: f32) -> [f32; 3] {
         let low = |ps: &mut [Pole; POLES], x: f32| ps.iter_mut().fold(x, |v, p| p.low(v));
         let high = |ps: &mut [Pole; POLES], x: f32| ps.iter_mut().fold(x, |v, p| p.high(v));
         let m = high(&mut self.mid_hp, x);
@@ -280,9 +284,13 @@ pub fn view(path: &str, size: u64) -> Value {
         None => (Value::Null, Vec::new(), Value::Null),
     };
     drop(apps);
+    // its song map and energy, from its analysis (crate::songmap; none before it's analysed)
+    let facts = crate::analysis::facts_of(path);
+    let map = facts.as_ref().and_then(|f| f.map.clone());
+    let energy = facts.as_ref().and_then(|f| f.energy);
     match of(path) {
-        Ok(w) => json!({"secs": w.secs, "cols": COLS, "w": w.bands.iter().flatten().collect::<Vec<_>>(), "app": app, "cues": cue_list, "grid": grid}),
-        Err(e) => json!({"error": format!("dubplate {e}."), "app": app, "cues": cue_list, "grid": grid}),
+        Ok(w) => json!({"secs": w.secs, "cols": COLS, "w": w.bands.iter().flatten().collect::<Vec<_>>(), "app": app, "cues": cue_list, "grid": grid, "map": map, "energy": energy}),
+        Err(e) => json!({"error": format!("dubplate {e}."), "app": app, "cues": cue_list, "grid": grid, "map": map, "energy": energy}),
     }
 }
 

@@ -153,6 +153,16 @@ fn claim(ext: &str, kbps: u32) -> String {
     }
 }
 
+/// clipped stretches a minute (crate::songmap::Heard::clips) from which a song counts as clipped
+/// (the page says so from here too: CLIP_SOME), and heavily clipped (CLIP_HEAVY). Measured on 468
+/// of the author's songs: 1 in 8 is over 30 (loud masters: hardstyle, hyperpop), 1 in 20 over 300
+pub const CLIP_SOME: f32 = 30.0;
+
+/// is a song clipped (`clip`: as the analysis measured it, None: not measured)?
+pub fn clipped(clip: Option<f32>) -> bool {
+    clip.is_some_and(|c| c >= CLIP_SOME)
+}
+
 /// why a song may not sound as good as its file says, from its extension, bitrate and where its
 /// sound stops (as the analysis measured it); None when nothing's suspect or it wasn't measured
 pub fn suspect(ext: &str, kbps: u32, cut: Option<u32>) -> Option<String> {

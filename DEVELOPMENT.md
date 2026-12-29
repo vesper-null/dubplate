@@ -23,8 +23,9 @@ cargo build --release  # target/release/dubplate
     `enginedj.rs`; `puppi3.rs` (installing puppi3's Track Analyzer) and `puppi3data.rs` (its results).
   - The Library: `analysis.rs` (BPM, key, loudness, fingerprints; songs that fit; duplicates),
     `bpmfix.rs` (your BPM), `notes.rs`, `views.rs` (saved views), `wave.rs` (the panel's waveform),
-    `genres.rs` and `outside.rs` (online, when turned on), `tagedit.rs`, `lookup.rs` and
-    `coverart.rs` (Edit tags).
+    `songmap.rs` (the song map: beat and breaks in bars, drops, energy, clipping; read while the
+    analysis decodes), `genres.rs` and `outside.rs` (online, when turned on), `tagedit.rs`,
+    `lookup.rs` and `coverart.rs` (Edit tags).
   - Your data: `paths.rs` (the data and cache folders, `DATA_FILES`), `discover.rs` (settings),
     `changes.rs` (Recent changes and undo), `mydata.rs` (Save / Restore), `log.rs` (the problem
     report).
