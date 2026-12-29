@@ -911,6 +911,8 @@ pub struct Report {
     pub mp3_moved: usize,
     /// the stick's Engine DJ library, when one was written
     pub engine_library: Option<crate::enginestick::Written>,
+    /// songs on it only as spares, in the folder "<playlist> spares" (spare_playlists)
+    pub spares: usize,
     /// songs that kept the cue points and loops a deck saved on the stick (crate::deckcues)
     pub deck_cues: usize,
     /// songs whose note went on as their comment
@@ -948,6 +950,69 @@ fn stick_label(stick: &str) -> String {
 
 /// the playlist's id in the stick's record of where it came from: the same name each time, so
 /// sending "Friday" again replaces Friday and sending "Saturday" adds a playlist next to it
+/// a set's spares on the stick: a folder "<name> spares" holding a playlist for each set song
+/// that has some, "06 instead of <its title>", in the set's order. Each is known by its place
+/// in the set, so sending the set again replaces it; one the stick still has (`had`, the stick's
+/// playlists as "Folder / Name") for a place with no spares now is emptied ("11 no spares now"),
+/// not left as it was. Adds them to `out`; returns how many songs are only spares
+fn spare_playlists(
+    name: &str,
+    spares: &[SpareList],
+    track_at: &std::collections::HashMap<String, usize>,
+    in_set: &[usize],
+    had: &[String],
+    out: &mut Vec<SourcePlaylist>,
+) -> usize {
+    let folder = format!("{name} spares");
+    let folder_id = playlist_id(&folder);
+    let slot_id = |slot: usize| playlist_id(&format!("{folder}/{slot}"));
+    // the slots the stick had, from the names dubplate gives them under the folder ("06 instead
+    // of …", "06 no spares now", "06"): a playlist of your own in it isn't one
+    let under = format!("{} / ", folder.to_lowercase());
+    let old: Vec<usize> = had
+        .iter()
+        .filter_map(|p| p.to_lowercase().strip_prefix(&under).map(str::to_string))
+        .filter_map(|rest| {
+            let (digits, tail) = rest.split_once(' ').unwrap_or((rest.as_str(), ""));
+            let ours = tail.is_empty() || tail.starts_with("instead of ") || tail == "no spares now";
+            digits.parse::<usize>().ok().filter(|n| ours && (1..=crate::sets::MAX_SONGS).contains(n))
+        })
+        .collect();
+    let width = spares.iter().map(|l| l.slot).chain(old.iter().copied()).max().unwrap_or(0).to_string().len().max(2);
+    let mut kids = Vec::new();
+    let mut only = std::collections::BTreeSet::new();
+    let mut slots = std::collections::BTreeSet::new();
+    let mut lists: Vec<&SpareList> = spares.iter().filter(|l| l.slot > 0).collect();
+    lists.sort_by_key(|l| l.slot);
+    for l in lists {
+        let mut idx: Vec<usize> = Vec::new();
+        for s in &l.songs {
+            if let Some(&k) = track_at.get(&paths::normcase(&s.path)).filter(|k| !idx.contains(k)) {
+                idx.push(k);
+            }
+        }
+        if idx.is_empty() || !slots.insert(l.slot) {
+            continue;
+        }
+        only.extend(idx.iter().copied().filter(|k| !in_set.contains(k)));
+        let title = l.title.trim();
+        let name = if title.is_empty() { format!("{:0width$}", l.slot) } else { format!("{:0width$} instead of {title}", l.slot) };
+        kids.push(SourcePlaylist { id: slot_id(l.slot), name, parent_id: folder_id, track_indices: idx, ..Default::default() });
+    }
+    for k in old.into_iter().collect::<std::collections::BTreeSet<_>>() {
+        if !slots.contains(&k) {
+            kids.push(SourcePlaylist { id: slot_id(k), name: format!("{k:0width$} no spares now"), parent_id: folder_id, ..Default::default() });
+        }
+    }
+    if kids.is_empty() {
+        return 0;
+    }
+    kids.sort_by_key(|p| p.name.clone());
+    out.push(SourcePlaylist { id: folder_id, name: folder, folder: true, ..Default::default() });
+    out.extend(kids);
+    only.len()
+}
+
 fn playlist_id(name: &str) -> u64 {
     let d = sha1_smol::Sha1::from(name.to_lowercase()).digest().bytes();
     (u64::from_le_bytes(d[..8].try_into().unwrap()) & 0x7fff_ffff) | 1 // small and never 0
@@ -1138,6 +1203,32 @@ pub fn export_set_for(
     library: &[String],
     progress: &(dyn Fn(Progress) + Sync),
 ) -> Result<Report, String> {
+    export_set_with(stick, name, songs, None, convert, engine, library, progress)
+}
+
+/// the songs that can stand in for one of a set's songs (Set's spares), for the stick
+#[derive(Clone, Debug, Default)]
+pub struct SpareList {
+    /// the set song's place in the set, from 1
+    pub slot: usize,
+    /// its title, for the playlist's name
+    pub title: String,
+    pub songs: Vec<Song>,
+}
+
+/// export_set_for, with the set's spares in a folder beside its playlist (spare_playlists;
+/// none: the folder the stick has stays as it is)
+#[allow(clippy::too_many_arguments, reason = "export_set_for's, and the spares")]
+pub fn export_set_with(
+    stick: &str,
+    name: &str,
+    songs: &[Song],
+    spares: Option<&[SpareList]>,
+    convert: Option<CompatibilityFormat>,
+    engine: &str,
+    library: &[String],
+    progress: &(dyn Fn(Progress) + Sync),
+) -> Result<Report, String> {
     if !engine.is_empty() && engine != "off" && crate::enginestick::version_name(engine).is_none() {
         return Err(format!("dubplate doesn't know the Engine DJ version {engine}"));
     }
@@ -1151,7 +1242,10 @@ pub fn export_set_for(
     }
     // a song listed twice goes in once (the stick's library holds each file once)
     let mut seen = std::collections::HashSet::new();
-    let songs: Vec<&Song> = songs.iter().filter(|s| seen.insert(paths::normcase(&s.path))).collect();
+    let mut songs: Vec<&Song> = songs.iter().filter(|s| seen.insert(paths::normcase(&s.path))).collect();
+    // the set's songs in its order, then its spares (a spare that's in the set too is the set's)
+    let set_paths: Vec<String> = songs.iter().map(|s| paths::normcase(&s.path)).collect();
+    songs.extend(spares.unwrap_or_default().iter().flat_map(|l| &l.songs).filter(|s| seen.insert(paths::normcase(&s.path))));
     // analyse (or take the saved analysis), a few songs at a time
     let total = songs.len();
     // the DJ apps' collections (Settings → DJ apps): their beat grids, keys and cue points go on
@@ -1248,6 +1342,8 @@ pub fn export_set_for(
     let mut made = Vec::new();
     let (mut from_home, mut fetched, mut fetched_bytes, mut analysed_here) = (0, 0, 0u64, 0);
     let mut keys = Vec::new();
+    // each song's place in `tracks` (a song that can't be read has none)
+    let mut track_at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for (i, (song, r)) in songs.iter().zip(results.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).0).enumerate() {
         match r {
             Some(Ok((mut t, via))) => {
@@ -1283,6 +1379,7 @@ pub fn export_set_for(
                 }
                 keys.push(crate::home::song_key(&song.path));
                 made.push(mine);
+                track_at.insert(paths::normcase(&song.path), tracks.len());
                 tracks.push(t);
             }
             Some(Err(e)) => errors.push((song.path.clone(), e)),
@@ -1322,7 +1419,18 @@ pub fn export_set_for(
         }
     }
     let n = tracks.len();
-    let playlist = SourcePlaylist { id: playlist_id(name), name: name.to_string(), track_indices: (0..n).collect(), ..Default::default() };
+    let in_set: Vec<usize> = set_paths.iter().filter_map(|p| track_at.get(p).copied()).collect();
+    if in_set.is_empty() {
+        return Err("None of the set's songs could be read, so the stick wasn't changed.".into());
+    }
+    let mut playlists = vec![SourcePlaylist { id: playlist_id(name), name: name.to_string(), track_indices: in_set.clone(), ..Default::default() }];
+    let spare_songs = match spares {
+        None => 0,
+        Some(spares) => {
+            let had = crate::sticks::playlists(stick).map(|(p, _)| p.into_iter().map(|p| p.name).collect::<Vec<_>>()).unwrap_or_default();
+            spare_playlists(name, spares, &track_at, &in_set, &had, &mut playlists)
+        }
+    };
     let _lock = lock_stick(stick)?;
     settle(stick)?;
     song_ids(stick, &mut tracks, &keys)?;
@@ -1351,7 +1459,7 @@ pub fn export_set_for(
         }
         return Err(e);
     }
-    let result = rbl_export::export_with_options(Path::new(stick), &tracks, &[playlist], &[], &options, &mut |p| {
+    let result = rbl_export::export_with_options(Path::new(stick), &tracks, &playlists, &[], &options, &mut |p| {
         let (done, total) = songs_done(p);
         progress(Progress { stage: p.stage.to_string(), done, total, current: p.title.clone() })
     });
@@ -1450,6 +1558,7 @@ pub fn export_set_for(
         engine: with_engine,
         mp3_moved,
         engine_library,
+        spares: spare_songs,
         deck_cues: deck_cues.kept,
         noted,
         puppi3,
@@ -2758,6 +2867,62 @@ mod tests {
         assert!(copying.windows(2).all(|w| w[0] <= w[1]) && copying.first() == Some(&0), "{copying:?}");
         let last = seen.last().unwrap();
         assert_eq!((last.stage.as_str(), last.done, last.total), ("done", n, n));
+    }
+
+    /// Set's spares go in a folder beside the set's playlist, one playlist for each song they
+    /// stand in for; sent again with fewer, a place with none now is emptied, not left as it was
+    #[test]
+    fn spares_in_a_folder_by_place() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let songs = setup(tmp.path());
+        let stick = tmp.path().join("stick");
+        std::fs::create_dir_all(&stick).unwrap();
+        let st = stick.to_string_lossy().into_owned();
+        let list = |slot: usize, title: &str, with: &[&Song]| SpareList { slot, title: title.into(), songs: with.iter().map(|s| (*s).clone()).collect() };
+        let lists = || {
+            let (p, _) = crate::sticks::playlists(&st).unwrap();
+            p.into_iter().map(|p| (p.name, p.songs)).collect::<Vec<_>>()
+        };
+        // the third song stands in for the second; the second (in the set too) for the first
+        let spares = [list(2, "Second", &[&songs[2]]), list(1, "First", &[&songs[1], &songs[2]])];
+        let r = export_set_with(&st, "Friday", &songs[..2], Some(&spares), None, "", &[], &|_| {}).unwrap();
+        assert_eq!((r.tracks, r.spares), (3, 1), "{r:?}");
+        assert_eq!(
+            lists(),
+            vec![("Friday".into(), 2), ("Friday spares / 01 instead of First".into(), 2), ("Friday spares / 02 instead of Second".into(), 1)]
+        );
+        // again with spares for the first song only: the second's place is emptied
+        let r = export_set_with(&st, "Friday", &songs[..2], Some(&spares[1..]), None, "", &[], &|_| {}).unwrap();
+        assert_eq!(r.spares, 1, "{r:?}");
+        assert_eq!(
+            lists(),
+            vec![("Friday".into(), 2), ("Friday spares / 01 instead of First".into(), 2), ("Friday spares / 02 no spares now".into(), 0)]
+        );
+        // spares not sent: the folder stays as the stick has it; sent with none: every place emptied
+        let before = lists();
+        export_set_for(&st, "Friday", &songs[..2], None, "", &[], &|_| {}).unwrap();
+        assert_eq!(lists(), before);
+        export_set_with(&st, "Friday", &songs[..2], Some(&[]), None, "", &[], &|_| {}).unwrap();
+        assert_eq!(
+            lists(),
+            vec![("Friday".into(), 2), ("Friday spares / 01 no spares now".into(), 0), ("Friday spares / 02 no spares now".into(), 0)]
+        );
+    }
+
+    /// the places a stick's spares folder had are read from the names dubplate gives them only
+    #[test]
+    fn spare_places_from_the_names_dubplate_gives() {
+        let song = Song { path: "/m/x.wav".into(), artist: String::new(), title: "X".into(), album: String::new() };
+        let at: std::collections::HashMap<String, usize> = [(paths::normcase("/m/x.wav"), 0)].into();
+        let had = ["Friday spares / 01 instead of A", "Friday spares / 2024 bangers", "Friday spares / 07 no spares now", "Friday spares / 12", "Other / 03 instead of B", "Friday"]
+            .map(String::from);
+        let mut out = Vec::new();
+        let only = spare_playlists("Friday", &[SpareList { slot: 1, title: "A".into(), songs: vec![song] }], &at, &[], &had, &mut out);
+        assert_eq!(only, 1);
+        let names: Vec<(&str, bool, usize)> = out.iter().map(|p| (p.name.as_str(), p.folder, p.track_indices.len())).collect();
+        assert_eq!(names, vec![("Friday spares", true, 0), ("01 instead of A", false, 1), ("07 no spares now", false, 0), ("12 no spares now", false, 0)]);
+        assert!(out[1..].iter().all(|p| p.parent_id == out[0].id));
     }
 
     /// D: your BPM for a song gives the stick a grid at that tempo from the first downbeat heard

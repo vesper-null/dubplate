@@ -1295,21 +1295,22 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         "/api/sets/save" => {
             // dubplate open to the network: a file is kept only when it's in the library (the set
             // goes into the file Mixxx reads), as for copies
-            let songs = b
-                .get("songs")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|x| {
-                    let g = |k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-                    let p = g("path");
-                    let path = if p.is_empty() || ctx.local_only { p } else { library_file(ctx, &p).unwrap_or_default() };
-                    crate::sets::SetSong { guess: !path.is_empty() && x.get("guess").and_then(Value::as_bool).unwrap_or(false), path, artist: g("artist"), title: g("title"), album: g("album"), label: g("label") }
-                })
-                .collect();
-            // (how it's played: left as it was when the page doesn't say)
+            let file = |p: String| if p.is_empty() || ctx.local_only { p } else { library_file(ctx, &p).unwrap_or_default() };
+            let song = |x: &Value| {
+                let g = |k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+                let path = file(g("path"));
+                crate::sets::SetSong { guess: !path.is_empty() && x.get("guess").and_then(Value::as_bool).unwrap_or(false), path, artist: g("artist"), title: g("title"), album: g("album"), label: g("label") }
+            };
+            let songs = b.get("songs").and_then(Value::as_array).into_iter().flatten().map(song).collect();
+            // (how it's played, and its spares: left as they were when the page doesn't say)
             let play = b.get("play").map(crate::sets::Play::from_json);
-            crate::sets::mine_save(s(b, "id"), s(b, "name"), songs, play)
+            let spares = b.get("spares").and_then(Value::as_object).map(|o| {
+                o.iter()
+                    .take(crate::sets::MAX_SONGS)
+                    .map(|(k, v)| (file(k.trim().to_string()), v.as_array().into_iter().flatten().take(crate::sets::MAX_SPARES).map(song).collect()))
+                    .collect()
+            });
+            crate::sets::mine_save_with(s(b, "id"), s(b, "name"), songs, play, spares)
         }
         "/api/settings" => match save_settings(lib, b) {
             Ok(()) => settings_view(ctx),
@@ -3429,30 +3430,40 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         let f = paths::abspath(&paths::expanduser(f));
         crate::sticks::folder_songs(&f, 5000).into_iter().map(|src| json!({"src": src, "rel": paths::relpath(&src, &f)})).collect()
     });
-    let songs: Vec<rekordbox::Song> = folder_items
-        .as_ref()
-        .or(b.get("items").and_then(Value::as_array))
-        .map(|a| {
-            a.iter()
-                .filter_map(|it| {
-                    let src = it.get("src")?.as_str()?.to_string();
-                    // on a guest, a song of the music folder it doesn't have comes from the home
-                    let at_home = guest && !paths::isfile(&src) && crate::home::song_token(&src).is_some();
-                    let src = if at_home || ctx.local_only { Some(src) } else { library_file(ctx, &src) };
-                    let src = src.filter(|s| at_home || paths::isfile(s))?;
-                    let rel = it.get("rel").and_then(Value::as_str).unwrap_or_else(|| paths::basename(&src)).to_string();
-                    // dubplate's reading of the file name, for songs without tags
-                    let t = crate::library::parse_track(src.clone(), rel, 0);
-                    Some(rekordbox::Song { path: src, artist: t.artist, title: t.title, album: t.album })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let item = |it: &Value| {
+        let src = it.get("src")?.as_str()?.to_string();
+        // on a guest, a song of the music folder it doesn't have comes from the home
+        let at_home = guest && !paths::isfile(&src) && crate::home::song_token(&src).is_some();
+        let src = if at_home || ctx.local_only { Some(src) } else { library_file(ctx, &src) };
+        let src = src.filter(|s| at_home || paths::isfile(s))?;
+        let rel = it.get("rel").and_then(Value::as_str).unwrap_or_else(|| paths::basename(&src)).to_string();
+        // dubplate's reading of the file name, for songs without tags
+        let t = crate::library::parse_track(src.clone(), rel, 0);
+        Some(rekordbox::Song { path: src, artist: t.artist, title: t.title, album: t.album })
+    };
+    let songs: Vec<rekordbox::Song> =
+        folder_items.as_ref().or(b.get("items").and_then(Value::as_array)).map(|a| a.iter().filter_map(item).collect()).unwrap_or_default();
+    // Set's spares, in a folder beside the playlist (rekordbox::spare_playlists); not for a
+    // folder. Sent with none: the ones the stick has are emptied; not sent: left as they are
+    let spares: Option<Vec<rekordbox::SpareList>> = b.get("spares").and_then(Value::as_array).filter(|_| folder_items.is_none()).map(|a| {
+        a.iter()
+            .filter_map(|l| {
+                let slot = usize::try_from(l.get("slot")?.as_u64()?).ok().filter(|n| (1..=crate::sets::MAX_SONGS).contains(n))?;
+                let title = l.get("title").and_then(Value::as_str).unwrap_or("").chars().take(80).collect();
+                let songs: Vec<rekordbox::Song> = l.get("items")?.as_array()?.iter().take(8).filter_map(item).collect();
+                (!songs.is_empty()).then_some(rekordbox::SpareList { slot, title, songs })
+            })
+            .collect()
+    });
     if songs.is_empty() {
         return json!({"error": if folder_items.is_some() { "There are no songs in that folder." } else { "Nothing selected to put on the stick." }});
     }
     // clearly too big for the stick: said now, not after the analysis (rbxport checks exactly later)
-    let need = rekordbox::least_space(&stick, &songs, s(b, "convert") == "mp3");
+    // (a song goes on once, however many songs it's a spare for)
+    let mut once = std::collections::HashSet::new();
+    let all: Vec<rekordbox::Song> =
+        songs.iter().chain(spares.iter().flatten().flat_map(|l| &l.songs)).filter(|s| once.insert(paths::normcase(&s.path))).cloned().collect();
+    let need = rekordbox::least_space(&stick, &all, s(b, "convert") == "mp3");
     let free = free_space(&stick);
     if need > free {
         return json!({"error": format!("Not enough space on the stick: these songs need at least {}, it has {} free.", human(need), human(free))});
@@ -3471,10 +3482,10 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
         let mut jobs = RB_JOBS.lock().unwrap();
         // finished jobs are kept a while (another tab may still be showing one)
         jobs.retain(|_, j| !j.finished || j.started.elapsed().as_secs() < 3600);
-        jobs.insert(id.clone(), RbJob { started: std::time::Instant::now(), stick: stick.clone(), name: s(b, "name").to_string(), progress: rekordbox::Progress { stage: "starting".into(), total: songs.len(), ..Default::default() }, songs: songs.len(), finished: false, error: None, report: None });
+        jobs.insert(id.clone(), RbJob { started: std::time::Instant::now(), stick: stick.clone(), name: s(b, "name").to_string(), progress: rekordbox::Progress { stage: "starting".into(), total: all.len(), ..Default::default() }, songs: songs.len(), finished: false, error: None, report: None });
     }
     let jid = id.clone();
-    let count = songs.len();
+    let count = all.len();
     let ticks = b.get("ticks").cloned().unwrap_or(Value::Null);
     let lib = ctx.lib.clone();
     std::thread::spawn(move || {
@@ -3491,7 +3502,7 @@ fn start_rekordbox(ctx: &Ctx, b: &Value) -> Value {
             }
         };
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            rekordbox::export_set_for(&stick, &name, &songs, convert, &engine, &library, &|p| set(&|j| j.progress = p.clone()))
+            rekordbox::export_set_with(&stick, &name, &songs, spares.as_deref(), convert, &engine, &library, &|p| set(&|j| j.progress = p.clone()))
         }))
         .unwrap_or_else(|_| Err("dubplate hit a bug writing the stick. If it had a library, it was backed up first (see Backups below).".into()));
         // Recent changes, and Undo: the backup made just before (a stick that had no library has none)

@@ -542,6 +542,14 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 .mixbar .ph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--neon);pointer-events:none}
 .mixbar .ax{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--mute)}
 .mix .hm{padding:0 4px 0 0;font-size:13px}
+.sprow{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;margin:0 0 8px;font-size:13px}
+.spl{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;margin-top:3px;font-size:12.5px;color:var(--mute)}
+.spl .spk{font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.spc{display:inline-flex;align-items:center;gap:2px;max-width:100%;color:var(--ink)}
+.spc a{cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:30ch}.spc a:hover{text-decoration:underline}
+.spc .play{padding:0 3px 0 0;font-size:12px}.spc .dot{margin-right:4px}
+.spl .mini{opacity:.45;border:none;background:none;padding:0 3px}.spl .mini:hover,.spl .mini:focus-visible{opacity:1}
+.spu{color:var(--ok);font-weight:700;margin-left:2px}
 .playrow{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap;margin:4px 0 8px;font-size:13px}
 .playrow input[type=number]{width:72px}.playrow .seg{display:inline-flex}.playrow .seg button{flex:none;padding:3px 9px;font-size:12.5px}
 .shape{position:relative;margin:0 0 10px}.shape svg{display:block;width:100%;height:118px;overflow:visible}
@@ -570,7 +578,7 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 .setbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .setbar .fchips{margin:0}.setbar .sp{flex:1}
 #filterinfo{margin:-2px 0 8px}#filterinfo:empty{display:none}
-.fc .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--line)}
+.fc .dot,.mix .dot,.spl .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--line)}
 .dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.alt{background:var(--alt)}.dot.bad{background:var(--bad)}
 #setname{max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fline{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
@@ -716,6 +724,7 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
        <span class="seg" role="group" aria-label="Key lock on the decks"><button type="button" data-lock="1" title="Key lock (Master Tempo) on: a song keeps its key at any tempo">Key lock on</button><button type="button" data-lock="0" title="Key lock off: a song played faster sounds higher, about a semitone for every 6%">Key lock off</button></span>
        <label for="pa_range">Tempo range</label><select id="pa_range" title="The tempo range set on your decks: a song that needs more than that can't reach the set's tempo"><option value="6">±6%</option><option value="10">±10%</option><option value="16">±16%</option><option value="100">Wide</option></select>
        <button type="button" class="tip" data-tip="How you play the set, for the Mix column and the set sheet. With a tempo, every song plays at it: the column shows how far each one's tempo moves and, with key lock off, the key it sounds in there (a song pushed from 124 to 145 BPM goes up almost 3 semitones: 8A sounds as 3A). Without one, each song plays at its own tempo and the next is brought to it for the mix; with key lock off its key moves with it. Saved with the set.">?</button></div>
+      <div class="sprow hidden" id="sprow"></div>
       <div class="shape hidden" id="setshape"></div>
       <div class="mixbar hidden" id="mixbar" aria-live="polite"></div>
       <div id="soulbar" class="hidden"><button class="primary" id="souldl"></button><span class="small" id="soulmsg"></span></div>
@@ -1237,7 +1246,7 @@ const genreChip=g=>g?` <span class="genre" title="${esc(g)}">${esc(g)}</span>`:'
 const PLAY={path:null,state:''};
 function syncPlay(){$$('.play[data-play],.play[data-mixplay]').forEach(b=>{const on=!!PLAY.state&&(b.dataset.play||b.dataset.mixplay)===PLAY.path,lab=on?(PLAY.state==='loading'?'…':'❚❚'):'▶';
  const t=b.dataset.label?lab+' '+b.dataset.label:lab;if(b.textContent!==t)b.textContent=t;b.classList.toggle('on',on);
- b.title=on?(PLAY.state==='loading'?(b.dataset.mixplay?'Making the mix… (press to stop)':'Loading… (press to stop)'):'Stop'):b.dataset.mixplay?'Hear the mix into this song from the one before':'Listen'});waveTick();mixTick()}
+ b.title=on?(PLAY.state==='loading'?(b.dataset.mixplay?'Making the mix… (press to stop)':'Loading… (press to stop)'):'Stop'):b.dataset.tt||(b.dataset.mixplay?'Hear the mix into this song from the one before':'Listen')});waveTick();mixTick()}
 function playToggle(t){const au=$('#audio'),p=t.dataset.play;
  if(PLAY.path===p&&PLAY.state){PLAY.state='';au.pause();syncPlay();return}
  PLAY.path=p;PLAY.state='loading';syncPlay();au.src='/api/play?path='+encodeURIComponent(p);
@@ -1474,6 +1483,7 @@ async function match(req,keep){const fresh=req!==window.LAST,selAt=RESULTS.index
  const sug=old.filter(o=>o.row==='s');let sugM={};
  if(sug.length){try{sugM=await api('/api/match',{songs:sug.map(o=>o.ask),prefer:$('#prefer').value})}catch(e){}}const sugRes=sugM.results||[];
  RESULTS=res.results.map((r,i)=>{const o=old[i],same=o&&o.label===r.label&&o.file&&r.file&&o.file.path===r.file.path;return {...r,checked:same?o.checked:r.status==='found'||r.status==='guess'}});
+ if(again)RESULTS.forEach((r,i)=>{const o=old[i];if(o&&o.label===r.label&&o.file&&r.file)spareRekey(o.file.path,r.file.path)});
  FACTS=res.facts||{};DJ=res.dj||{};
  if(again){const moved={};old.forEach((o,oi)=>{if(o.row==='+'&&!RESULTS.some(r=>r.file&&r.file.path===o.file.path)){moved[oi]=RESULTS.length;RESULTS.push(o);if(o.fact)FACTS[o.file.path]=o.fact;if(o.dj)DJ[o.file.path]=o.dj}
   else if(o.row==='s'){const n=sugRes[sug.indexOf(o)];moved[oi]=RESULTS.length;RESULTS.push(n?{...n,row:'s',checked:n.file&&o.file&&n.file.path===o.file.path?o.checked:n.status==='found'||n.status==='guess'}:o)}});
@@ -1482,11 +1492,11 @@ async function match(req,keep){const fresh=req!==window.LAST,selAt=RESULTS.index
   for(const M of [SOUL,WORDS]){const was={...M};for(const k in M)if(+k>=res.results.length)delete M[k];for(const [oi,ni] of Object.entries(moved))if(was[oi])M[ni]=was[oi]}}
  else{FILTER=null;resetFits()}
  // a list loaded is a set of its own (saved at once); the same set looked for again keeps its place
- if(fresh){setSwitch();setId(req.setid);MS.gone=null;MS.play=req.play||null}else{MS.undo=[];MS.sel=RESULTS[selAt]||null}
+ if(fresh){setSwitch();setId(req.setid);MS.gone=null;MS.play=req.play||null;MS.spares=req.spares||{}}else{MS.undo=[];MS.sel=RESULTS[selAt]||null}
  MS.lname=LISTNAME;
  PASTEOPEN=false;$('#pastebox').classList.add('hidden');if(!again)skipTraktor();setHead();render();
  if(!again){$('#done').innerHTML='';$('#progress').classList.add('hidden')}render();checkCopied();
- if(fresh&&!req.setid)setSave(true);else if(fresh)store.set('openset',req.setid);else setSave()}
+ if(fresh&&!req.setid)setSave(true);else if(fresh)store.set('openset',req.setid);else setSave();spareLoad()}
 
 // ---- Set: the song list
 // a choice can be remembered for rows dubplate read an artist and a title from
@@ -1495,7 +1505,7 @@ const canPick=r=>!!(r.ask&&r.ask.artist&&r.ask.title)&&r.row!=='+';
 let PICKQ=Promise.resolve();
 const savePick=(ask,path)=>PICKQ=PICKQ.catch(()=>{}).then(()=>api('/api/pick',{ask,path})).catch(()=>({error:'dubplate didn\'t answer.'}));
 // the user chose this file for the row: use it now, and remember it for every later match
-async function choose(r,f){r.file=f;r.alternatives=r.alternatives.filter(a=>a.path!==f.path);r.status='found';r.checked=true;r.picked=canPick(r);r.note=r.picked?'your choice':'you picked this';render();
+async function choose(r,f){spareRekey(r.file&&r.file.path,f.path);r.file=f;r.alternatives=r.alternatives.filter(a=>a.path!==f.path);r.status='found';r.checked=true;r.picked=canPick(r);r.note=r.picked?'your choice':'you picked this';render();
  if(setOpen()){window.LAST=window.PREV={songs:setList()};setSave()}
  if(!r.picked)return;const res=await savePick(r.ask,f.path);
  if(res.error&&r.file===f){r.picked=false;r.note='you picked this (not remembered: '+res.error+')';render()}}
@@ -1572,7 +1582,7 @@ const inTraktor=r=>$('#skip_traktor').checked&&r.in_traktor&&!r.copied;
 const there=r=>r.copied||inTraktor(r);
 const shown=r=>FILTER==='copied'?r.copied:FILTER==='traktor'?inTraktor(r):FILTER==='look'?r.status!=='found':(!(HIDE&&there(r))&&(!FILTER||r.status===FILTER));
 function skipTraktor(){const on=$('#skip_traktor').checked;RESULTS.forEach(r=>{if(r.in_traktor&&!r.copied&&r.file)r.checked=!on&&(r.status==='found'||r.status==='guess')});if(FILTER==='traktor'&&!on)FILTER=null}
-function render(){outDraw();
+function render(){outDraw();spareBar();
  $('#traktoropt').classList.toggle('hidden',!RESULTS.some(r=>r.in_traktor));
  const apps=[...new Set(RESULTS.filter(r=>r.in_traktor).map(r=>r.in_app||'Traktor'))].sort().reverse();const appsTxt=apps.join(' or ')||'Traktor';$('#skipapps').textContent=appsTxt;
  const c={found:0,guess:0,version:0,missing:0,copied:0,traktor:0};RESULTS.forEach(r=>{c[r.status]++;if(r.copied)c.copied++;else if(inTraktor(r))c.traktor++});
@@ -1590,7 +1600,7 @@ function render(){outDraw();
   (hiddenNow?` ${plural(hiddenNow,'song')} already there ${hiddenNow===1?'is':'are'} hidden.`:'');
  const rows=RESULTS.map((r,i)=>[r,i]).filter(([r])=>shown(r)),T=setTimes();
  if(!rows.length&&!FILTER&&hiddenNow)$('#filterinfo').textContent=c.traktor?(c.copied?`Everything found is already in this folder or in ${appsTxt}. 🎉`:`${appsTxt} already has everything found. 🎉`):`Everything found is already in this folder. 🎉`;
- patchRows($('#tbody'),rows.map(([r,i])=>[String(i),`<tr data-i="${i}" class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small num"><span class="grip" draggable="true" title="Drag to move it (or pick it and press Alt+↑ ↓)">⋮⋮</span>${r.row==='s'||r.outside?'<span title="Suggested: not in your library">↗</span> ':''}${i+1}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}</td><td>${mixCell(i)}</td><td class="c-en">${energyCell(i)}</td><td class="small">${startCell(T.at[i])}</td><td><button type="button" class="rm" data-rm="${i}" title="Take it out of the set (Ctrl+Z puts it back)" aria-label="Take it out of the set">✕</button></td></tr>`]));
+ patchRows($('#tbody'),rows.map(([r,i])=>[String(i),`<tr data-i="${i}" class="${r.status}${there(r)?' there':''}"><td><input type="checkbox" data-c="${i}" ${r.checked?'checked':''} ${r.file?'':'disabled'} aria-label="Copy this song"></td><td class="small num"><span class="grip" draggable="true" title="Drag to move it (or pick it and press Alt+↑ ↓)">⋮⋮</span>${r.row==='s'||r.outside?'<span title="Suggested: not in your library">↗</span> ':''}${i+1}</td><td>${esc(r.label)}</td><td>${fileCell(r,i)}${spareLine(i)}</td><td>${mixCell(i)}</td><td class="c-en">${energyCell(i)}</td><td class="small">${startCell(T.at[i])}</td><td><button type="button" class="rm" data-rm="${i}" title="Take it out of the set (Ctrl+Z puts it back)" aria-label="Take it out of the set">✕</button></td></tr>`]));
  if(!RESULTS.length&&MS.id)$('#tbody').innerHTML=`<tr class="emptyrow"><td colspan="8">This set is empty. Add songs with the box above, with <b>＋ Add to the set</b> in a song's panel (in the Library too), or paste a list.</td></tr>`;
  setSelDraw();
  const sel=RESULTS.filter(r=>r.checked&&r.file);const bytes=sel.reduce((a,r)=>a+(r.file.size||0),0);
@@ -1661,6 +1671,10 @@ $('#tbody').onclick=async e=>{const t=e.target,d=t.dataset;
   else findOnSoulseek([i]);render();return}
  if(d.play){playToggle(t);return}
  if(d.mixgo){mixHear(+d.mixgo);return}
+ if(d.spmix){const [i,k]=d.spmix.split(':').map(Number),s=sparesOf(i)[k];if(s)mixHear(i,null,s.path);return}
+ if(d.sprm){const [i,k]=d.sprm.split(':').map(Number);spareRemove(i,k);return}
+ if(d.spmore!=null){spareFind(+d.spmore);return}
+ {const so=t.closest('[data-spopen]');if(so){openSongByPath(so.dataset.spopen);return}}
  if(d.s!=null){const r=RESULTS[d.i];r.alternatives=r.suggestions.filter((_,k)=>k!=d.s);choose(r,r.suggestions[d.s]);return}
  if(d.keep!=null){const r=RESULTS[d.keep];if(r&&r.file)choose(r,r.file);return}
  if(d.forget!=null){const r=RESULTS[d.forget];if(!r)return;t.textContent='Forgetting…';
@@ -1685,8 +1699,10 @@ $('#dlmissing').onclick=()=>{const rows=[['Row','Song','Problem','What your libr
 // ---- Set as a set builder: Your sets (saved as you go, and in the file Mixxx reads), songs added
 // from the box, a song's panel or the songs that fit, moved by dragging or Alt+↑ ↓, taken out with ✕,
 // Ctrl+Z. Each song shows how it mixes from the one before and when it starts.
-const MS={id:null,ids:new Map(),lname:'',key:0,list:null,listing:null,sel:null,undo:[],t:0,p:Promise.resolve(),drag:null,gone:null,addrows:[],addk:0,addn:0,addt:0,confirm:false};
+const MS={id:null,ids:new Map(),lname:'',key:0,list:null,listing:null,sel:null,undo:[],spares:{},t:0,p:Promise.resolve(),drag:null,gone:null,addrows:[],addk:0,addn:0,addt:0,confirm:false};
 const setOpen=()=>RESULTS.length>0||MS.id!=null;
+// spares (below): what the page knows of each (its tempo, key, energy), and Find spares' state
+const SPF={},SP={busy:false,msg:'',none:new Set(),seen:{}};
 // the set as saved: each song's file when it's found (or a best guess, ticked like one), else its name
 // to look for (an other version only isn't taken for the song). byName: only
 // the files picked by hand or added as files (Prefer then chooses the others again)
@@ -1695,13 +1711,13 @@ function setList(byName){return RESULTS.map(r=>{const a=r.ask||{},f=r.file,artis
  return {path:keep?f.path:'',guess:keep&&r.status==='guess',artist,title,album:a.album||(f&&f.album)||'',label:r.label&&r.label!==[artist,title].filter(Boolean).join(' - ')?r.label:''}})}
 // saves go one after another; one for a set opened since goes to that set's id
 function setSave(now){clearTimeout(MS.t);MS.t=0;if(!setOpen())return;
- const go=()=>{MS.t=0;const b={key:MS.key,name:MS.lname||LISTNAME,songs:setList(),play:MS.play||null};MS.p=MS.p.then(()=>saveOne(b))};if(now)go();else MS.t=setTimeout(go,600)}
+ const go=()=>{MS.t=0;const b={key:MS.key,name:MS.lname||LISTNAME,songs:setList(),play:MS.play||null,spares:spareSaved()};MS.p=MS.p.then(()=>saveOne(b))};if(now)go();else MS.t=setTimeout(go,600)}
 async function saveOne(b){const id=MS.ids.get(b.key)||'';let r;
- try{r=await api('/api/sets/save',{id,name:b.name,songs:b.songs,play:b.play})}catch(e){r={error:'dubplate didn\'t answer, so your last change to the set isn\'t saved.'}}
+ try{r=await api('/api/sets/save',{id,name:b.name,songs:b.songs,play:b.play,spares:b.spares})}catch(e){r={error:'dubplate didn\'t answer, so your last change to the set isn\'t saved.'}}
  if(r.id)MS.ids.set(b.key,r.id);if(b.key===MS.key&&r.id){MS.id=r.id;store.set('openset',r.id)}
  if(r.error)$('#loaderr').textContent=r.error;MS.list=null}
 // a different set from now on (its own undo, no song picked)
-function setSwitch(){MS.key++;MS.undo=[];MS.sel=null;MS.confirm=false}
+function setSwitch(){MS.key++;MS.undo=[];MS.sel=null;MS.confirm=false;MS.spares={};SP.none.clear();SP.seen={};SP.msg=''}
 // the open set's id (kept per set, so a save still on its way goes to the set it was made for) and name
 function setId(id){MS.id=id||null;if(id)MS.ids.set(MS.key,id)}
 function setName(n){LISTNAME=n;MS.lname=n}
@@ -1712,10 +1728,10 @@ function setClear(){setSwitch();setId(null);MS.play=null;RESULTS=[];FACTS={};DJ=
 const SOULBY=new WeakMap(),WORDSBY=new WeakMap();
 function soulHold(){RESULTS.forEach((r,i)=>{SOULBY.delete(r);WORDSBY.delete(r);if(SOUL[i])SOULBY.set(r,SOUL[i]);if(WORDS[i])WORDSBY.set(r,WORDS[i])})}
 function soulBack(){for(const k in SOUL)delete SOUL[k];for(const k in WORDS)delete WORDS[k];RESULTS.forEach((r,i)=>{if(SOULBY.has(r))SOUL[i]=SOULBY.get(r);if(WORDSBY.has(r))WORDS[i]=WORDSBY.get(r)})}
-function setEdit(what,fn){soulHold();MS.undo.push({rows:RESULTS.slice(),what});if(MS.undo.length>100)MS.undo.shift();fn();setEdited()}
+function setEdit(what,fn){soulHold();MS.undo.push({rows:RESULTS.slice(),what,spares:MS.spares});if(MS.undo.length>100)MS.undo.shift();fn();setEdited()}
 function setEdited(){soulBack();RESULTS.forEach((r,i)=>{r.row=i+1});LASTTICK=null;if(MS.sel&&!RESULTS.includes(MS.sel))MS.sel=null;
  window.LAST=window.PREV={songs:setList()};setHead();render();setSave()}
-function setUndo(){const u=MS.undo.pop();if(!u)return;soulHold();RESULTS=u.rows;setEdited()}
+function setUndo(){const u=MS.undo.pop();if(!u)return;soulHold();RESULTS=u.rows;if(u.spares)MS.spares=u.spares;setEdited()}
 // songs into the set by their files: at `at`, else after the song picked in the set, else at the end.
 // No set open: a new one. Returns how many went in
 async function setAdd(paths,at){paths=[...new Set(paths)].filter(p=>p&&!RESULTS.some(r=>r.file&&r.file.path===p));if(!paths.length)return 0;
@@ -1760,7 +1776,7 @@ const centsTxt=c=>Math.abs(c)<10?'':`, ${Math.abs(c)} cents ${c>0?'sharp':'flat'
 // they sound when played (see Plays at)
 function camStep(a,b){const A=/^(1[0-2]|[1-9])([AB])$/.exec(a||''),B=/^(1[0-2]|[1-9])([AB])$/.exec(b||'');if(!A||!B)return null;
  const d=Math.min((+A[1]-+B[1]+12)%12,(+B[1]-+A[1]+12)%12);return A[2]===B[2]?(d===0?0:d===1?1:d===2?2:3):(d===0?1:d===1?2:3)}
-function mixInfo(i){const B=RESULTS[i],A=i?RESULTS[i-1]:null,fb=B&&B.file&&FACTS[B.file.path],fa=A&&A.file&&FACTS[A.file.path];
+function mixInfo(i,o){o=o||{};const B=RESULTS[i],A=i?RESULTS[i-1]:null,fb=o.fb||B&&B.file&&FACTS[B.file.path],fa=o.fa||A&&A.file&&FACTS[A.file.path];
  const P=playOf(),T=setTimes(),tb=playedBpm(i,T),known=!!(fa&&fa.bpm),na=f=>!f?'A song that isn\'t found has no BPM or key':'Not analysed yet: analyse your library in the Library view to see how they mix';
  // the first song: only with the set's tempo (how far it moves to get there)
  if(!i&&!tb)return null;
@@ -1815,16 +1831,20 @@ function shapeSvg(W,print){const D=shapeData(),H=118,L=24,R=8,Tp=8,B=18,n=D.pts.
  return `<svg viewBox="0 0 ${W} ${H}" ${print?`width="100%" height="${H}"`:''} aria-hidden="true">${g}<path ${c('wash')} d="${wash}" ${col?`fill="${col.acc}" fill-opacity=".1"`:''}/><path ${c('ln')} d="${path}" ${col?`fill="none" stroke="${col.acc}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`:''}/>${dots}${print?'':`<line class="xh hidden" y1="${Tp}" y2="${H-B}"/>`}</svg>`}
 // songs in the set analysed before song maps (no peaks reading either, which every analysis since has)
 function setStale(){return RESULTS.filter(r=>{const f=r.file&&FACTS[r.file.path];return f&&f.bpm&&f.clip==null}).map(r=>r.file.path)}
-async function setReana(b){const paths=setStale();if(!paths.length)return;b.disabled=true;b.textContent='Starting…';
+// (and its spares: ▶ mix needs their maps too)
+const spareStale=()=>[...new Set(RESULTS.flatMap((_,i)=>sparesOf(i).map(s=>s.path)))].filter(p=>{const f=SPF[p];return f&&f.bpm&&f.clip==null});
+async function setReana(b){const sp=new Set(spareStale()),paths=[...setStale(),...sp];if(!paths.length)return;b.disabled=true;b.textContent='Starting…';
  let s;try{s=await api('/api/analysis/start',{paths,scope:'set songs'})}catch(e){s={error:'dubplate didn\'t answer.'}}
  if(s.error){b.outerHTML=`<span style="color:var(--bad)">${esc(s.error)}</span>`;return}
  MS.reana=true;shapeDraw();
  // when it's done, their map and energy come in
  const wait=async()=>{let j;try{j=await api('/api/analysis/library',{limit:0})}catch(e){}if(!j||j.job&&j.job.running){setTimeout(wait,4000);return}
-  let r;try{r=await api('/api/match',{songs:paths.map(p=>({path:p})),prefer:$('#prefer').value})}catch(e){r={}}MS.reana=false;Object.assign(FACTS,r.facts||{});render()};
+  let r;try{r=await api('/api/match',{songs:paths.map(p=>({path:p})),prefer:$('#prefer').value})}catch(e){r={}}MS.reana=false;
+  for(const [k,f] of Object.entries(r.facts||{}))if(sp.has(k))SPF[k]={...SPF[k],...f};else FACTS[k]=f;render()};
  setTimeout(wait,4000)}
-function shapeDraw(){const el=$('#setshape');if(!el)return;const W=Math.max(320,el.clientWidth||700),svg=setOpen()?shapeSvg(W):'',old=setOpen()?setStale().length:0;
- const note=!old?'':`<div class="small shnote">${MS.reana?`Analysing ${plural(old,'song')} again…`:`${plural(old,'song')} in the set ${old===1?'was':'were'} analysed before song maps: no map or energy reading for ${old===1?'it':'them'} yet. <button type="button" class="mini" data-setreana>Analyse ${old===1?'it':'them'} again</button>`}</div>`;
+function shapeDraw(){const el=$('#setshape');if(!el)return;const W=Math.max(320,el.clientWidth||700),svg=setOpen()?shapeSvg(W):'',old=setOpen()?setStale().length:0,sp=setOpen()?spareStale().length:0,all=old+sp;
+ const note=!all?'':`<div class="small shnote">${MS.reana?`Analysing ${plural(all,'song')} again…`:old?`${plural(old,'song')} in the set${sp?` and ${plural(sp,'spare')}`:''} ${all===1?'was':'were'} analysed before song maps: no map or energy reading for ${all===1?'it':'them'} yet. <button type="button" class="mini" data-setreana>Analyse ${all===1?'it':'them'} again</button>`
+  :`${plural(sp,'spare')} ${sp===1?'was':'were'} analysed before song maps: ▶ mix can't play into ${sp===1?'it':'them'} yet. <button type="button" class="mini" data-setreana>Analyse ${sp===1?'it':'them'} again</button>`}</div>`;
  if(!svg&&!note){el.classList.add('hidden');el.innerHTML='';return}
  if(!svg){el.innerHTML=note;el.classList.remove('hidden');return}
  const D=shapeData(),mine=D.pts.some(p=>p.e&&p.e.mine),theirs=D.pts.some(p=>p.e&&!p.e.mine);
@@ -1858,16 +1878,17 @@ function mixCell(i){const m=mixInfo(i);if(!m)return '';if(m.na)return `<span cla
 // song before, this one in on its first beat so that the song before's beat ends where the mix
 // does, the lows swapped halfway, a few bars of this one. The bar over the set's table shows it
 // as two lanes; a click on them listens from there
-const MIX={key:'',i:-1,bars:0,plan:null,err:'',asked:null};let MIXRAF=0;
+const MIX={key:'',i:-1,sp:'',bars:0,plan:null,err:'',asked:null};let MIXRAF=0;
 const mixKey=(A,B)=>'mix:'+A.file.path+'\n'+B.file.path;
-function mixPair(i){const A=RESULTS[i-1],B=RESULTS[i];return A&&B&&A.file&&B.file&&FACTS[A.file.path]&&FACTS[B.file.path]?[A,B]:null}
-async function mixHear(i,bars){const pr=mixPair(i);if(!pr)return;const key=mixKey(...pr),au=$('#audio');
+// (sp: a spare of song i, in its place)
+function mixPair(i,sp){const A=RESULTS[i-1],B=sp?sparesOf(i).some(s=>s.path===sp)&&spareRow(sp):RESULTS[i];return A&&B&&A.file&&B.file&&FACTS[A.file.path]&&(FACTS[B.file.path]||SPF[B.file.path])?[A,B]:null}
+async function mixHear(i,bars,sp){sp=sp||'';const pr=mixPair(i,sp);if(!pr)return;const key=mixKey(...pr),au=$('#audio');
  // (a press on the one playing, or being made, stops it)
  if(bars==null&&PLAY.path===key&&PLAY.state){PLAY.state='';au.pause();syncPlay();return}
  if(MIX.key!==key)MIX.bars=0;if(bars!=null)MIX.bars=bars;
  const P=playOf(),asked={tempo:playedBpm(i,setTimes())||0,lock:!!P.lock};
  // (whatever was playing stops now, not when the mix is ready)
- Object.assign(MIX,{key,i,plan:null,err:'',asked});PLAY.path=key;PLAY.state='loading';au.pause();syncPlay();mixDraw();
+ Object.assign(MIX,{key,i,sp,plan:null,err:'',asked});PLAY.path=key;PLAY.state='loading';au.pause();syncPlay();mixDraw();
  let r;try{r=await api('/api/mix',{a:pr[0].file.path,b:pr[1].file.path,tempo:asked.tempo,lock:asked.lock,bars:MIX.bars})}catch(e){r=null}
  if(MIX.key!==key||MIX.asked!==asked)return;
  if(!r||r.error){MIX.err=r&&r.error||'dubplate didn\'t answer.';if(PLAY.path===key){PLAY.state='';syncPlay()}mixDraw();return}
@@ -1883,7 +1904,7 @@ function mixTick(){cancelAnimationFrame(MIXRAF);const el=$('#mixbar .ph'),p=MIX.
  el.classList.toggle('hidden',!on);if(!on)return;el.style.left=Math.min(100,au.currentTime/p.secs*100)+'%';if(!au.paused)MIXRAF=requestAnimationFrame(mixTick)}
 {const au=$('#audio');for(const ev of ['playing','pause','seeked','ended','emptied'])au.addEventListener(ev,mixTick)}
 // the mix in words: what plays when, at what tempo, on whose beat grids
-function mixWords(p,n){const a=n,b=n+1,P=p.a,Q=p.b,own=!MIX.asked.tempo;
+function mixWords(p,n,bn){const a=n,b=bn??n+1,P=p.a,Q=p.b,own=!MIX.asked.tempo;
  let w=`${p.pre?`${barsOf(p.pre)} of ${a} alone, then `:''}${b} comes in on its first beat (its bar ${Q.in}) over the last ${barsOf(p.len)} of ${a}'s beat (bars ${P.in}–${P.last}). `+
   `The lows swap ${p.swap?`after ${barsOf(p.swap)}`:'straight away'}, and ${a} fades out by the end of its beat${p.post?`; then ${barsOf(p.post)} of ${b} alone`:''}.`;
  const half=x=>x.half===2?', in double time':x.half===.5?', in half time':'';
@@ -1895,31 +1916,114 @@ function mixWords(p,n){const a=n,b=n+1,P=p.a,Q=p.b,own=!MIX.asked.tempo;
  return w+db(P,a,b)+db(Q,b,a)}
 function mixDraw(){const el=$('#mixbar');if(!el)return;
  // (the pair moved in the set: found where it is now)
- if(MIX.key&&!(mixPair(MIX.i)&&mixKey(...mixPair(MIX.i))===MIX.key)){const k=RESULTS.findIndex((_,j)=>j&&mixPair(j)&&mixKey(...mixPair(j))===MIX.key);if(k>0)MIX.i=k}
- const pr=MIX.key&&setOpen()&&mixPair(MIX.i);
+ const sp=MIX.sp;if(MIX.key&&!(mixPair(MIX.i,sp)&&mixKey(...mixPair(MIX.i,sp))===MIX.key)){const k=RESULTS.findIndex((_,j)=>j&&mixPair(j,sp)&&mixKey(...mixPair(j,sp))===MIX.key);if(k>0)MIX.i=k}
+ const pr=MIX.key&&setOpen()&&mixPair(MIX.i,sp);
  // (closed, or the pair isn't next to each other any more)
  if(!pr||mixKey(...pr)!==MIX.key){if(MIX.key&&PLAY.path===MIX.key&&PLAY.state){PLAY.state='';$('#audio').pause()}MIX.key='';el.classList.add('hidden');el.innerHTML='';return}
  const i=MIX.i,p=MIX.plan,[A,B]=pr,ti=r=>esc(r.file.title||r.label||''),P=playOf(),stale=p&&MIX.asked&&(MIX.asked.tempo!==(playedBpm(i,setTimes())||0)||MIX.asked.lock!==!!P.lock);
  const lens=p?[0,...LENS].map(n=>`<button type="button" data-mixlen="${n}" class="${MIX.bars===n?'on':''}" ${n&&!p.fits.includes(n)?'disabled title="Longer than one of the two songs\' beat"':''}>${n?n:`Auto${p.auto?` (${p.len})`:''}`}</button>`).join(''):'';
- let h=`<div class="mxh"><button type="button" class="play" data-mixgo="${i}" data-mixplay="${esc(MIX.key)}">▶</button><b>Mix ${i} → ${i+1}</b><span class="mxt">${ti(A)} → ${ti(B)}</span>`+
+ let h=`<div class="mxh"><button type="button" class="play" data-mixgo="${i}" data-mixplay="${esc(MIX.key)}">▶</button><b>Mix ${i} → ${sp?`a spare for ${i+1}`:i+1}</b><span class="mxt">${ti(A)} → ${ti(B)}</span>`+
   (p?`<span class="small">Bars together</span><span class="seg" role="group" aria-label="Bars the two play together">${lens}</span>`:'')+`<button type="button" class="mini" data-mixclose title="Close">✕</button></div>`;
  if(MIX.err)h+=`<div class="mxw err">${esc(MIX.err)}</div>`;
- else if(!p)h+=`<div class="mxw small">Making the mix of ${i} into ${i+1}…</div>`;
+ else if(!p)h+=`<div class="mxw small">Making the mix of ${i} into ${sp?'the spare':i+1}…</div>`;
  else{const S=p.secs,pc=t=>(t/S*100).toFixed(2)+'%',bar=p.bar,tB=p.pre*bar,tE=tB+p.len*bar,tS=tB+p.swap*bar;let tk='';
   for(let k=-Math.floor(p.pre/4);tB+k*4*bar<S;k++){const t=tB+k*4*bar;if(t>0)tk+=`<i class="tk${k%4===0?' p':''}" style="left:${pc(t)}"></i>`}
   h+=`<div class="lanes" data-mixlanes title="Click to listen from there">${tk}`+
    `<i class="ln a" style="left:0;width:${pc(tE)};--s:${(tS/tE*100).toFixed(1)}%">${i} · bars ${p.a.from}–${p.a.last}</i>`+
-   `<i class="ln b" style="left:${pc(tB)};width:${pc(S-tB)};--r:${(Math.min(4,Math.max(1,p.swap))*bar/(S-tB)*100).toFixed(1)}%">${i+1} · bars ${p.b.in}–${p.b.to}</i>`+
+   `<i class="ln b" style="left:${pc(tB)};width:${pc(S-tB)};--r:${(Math.min(4,Math.max(1,p.swap))*bar/(S-tB)*100).toFixed(1)}%">${sp?'spare':i+1} · bars ${p.b.in}–${p.b.to}</i>`+
    `<i class="sw" style="left:${pc(tS)}" title="The lows swap here"></i><i class="ph hidden"></i></div>`+
-   `<div class="ax"><span>0:00</span><span>${i+1} in ${fmtSecs(tB)||'0:00'} · lows swap ${fmtSecs(tS)} · ${i} out ${fmtSecs(tE)}</span><span>${fmtSecs(S)}</span></div>`+
-   `<div class="mxw small">${stale?'<b>The set\'s tempo or key lock changed since: press ▶ to hear it as it is now.</b> ':''}${mixWords(p,i)}</div>`}
+   `<div class="ax"><span>0:00</span><span>${sp?'spare':i+1} in ${fmtSecs(tB)||'0:00'} · lows swap ${fmtSecs(tS)} · ${i} out ${fmtSecs(tE)}</span><span>${fmtSecs(S)}</span></div>`+
+   `<div class="mxw small">${stale?'<b>The set\'s tempo or key lock changed since: press ▶ to hear it as it is now.</b> ':''}${mixWords(p,i,sp?'the spare':undefined)}</div>`}
  el.innerHTML=h;el.classList.remove('hidden');syncPlay()}
 const LENS=[8,16,32];
 $('#mixbar').addEventListener('click',e=>{const t=e.target,d=t.dataset;
- if(d.mixgo){mixHear(+d.mixgo);return}
- if(d.mixlen!=null){mixHear(MIX.i,+d.mixlen);return}
+ if(d.mixgo){mixHear(+d.mixgo,null,MIX.sp);return}
+ if(d.mixlen!=null){mixHear(MIX.i,+d.mixlen,MIX.sp);return}
  if(d.mixclose!=null){if(PLAY.path===MIX.key&&PLAY.state){PLAY.state='';$('#audio').pause()}MIX.key='';mixDraw();syncPlay();return}
  const l=t.closest('[data-mixlanes]');if(l&&MIX.plan){const r=l.getBoundingClientRect();mixAt((e.clientX-r.left)/r.width*MIX.plan.secs)}});
+// ---- spares: for each song of the set, a couple that could play instead when the floor needs
+// something else. Each mixes in from the song before and out into the song after (as the Mix
+// column judges them, at the set's tempo), is in the set's genres (the songs that fit), and has
+// about the song's energy, more rather than less. Kept with the set (by the song's file, so they
+// follow it when it moves), on the set sheet, and on a rekordbox stick in a folder of their own
+const SPARES=2;
+const sparesOf=i=>{const r=RESULTS[i],p=r&&r.file&&r.file.path;return p&&MS.spares[p]||[]};
+const spareCount=()=>RESULTS.reduce((n,_,i)=>n+sparesOf(i).length,0);
+const spareRow=p=>{const f=SPF[p]||{};return {file:{path:p,title:f.title||baseName(p),artist:f.artist||''},label:f.title||baseName(p)}};
+const spareOf=c=>({path:c.path,artist:c.artist||'',title:c.title||'',album:c.album||''});
+const spEnergy=f=>f?(f.hype||f.energy||null):null;
+// the set's spares as saved: only for its songs
+function spareSaved(){const o={},ours=new Set(RESULTS.filter(r=>r.file).map(r=>r.file.path));
+ for(const [k,L] of Object.entries(MS.spares||{}))if(ours.has(k)&&L.length)o[k]=L.map(spareOf);return o}
+// how a song (its facts) would mix in place of song i: in from the song before, out into the one after
+function spareFit(i,f){const a=mixInfo(i,{fb:f}),b=i+1<RESULTS.length?mixInfo(i+1,{fa:f}):null,rank=m=>!m?0:m.na?1:{ok:0,warn:1,bad:3}[m.cls]??1;
+ const w=Math.max(rank(a),rank(b)),known=[a,b].every(m=>!m||!m.na);
+ const tip=[a&&!a.na?(i?`In from ${i}: `:'')+a.tip:'',b&&!b.na?`Out into ${i+2}: ${b.tip}`:''].filter(Boolean).join('\n');
+ return {cls:w===1&&!known&&[a,b].every(m=>!m||m.na||m.cls==='ok')?'':['ok','warn','warn','bad'][w],score:rank(a)+rank(b),tip:tip||'The songs next to it aren\'t analysed: no tempo or key to compare.',bad:w>=3}}
+// what the page needs to know of spares saved with a set (opened again)
+async function spareLoad(){const want=[...new Set(Object.values(MS.spares||{}).flat().map(s=>s.path))].filter(p=>p&&!SPF[p]);if(!want.length)return;
+ let r;try{r=await api('/api/match',{songs:want.map(p=>({path:p})),prefer:$('#prefer').value})}catch(e){return}
+ for(const x of r.results||[]){const f=x.file,k=f&&f.path,fa=k&&(r.facts||{})[k];if(fa)SPF[k]={...fa,hype:(r.dj||{})[k]&&r.dj[k].hype||null,title:f.title,artist:f.artist,album:f.album,rel:f.rel,path:k}}
+ render()}
+// the best songs for song i's place, of the songs that fit it and its neighbours and those that
+// fit the whole set. Not in the set, not already its spare, not one turned down; a spare of
+// another song only when nothing else will do
+async function spareRank(i,whole,used){const r=RESULTS[i],p=r.file.path,ps=[i-1,i,i+1].map(j=>RESULTS[j]&&RESULTS[j].file&&RESULTS[j].file.path).filter(Boolean);
+ let near;try{near=(await api('/api/analysis/fits',{paths:ps,limit:60})).rows||[]}catch(e){near=[]}
+ // (a song is known by its file and by its name: two copies of one song are one)
+ const nm=x=>((x.artist||'')+'\n'+(x.title||'')).toLowerCase().trim(),files=RESULTS.filter(x=>x.file).map(x=>x.file);
+ const ours=new Set([...files.map(f=>f.path),...files.filter(f=>f.title).map(nm)]),have=new Set(sparesOf(i).flatMap(s=>[s.path,...(s.title?[nm(s)]:[])])),no=SP.seen[p]||new Set(),e0=energyOf(r),seen=new Set(),out=[];
+ [...near,...whole].forEach((c,k)=>{const n=c.title?nm(c):'';if(!c.bpm||[c.path,n].some(x=>x&&(seen.has(x)||ours.has(x)||have.has(x)))||no.has(c.path))return;seen.add(c.path);if(n)seen.add(n);
+  const f=spareFit(i,c);if(f.bad)return;const e=spEnergy(c),de=e0&&e?e-e0.v:0;
+  out.push({c,score:f.score+(de<0?-de*.5:de*.15)+(used.has(c.path)?1.5:0)+k*.004})});
+ return out.sort((a,b)=>a.score-b.score)}
+// Find spares: every song with fewer than two gets more (only: song only's spares, others instead).
+// Songs are followed by their file, so the set can change while it looks; what it finds is added
+// to the spares as they are when it's done
+async function spareFind(only){if(SP.busy||!RESULTS.length)return;SP.busy=true;SP.msg='Finding spares…';spareBar();const key=MS.key,found={};let got=0,none=0,n=0,todo=[];
+ try{const all=RESULTS.filter(r=>r.file).map(r=>r.file.path);let whole=[];
+  try{whole=(await api('/api/analysis/fits',{paths:all,limit:200})).rows||[]}catch(e){}
+  const used=new Set(Object.values(MS.spares).flat().map(s=>s.path)),at=p=>RESULTS.findIndex(r=>r.file&&r.file.path===p);
+  todo=RESULTS.filter((r,i)=>{const f=r.file&&FACTS[r.file.path];return f&&f.bpm&&(only!=null?i===only:sparesOf(i).length<SPARES)}).map(r=>r.file.path);
+  for(const p of todo){if(MS.key!==key)break;let i=at(p);if(i<0)continue;SP.msg=todo.length>1?`Finding spares… ${++n} of ${todo.length}`:'Finding other spares…';spareBar();
+   if(only!=null){const no=SP.seen[p]=SP.seen[p]||new Set();sparesOf(i).forEach(s=>no.add(s.path))}
+   let ranked=await spareRank(i,whole,used);
+   // (others asked for and none left: from the top again)
+   if(only!=null&&!ranked.length&&SP.seen[p]&&SP.seen[p].size&&(i=at(p))>=0){SP.seen[p].clear();ranked=await spareRank(i,whole,used)}
+   if(MS.key!==key||(i=at(p))<0)continue;
+   const cur=sparesOf(i),want=only!=null?SPARES:SPARES-cur.length,picks=[];
+   for(const x of ranked){if(picks.length>=want)break;picks.push(spareOf(x.c));SPF[x.c.path]=x.c;used.add(x.c.path)}
+   if(picks.length){found[p]=picks;got+=picks.length;SP.none.delete(p)}else if(only==null&&!cur.length){none++;SP.none.add(p)}}}
+ finally{SP.busy=false}
+ if(MS.key!==key){SP.msg='';spareBar();return}
+ SP.msg=todo.length?(only!=null?(got?'':'No other spare fits there.'):`${got?`Found ${plural(got,'spare')}.`:'No new spares found.'}${none?` ${plural(none,'song')} ${none===1?'has':'have'} none that fit: try the songs that fit, in its panel, without the set's genres.`:''}`):'Every song analysed has its spares: ⟳ on one finds others.';
+ if(!got){render();return}
+ setEdit(only!=null?'other spares':'find spares',()=>{const now={...MS.spares};
+  for(const [p,L] of Object.entries(found)){const cur=only!=null?[]:now[p]||[],have=new Set(cur.map(s=>s.path));now[p]=[...cur,...L.filter(s=>!have.has(s.path))].slice(0,only!=null?SPARES:Math.max(SPARES,cur.length))}
+  MS.spares=now})}
+// a song that has another file now (another version picked, Prefer changed) keeps its spares
+function spareRekey(from,to){if(!from||!to||from===to||!MS.spares[from]||MS.spares[to])return;const now={...MS.spares};now[to]=now[from];delete now[from];MS.spares=now}
+function spareRemove(i,k){const r=RESULTS[i],p=r&&r.file&&r.file.path,L=sparesOf(i),s=L[k];if(!s)return;
+ (SP.seen[p]=SP.seen[p]||new Set()).add(s.path);setEdit(`take out the spare “${s.title||baseName(s.path)}”`,()=>{MS.spares={...MS.spares,[p]:L.filter((_,j)=>j!==k)}})}
+// a song's spares, under it in the set's table
+function spareLine(i){const r=RESULTS[i],p=r&&r.file&&r.file.path;if(!p)return '';const L=MS.spares[p]||[];
+ if(!L.length)return SP.none.has(p)?'<div class="spl"><span class="spk">spares</span><span>none fit here</span></div>':'';
+ const A=i>0&&RESULTS[i-1],before=A&&A.file&&FACTS[A.file.path]?A:null,e0=energyOf(r);
+ return `<div class="spl"><span class="spk">spares</span>${L.map((s,k)=>{const f=SPF[s.path],fit=f&&f.bpm?spareFit(i,f):null,e=spEnergy(f),t=s.title||baseName(s.path);
+   const hear=before&&f?`<button type="button" class="play" data-spmix="${i}:${k}" data-mixplay="${esc('mix:'+before.file.path+'\n'+s.path)}" data-tt="Hear ${i} mixed into this spare">▶</button>`:`<button type="button" class="play" data-play="${esc(s.path)}" title="Listen">▶</button>`;
+   const tip=(f&&f.bpm?`${t}${s.artist?' – '+s.artist:''}: ${fmtBpm(f.bpm)} BPM${f.camelot?', '+keyText(f.camelot):''}${e?`, energy ${Math.round(e)}`:''}\n`:'')+(fit?fit.tip:'Not analysed yet.');
+   return `<span class="spc">${hear}<a data-spopen="${esc(s.path)}" title="${esc(tip)}">${fit?`<i class="dot ${fit.cls}"></i>`:''}${esc(t)}</a>${e&&e0&&e>=e0.v+1?'<span class="spu" title="More energy than the song it stands in for">↑</span>':''}<button type="button" class="mini" data-sprm="${i}:${k}" title="Not a spare for this song (Ctrl+Z puts it back)" aria-label="Take this spare out">✕</button></span>`}).join('')}`+
+  `<button type="button" class="mini" data-spmore="${i}" title="Other spares for this song" aria-label="Other spares for this song">⟳</button></div>`}
+const SPTIP='For each song, dubplate picks two that could play in its place when the floor needs something else: each mixes in from the song before and out into the song after (the dot, as in the Mix column, at the set\'s tempo), is in the set\'s genres, and has about as much energy, more rather than less (↑: more). None is in the set. ▶ plays the song before mixed into the spare, ⟳ finds others, ✕ takes one out (Ctrl+Z puts it back); click a name for its panel. They\'re kept with the set and printed on the set sheet. On a rekordbox stick they go in a folder beside the set\'s playlist, a playlist for each song: “06 instead of …”.';
+function spareBar(){const el=$('#sprow');if(!el)return;const on=setOpen()&&RESULTS.some(r=>r.file&&FACTS[r.file.path]);el.classList.toggle('hidden',!on);if(!on){el.innerHTML='';return}
+ const n=spareCount(),songs=RESULTS.filter((_,i)=>sparesOf(i).length).length,lack=RESULTS.some((r,i)=>r.file&&FACTS[r.file.path]&&FACTS[r.file.path].bpm&&sparesOf(i).length<SPARES&&!SP.none.has(r.file.path));
+ const h=`<button type="button" id="spfind" ${SP.busy||n&&!lack?'disabled':''} ${n&&!lack?'title="Every song has its spares: ⟳ on one finds others"':''}>${SP.busy?'Finding spares…':n?'Find spares for the rest':'Find spares'}</button>`+
+  `<span class="small">${esc(SP.msg||(n?`${plural(n,'spare')} for ${plural(songs,'song')}.`:'A couple of songs for each one that could play in its place.'))}</span><button type="button" class="tip" data-tip="${esc(SPTIP)}">?</button>`;
+ if(el._h!==h){el.innerHTML=h;el._h=h}}
+$('#sprow').addEventListener('click',e=>{if(e.target.id==='spfind')spareFind()});
+// on a rekordbox stick: the spares of the songs going on, by their place in its playlist
+function spareStick(items){return (items||[]).map((it,k)=>{const i=RESULTS.findIndex(r=>r.file&&r.file.path===it.src),r=RESULTS[i];
+  return {slot:it.n||k+1,title:r?(r.file.title||r.label||''):'',items:i<0?[]:sparesOf(i).map(s=>({src:s.path,rel:(SPF[s.path]&&SPF[s.path].rel)||baseName(s.path)}))}}).filter(x=>x.items.length)}
 // when each song starts (the lengths before it added up; a song with no length yet makes it "at least")
 const hms=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 function setTimes(){let t=0,u=0;const at=RESULTS.map(r=>{const o={t,u},f=r.file&&FACTS[r.file.path];if(f&&f.secs)t+=f.secs;else u++;return o});return {at,t,u}}
@@ -1942,7 +2046,7 @@ const SHEETCSS=`.sheet{font:13px/1.35 Inter,system-ui,-apple-system,"Segoe UI",R
 .sheet .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .sheet .ok{background:#1c7550}.sheet .warn{background:#c08a00}.sheet .bad{background:#b0223e}
 .sheet .notes{width:24%}.sheet .foot{margin-top:12px;color:#666;font-size:11px}
-.sheet .n .w,.sheet .mapc .w{display:block;font-size:11px;color:#555}.sheet .mapc{font-size:12px;white-space:nowrap}
+.sheet .n .w,.sheet .mapc .w{display:block;font-size:11px;color:#555}.sheet .sp{color:#555;font-size:11px;margin-top:2px}.sheet .sp .w{color:#777}.sheet .mapc{font-size:12px;white-space:nowrap}
 .sheet .shp{margin:0 0 12px}.sheet .shp svg{display:block}.sheet .shp .cap{font-size:11px;color:#555;margin-top:2px}
 @media print{.sheet{padding:0}}`;
 document.head.insertAdjacentHTML('beforeend',`<style>${SHEETCSS}</style>`);
@@ -1954,7 +2058,7 @@ function sheetHtml(){const T=setTimes(),st=$('#shstart').value,notes=$('#shnotes
   const title=(f&&f.title)||a.title||r.label||'',artist=(f&&f.artist)||a.artist||'';
   const flag=!f||r.status==='missing'?'not in your library':r.status==='version'?'another version':r.status==='guess'?'best guess':'';
   return `<tr class="${!f||r.status==='missing'?'miss':''}"><td class="n num">${i+1}</td><td class="n">${m?clock(at.t):hms(at.t)}${at.u?'+':''}</td>`+
-   `<td><div class="t">${esc(title)}${flag?` <span class="flag">· ${flag}</span>`:''}</div>${artist?`<div class="a">${esc(artist)}</div>`:''}</td>`+
+   `<td><div class="t">${esc(title)}${flag?` <span class="flag">· ${flag}</span>`:''}</div>${artist?`<div class="a">${esc(artist)}</div>`:''}${sheetSpares(i)}</td>`+
    `<td class="n">${sheetBpm(x,i,T)}</td><td class="n">${sheetKey(x,i,T)}</td>`+
    `<td class="mix">${!mi?'<span class="a">first</span>':mi.na?'–':`<i class="dot ${mi.cls}"></i>${esc(mi.pt)}${mi.keys?' · '+esc(mi.keys):''}<span class="w">${esc(mi.word)}</span>`}</td>`+
    `<td class="n">${x&&x.secs?fmtSecs(x.secs):'–'}</td>${maps?`<td class="mapc">${sheetMap(x)}</td>`:''}${ens?`<td class="n">${sheetEnergy(r)}</td>`:''}${notes?'<td class="notes"></td>':''}</tr>`}).join('');
@@ -1963,7 +2067,9 @@ function sheetHtml(){const T=setTimes(),st=$('#shstart').value,notes=$('#shnotes
   (shape?`<div class="shp">${shape}<div class="cap">Energy through the set, 1 calm to 10 all out${((m,t)=>m&&t?' (rings: dubplate\'s reading; dots: hype from your DJ app or puppi3\'s Track Analyzer)':m?': dubplate\'s reading of each song':t?': the hype your DJ app or puppi3\'s Track Analyzer gave each song':'')(RESULTS.some(r=>{const e=energyOf(r);return e&&e.mine}),RESULTS.some(r=>{const e=energyOf(r);return e&&!e.mine}))}</div></div>`:'')+
   `<table><thead><tr><th>#</th><th>${m?'Time':'Starts'}</th><th>Song</th><th>BPM${P.from>0?' played':''}</th><th>Key${P.from>0&&!P.lock?' played':''}</th><th>Mix in</th><th>Length</th>${maps?'<th>Map (bars)</th>':''}${ens?'<th>Energy</th>':''}${notes?'<th>Notes</th>':''}</tr></thead><tbody>${rows}</tbody></table>`+
   `<p class="foot">Start times add up each song played to the end: mixing in early brings the next ones sooner.${unknown?' + : a song before it has no length yet (not found, or not analysed).':''} Mix in: ${P.from>0?`how far each song's tempo moves to play at ${fmtBpm(P.from)}${P.to>0&&P.to!==P.from?` → ${fmtBpm(P.to)}`:''} BPM, and its key${P.lock?'':' as it sounds there (key lock off)'} next to the one before`:'the tempo change from the song before, and its key next to the one before'+(P.lock?'':', as it sounds brought to the song before\'s tempo (key lock off)')}.${maps?' Map: bars of beat before the first break (in), the main drop, and bars of beat after the last break (out), counted on dubplate\'s beat grid.':''}</p></div>`}
-// a set sheet row's BPM, key, map and energy
+// a set sheet row's spares, BPM, key, map and energy
+function sheetSpares(i){const L=sparesOf(i);if(!L.length)return '';
+ return `<div class="sp">Spares: ${L.map(s=>{const f=SPF[s.path];return `${esc(s.title||baseName(s.path))}${s.artist?` – ${esc(s.artist)}`:''}${f&&f.bpm?` <span class="w">(${fmtBpm(f.bpm)}${f.camelot?' · '+esc(keyText(f.camelot)):''})</span>`:''}`}).join(' · ')}</div>`}
 function sheetBpm(x,i,T){if(!x||!x.bpm)return '–';const tb=playedBpm(i,T);if(!tb)return fmtBpm(x.bpm);const a=atTempo(x.bpm,x.camelot,tb,true);
  return `${fmtBpm(x.bpm)} → ${fmtBpm(tb)}<span class="w">${a.half}${signPct(a.pct)}</span>`}
 function sheetKey(x,i,T){if(!x||!x.camelot)return '–';const P=playOf(),tb=playedBpm(i,T);if(!tb||P.lock)return esc(keyText(x.camelot));
@@ -2011,19 +2117,19 @@ async function setOpenSaved(id,quiet){if(MS.t)setSave(true);let r;try{r=await ap
  if(r.error){if(quiet){store.set('openset','');return}$('#loaderr').textContent=r.error;return}
  const s=r.set;mySetsClose();MS.gone=null;
  if(!s.songs.length){setClear();setId(s.id);setName(s.name);MS.play=s.play||null;store.set('openset',s.id);setHead();render();if(!quiet&&location.hash!=='#set')location.hash='#set';return}
- LISTNAME=s.name;match({songs:s.songs,setid:s.id,play:s.play||null,_quiet:!!quiet})}
+ LISTNAME=s.name;match({songs:s.songs,setid:s.id,play:s.play||null,spares:s.spares||{},_quiet:!!quiet})}
 async function setOpenCopied(dest){let r;try{r=await api('/api/sets/get',{dest})}catch(e){r={error:'dubplate didn\'t answer.'}}
  if(r.error){$('#loaderr').textContent=r.error;return}mySetsClose();if(MS.t)setSave(true);LISTNAME=r.set.name;match({songs:r.set.songs})}
 async function setNew(){if(MS.t)setSave(true);let r;try{r=await api('/api/sets/save',{id:'',name:'New set',songs:[]})}catch(e){r={error:'dubplate didn\'t answer.'}}
  if(r.error&&!r.id){$('#loaderr').textContent=r.error;return}
  mySetsClose();setClear();setId(r.id);MS.gone=null;setName('New set');MS.list=null;store.set('openset',r.id);if(location.hash!=='#set')location.hash='#set';setHead();render();setTimeout(()=>$('#addq').focus(),50)}
-async function setCopy(){if(MS.t)setSave(true);const name=LISTNAME+' (copy)';let r;try{r=await api('/api/sets/save',{id:'',name,songs:setList(),play:MS.play||null})}catch(e){r={error:'dubplate didn\'t answer.'}}
- if(r.error&&!r.id){$('#loaderr').textContent=r.error;return}setSwitch();setId(r.id);setName(name);MS.list=null;store.set('openset',r.id);setHead();render();mySetsDraw()}
-async function setDelete(){if(MS.t)setSave(true);await MS.p;const id=MS.id,gone={name:MS.lname||LISTNAME,songs:setList(),play:MS.play||null};let r={ok:true};
+async function setCopy(){if(MS.t)setSave(true);const name=LISTNAME+' (copy)',spares=MS.spares;let r;try{r=await api('/api/sets/save',{id:'',name,songs:setList(),play:MS.play||null,spares:spareSaved()})}catch(e){r={error:'dubplate didn\'t answer.'}}
+ if(r.error&&!r.id){$('#loaderr').textContent=r.error;return}setSwitch();MS.spares=spares;setId(r.id);setName(name);MS.list=null;store.set('openset',r.id);setHead();render();mySetsDraw()}
+async function setDelete(){if(MS.t)setSave(true);await MS.p;const id=MS.id,gone={name:MS.lname||LISTNAME,songs:setList(),play:MS.play||null,spares:spareSaved()};let r={ok:true};
  if(id){try{r=await api('/api/sets/delete',{id})}catch(e){r={error:'dubplate didn\'t answer.'}}}
  if(r.error){$('#loaderr').textContent=r.error;return}
  MS.gone=gone;setClear();LISTNAME='list';store.set('openset','');MS.list=null;setHead();render();mySetsDraw()}
-async function setBack(){const g=MS.gone;if(!g)return;let r;try{r=await api('/api/sets/save',{id:'',name:g.name,songs:g.songs,play:g.play})}catch(e){r={error:'dubplate didn\'t answer.'}}
+async function setBack(){const g=MS.gone;if(!g)return;let r;try{r=await api('/api/sets/save',{id:'',name:g.name,songs:g.songs,play:g.play,spares:g.spares||{}})}catch(e){r={error:'dubplate didn\'t answer.'}}
  if(r.error&&!r.id){$('#loaderr').textContent=r.error;return}MS.gone=null;MS.list=null;setOpenSaved(r.id)}
 function setRename(){if(!setOpen())return;const h=$('#setname');if(!h)return;const inp=document.createElement('input');inp.type='text';inp.value=LISTNAME;inp.className='renamebox';inp.setAttribute('aria-label','The set\'s name');h.replaceWith(inp);inp.focus();inp.select();
  let fin=false;const done=ok=>{if(fin)return;fin=true;const v=inp.value.trim();inp.replaceWith(h);if(ok&&v&&v!==LISTNAME){setName(v);MS.list=null;setSave(true)}setHead()};
@@ -2193,8 +2299,9 @@ function followRb(job,stick,P,onEnd){P.wrap.classList.remove('hidden');P.bar.sty
   if(!j.finished)return setTimeout(tick,500);
   if(j.error)return onEnd(`<div class="banner bad">${esc(j.error)}</div>`);
   const r=j.report;
-  let h=`<div class="banner ${r.errors.length?'bad':'ok'}"><b>Done.</b> The playlist <b>${esc(r.playlist)}</b> on <b>${esc(stick)}</b> has ${r.tracks} song${r.tracks===1?'':'s'}`+
+  let h=`<div class="banner ${r.errors.length?'bad':'ok'}"><b>Done.</b> The playlist <b>${esc(r.playlist)}</b> on <b>${esc(stick)}</b> has ${plural(r.tracks-(r.spares||0),'song')}`+
    ` (${r.copied} copied${r.converted?`, ${r.converted} of them converted for older decks`:''}${r.reused?`, ${r.reused} already on the stick`:''}).`+
+   (r.spares?` Its spares, ${plural(r.spares,'more song')}, are in the folder <b>${esc(r.playlist)} spares</b>.`:'')+
    (r.traktor?`<br><span class="small">${r.traktor} with Traktor's beat grid, key and cue points.</span>`:'')+
    (r.mixxx?`<br><span class="small">${r.mixxx} with Mixxx's beat grid, key and cue points.</span>`:'')+
    (r.serato?`<br><span class="small">${r.serato} with Serato's beat grid, key and cue points.</span>`:'')+
@@ -2247,7 +2354,7 @@ function engineChoice(s){const V=(window.INFO||{}).engine_versions||[];if(!V.len
  const D=(window.INFO||{}).decks||{all:[],chosen:[]},eng=D.all.some(d=>d.engine&&D.chosen.includes(d.id));
  const cur=store.get('rb_engine')??(eng?V[0][0]:'');
  return`<label class="stackl"><span>Also for Denon, Numark and RANE decks<span class="tag untried" title="Made the way Mixxx makes Engine sticks, but no stick from dubplate has been played on a real Denon, Numark or RANE deck yet. If yours shows something wrong, say so with Settings → Updates → Copy a problem report.">not tried yet</span><button type="button" class="tip" data-tip="${esc(STTIP.engine)}">?</button></span><select id="st_engine"><option value="">${s.engine_schema?'Yes, as it has now ('+esc(s.engine)+')':'No, Pioneer decks only'}</option>${V.map(([v,l])=>`<option value="${v}" ${!s.engine_schema&&cur===v?'selected':''}>Yes: ${esc(l)}</option>`).join('')}</select></label>`}
-const STTIP={map:'dubplate listens for the kick and the bass on each beat of the beat grid it found: where they stop for 4 bars or more is a break, where they come back after one a drop. Bars are counted on dubplate\'s grid from its first downbeat, so they can be a bar or two off what your DJ app counts. Its tempo is the BPM you see: give a song ×2 or ÷2 and its bars double or halve. A reading, not the truth: songs with a soft kick or a long rumble can fool it.',
+const STTIP={spares:'The spares you picked in Set go on with the set, in a folder of their own beside its playlist: one playlist for each song that has some, named by its place in the set (“06 instead of …”), so at the decks you can see at once what could play instead. Putting the set on the stick again replaces them; a place that has none now is left empty.',map:'dubplate listens for the kick and the bass on each beat of the beat grid it found: where they stop for 4 bars or more is a break, where they come back after one a drop. Bars are counted on dubplate\'s grid from its first downbeat, so they can be a bar or two off what your DJ app counts. Its tempo is the BPM you see: give a song ×2 or ÷2 and its bars double or halve. A reading, not the truth: songs with a soft kick or a long rumble can fool it.',
 energy:'How much is going on in the song, from its fullest parts: its tempo, how loud and bright they are, how much kick and hi-hat there is. dubplate learned the scale from the hype puppi3\'s Track Analyzer gave 743 songs, so a 7 here is about a 7 there; where your DJ app or the Track Analyzer has a hype, Set goes by that.',
 clip:'Its sound hits full scale and is cut flat there, again and again: a master made as loud as it can go, or a file someone made louder afterwards. Many loud masters do it a little (most hardstyle does); a lot can sound harsh on a big system. If you have another file of the song, compare them.',
 bpm:'When dubplate heard a song at half or double its tempo (or a little off), give it the right one: ×2, ÷2 or type it. dubplate keeps it (never in the file): the Library, songs that fit and your sets go by it, and rekordbox sticks get a beat grid at that tempo from the first downbeat dubplate heard. Songs your DJ app has a beat grid for get the DJ app\'s on sticks, as before. To change the range every song is heard in, see Settings → Analysis.',note:'A few words for yourself, like where to mix out. dubplate keeps it (never in the file), and the rekordbox sticks it makes from now on show it on Pioneer decks as the song\'s comment, before any comment the song already has.',small_art:'Each song\'s cover art goes on the stick as one small picture: a plain JPEG of at most 500 × 500 px, which older decks show without stalling or skipping it. Only the copy on the stick changes: the songs in your library keep their art as it is. Songs whose art is already that small are copied as they are.',name_rb:'The playlist the decks show under PLAYLIST in the stick\'s library browser. Adding a set with the same name again replaces that playlist; a new name adds one next to the others. Playlists already on the stick, including ones made on a deck, stay.',
@@ -2381,6 +2488,7 @@ function drawStickAdd(){const box=$('#wt_stickadd');if(!box)return;if(!STICK&&ST
    <label class="stackl"><span>Songs older decks can't play become<button type="button" class="tip" data-tip="${esc(STTIP['conv_'+kind])}">?</button></span><select id="st_conv">${CONVS[kind].map(([v,l])=>`<option value="${v}" ${convNow(kind)===v?'selected':''}>${l}</option>`).join('')}</select></label>
    ${kind==='rb'?'<p class="small" id="st_flac" style="margin:4px 0 0;color:var(--warn)"></p>':''}
    ${kind==='rb'?engineChoice(s):''}
+   ${kind==='rb'&&src==='set'&&spareCount()?`<label class="row" style="gap:8px;margin:10px 0 0;cursor:pointer"><input type="checkbox" id="st_spares"${store.get('rb_spares')==='0'?'':' checked'}> <span id="st_sptxt"></span><button type="button" class="tip" data-tip="${esc(STTIP.spares)}">?</button></label>`:''}
    ${kind==='usb'?`<label class="row" style="gap:8px;margin:10px 0 0;cursor:pointer"><input type="checkbox" id="st_art"${store.get('usb_small_art')==='0'?'':' checked'}> Shrink cover art for older decks<button type="button" class="tip" data-tip="${esc(STTIP.small_art)}">?</button></label>`:''}
    ${kind==='usb'?'<p class="small" id="st_ffmpeg" style="margin:8px 0 0"></p>':''}
    <div id="st_quality" class="small" style="margin:12px 0 0"></div>
@@ -2392,6 +2500,7 @@ function drawStickAdd(){const box=$('#wt_stickadd');if(!box)return;if(!STICK&&ST
  const thereNow=()=>kind==='usb'&&ADD.there&&ADD.there.key===s.path+'\n'+name()?ADD.there.set:null;
  // the button, and for the set: how many songs go on, and how many a plain stick has already
  const label=ADD.label=()=>{if(!go.isConnected)return;
+  {const t=$('#st_sptxt');if(t){const n=new Set(Object.values(MS.spares).flat().map(x=>x.path)).size;t.textContent=`With the set's spares (${plural(n,'song')}), in a folder “${name()} spares”`}}
   if(src==='folder'){go.textContent=kind==='rb'?'Make the playlist':'Copy the folder';go.disabled=STICKBUSY;return}
   const all=setSongs(),extra=all.filter(([r])=>!r.checked),th=thereNow(),on=th?all.filter(([r])=>th.has(r.file.path)).length:0,n=all.length-on;
   $('#st_what').innerHTML=RESULTS.length?`<b>${esc(LISTNAME)}</b> · ${plural(all.length,'song')}`+(extra.length?`, ${extra.length} of them already in your folder${extra.some(([r])=>!r.copied)?' or DJ app':''} (a stick has its own memory)`:'')+(on?` · <b>${on} already on this stick</b>, left out`:'')
@@ -2407,6 +2516,7 @@ function drawStickAdd(){const box=$('#wt_stickadd');if(!box)return;if(!STICK&&ST
  cv.onchange=()=>{CONV[kind]=cv.value;store.set(kind==='rb'?'rb_convert':'usb_format',cv.value);flacNote()};flacNote();
  const smallArt=()=>{const a=$('#st_art');return !!(a&&a.checked)};if($('#st_art'))$('#st_art').onchange=e=>store.set('usb_small_art',e.target.checked?'1':'0');
  const ev=$('#st_engine');if(ev)ev.onchange=()=>{if(!s.engine_schema)store.set('rb_engine',ev.value)};
+ const spb=$('#st_spares');if(spb)spb.onchange=()=>store.set('rb_spares',spb.checked?'1':'0');
  if(src==='folder'){const fi=$('#st_folder'),setF=f=>{ADD.folder=f;fi.value=f;nm.value=addName();stickQuality()};
   $('#st_browse').onclick=()=>{const b=$('#br_st');if(b.style.display==='block'){b.style.display='none';return}pick(b,ADD.folder||I.root||'~','Use this folder',setF)};
   fi.oninput=()=>{ADD.folder=fi.value.trim()};fi.onchange=()=>setF(fi.value.trim())}
@@ -2414,9 +2524,12 @@ function drawStickAdd(){const box=$('#wt_stickadd');if(!box)return;if(!STICK&&ST
   if(src==='folder'){const folder=ADD.folder;if(!folder){hint.textContent='Choose a folder first.';$('#st_folder').focus();return}
    body=kind==='rb'?{stick:s.path,name:nmv,convert:conv,engine:eng,folder}:{dest:s.path,folder,mode:'usb',usb_format:conv,usb_name:nmv,small_art:smallArt()}}
   else{const th=thereNow(),songs=setSongs().filter(([r])=>!(th&&th.has(r.file.path)));if(!songs.length)return;
-   body=kind==='rb'?{stick:s.path,name:nmv,convert:conv,engine:eng,items:songs.map(([r])=>({src:r.file.path,rel:r.file.rel}))}
+   body=kind==='rb'?{stick:s.path,name:nmv,convert:conv,engine:eng,items:songs.map(([r,n])=>({src:r.file.path,rel:r.file.rel,n}))}
     :{dest:s.path,mode:'usb',usb_format:conv,usb_name:nmv,small_art:smallArt(),items:songs.map(([r,n])=>({src:r.file.path,rel:r.file.rel,n,artist:r.file.artist,title:r.file.title,album:r.file.album}))}}
   go.disabled=true;const rv=await stickReview(kind,body,s,hint);if(!rv){label();return}body=rv;
+  // the set's spares, numbered by their songs' places in the playlist as it goes on
+  // (a set with none now: the ones the stick has are emptied; unticked: left as they are)
+  if(kind==='rb'&&body.items&&(spb?spb.checked:!spareCount()))body.spares=spareStick(body.items);
   hint.textContent='';STICKMSG[s.path]='';$('#st_done').innerHTML='';go.disabled=true;STICKBUSY=true;wtSticksDraw();
   const P={wrap:$('#st_progress'),bar:$('#st_bar'),text:$('#st_text')};
   const end=html=>{STICKBUSY=false;STICKMSG[s.path]=html;P.wrap.classList.add('hidden');refreshStick()};
@@ -3544,7 +3657,8 @@ async function stickReview(kind,body,s,hint){
  const pick=await reviewOpen({title:`“${body.name}” on ${s.name}`,sub:body.folder?`Every song in <b>${esc(body.folder)}</b> and the folders inside it, as a rekordbox playlist`:`A rekordbox playlist with ${plural(items.length,'song')}`,
   rows:items.map(it=>({key:it.src,label:lab.get(it.src)||baseName(it.src),sub:it.rel,act:'add'})),
   notes:[s.rekordbox?'The stick\'s library is backed up on this computer first. Undo (here, or in Recent changes) puts it back as it was.':'This stick has no rekordbox library yet, so there\'s nothing to back up first: Undo can\'t take this one back.',
-   'Songs already on the stick are used as they are; the rest are copied (converted where your decks need it).'],
+   'Songs already on the stick are used as they are; the rest are copied (converted where your decks need it).',
+   ...(!body.folder&&$('#st_spares')&&$('#st_spares').checked?[`The set's spares go in the folder “${esc(body.name)} spares”, a playlist for each song they can stand in for (“06 instead of …”). A song left out here takes its spares with it.`]:[])],
   go:n=>body.folder?'Make the playlist':`Make the playlist with ${plural(n,'song')}`});
  if(!pick)return null;
  return {...body,ticks:{list:LISTNAME,checked:[...pick]},...(body.items?{items:items.filter(it=>pick.has(it.src))}:{})}}

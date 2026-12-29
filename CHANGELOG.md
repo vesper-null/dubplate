@@ -23,6 +23,14 @@ Each version's notes are shown in dubplate's update card before you install it.
   the set sheet: the hype your DJ app or puppi3's Track Analyzer gave it, else dubplate's own
   reading (1 calm to 10 all out, fitted to puppi3's hype). The song's panel shows the reading
   too.
+- **Spares for each song of a set.** In Set, **Find spares** picks two songs for each song that
+  could play in its place when the floor needs something else: each mixes in from the song
+  before and out into the song after (at the set's tempo, with a green, amber or grey mark),
+  is in the set's genres and has about as much energy, more rather than less. None is in the
+  set. ▶ plays the song before mixed into a spare, ⟳ finds others, ✕ takes one out. They're
+  kept with the set, printed on the set sheet, and on a rekordbox stick they go in a folder
+  "<set> spares" beside its playlist, a playlist for each song ("06 instead of …").
+- **The Mix column's coloured dots show again** (green, amber, red, as its tip says).
 - **Hear a transition before you play it.** In Set, ▶ mix beside a song's Mix plays the mix
   into it from the song before, as it would go on the decks: a few bars of the song before,
   then this one coming in on its first beat so that the song before's beat ends with the mix,

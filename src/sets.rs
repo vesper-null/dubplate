@@ -9,7 +9,7 @@
 use crate::paths::{self, join};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -208,6 +208,27 @@ pub struct MySet {
     /// how it's played, when you said (Set's "Plays at")
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub play: Option<Play>,
+    /// songs that can stand in for one of its songs (Set's spares), by that song's file
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spares: BTreeMap<String, Vec<SetSong>>,
+}
+
+/// at most this many spares for one song
+pub const MAX_SPARES: usize = 4;
+
+/// spares only for the set's songs, a few each, none of them the set's own
+fn clean_spares(songs: &[SetSong], spares: BTreeMap<String, Vec<SetSong>>) -> BTreeMap<String, Vec<SetSong>> {
+    let ours: std::collections::HashSet<&str> = songs.iter().map(|s| s.path.as_str()).filter(|p| !p.is_empty()).collect();
+    spares
+        .into_iter()
+        .filter(|(k, _)| ours.contains(k.as_str()))
+        .map(|(k, list)| {
+            let mut seen = std::collections::HashSet::new();
+            let list: Vec<SetSong> = list.into_iter().filter(|s| !s.path.is_empty() && !ours.contains(s.path.as_str()) && seen.insert(s.path.clone())).take(MAX_SPARES).collect();
+            (k, list)
+        })
+        .filter(|(_, l)| !l.is_empty())
+        .collect()
 }
 
 /// how a set is played: at a tempo (BPM, 0: each song at its own), the same throughout or going
@@ -236,7 +257,7 @@ impl Play {
 }
 
 /// at most this many songs in one set, and this long a name
-const MAX_SONGS: usize = 5000;
+pub const MAX_SONGS: usize = 5000;
 const MAX_NAME: usize = 200;
 
 fn mine_file() -> String {
@@ -324,7 +345,13 @@ pub fn mine_get(lib: &crate::library::Library, id: &str, dest: &str) -> Value {
 
 /// save a set built in Set: `id` empty (or a set deleted since) makes a new one; `play` None
 /// keeps how it's played as it was (Some(None): not said). Returns its id
+#[cfg(test)]
 pub fn mine_save(id: &str, name: &str, songs: Vec<SetSong>, play: Option<Option<Play>>) -> Value {
+    mine_save_with(id, name, songs, play, None)
+}
+
+/// mine_save, and the set's spares (None: as they were, for the songs still in it)
+pub fn mine_save_with(id: &str, name: &str, songs: Vec<SetSong>, play: Option<Option<Play>>, spares: Option<BTreeMap<String, Vec<SetSong>>>) -> Value {
     let _g = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut mine = match load_mine() {
         Ok(v) => v,
@@ -335,7 +362,8 @@ pub fn mine_save(id: &str, name: &str, songs: Vec<SetSong>, play: Option<Option<
     let (name, at) = (clean_name(name), now());
     let id = match mine.iter_mut().find(|m| !id.is_empty() && m.id == id) {
         Some(m) => {
-            (m.name, m.at, m.songs) = (name, at, songs);
+            let spares = clean_spares(&songs, spares.unwrap_or_else(|| std::mem::take(&mut m.spares)));
+            (m.name, m.at, m.songs, m.spares) = (name, at, songs, spares);
             if let Some(p) = play {
                 m.play = p;
             }
@@ -343,7 +371,8 @@ pub fn mine_save(id: &str, name: &str, songs: Vec<SetSong>, play: Option<Option<
         }
         None => {
             let id = new_id(&mine);
-            mine.push(MySet { id: id.clone(), name, at, songs, play: play.flatten() });
+            let spares = clean_spares(&songs, spares.unwrap_or_default());
+            mine.push(MySet { id: id.clone(), name, at, songs, play: play.flatten(), spares });
             id
         }
     };
@@ -452,6 +481,34 @@ mod tests {
     }
 
     #[test]
+    fn spares_follow_their_song_and_stay_out_of_the_set() {
+        let _g = crate::paths::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        std::env::set_var("LOCALAPPDATA", tmp.path().join("app"));
+        let s = |p: &str| SetSong { path: p.into(), title: p.into(), ..Default::default() };
+        let (a, b) = (s("/m/a.mp3"), s("/m/b.mp3"));
+        let spares: BTreeMap<String, Vec<SetSong>> = [
+            // one of the set's own songs, one twice, one with no file: left out; a few at most
+            ("/m/a.mp3".to_string(), vec![s("/m/x.mp3"), s("/m/b.mp3"), s("/m/x.mp3"), s(""), s("/m/y.mp3"), s("/m/z1.mp3"), s("/m/z2.mp3"), s("/m/z3.mp3")]),
+            // a song that isn't in the set: none
+            ("/m/gone.mp3".to_string(), vec![s("/m/y.mp3")]),
+        ]
+        .into();
+        let id = mine_save_with("", "Friday", vec![a.clone(), b.clone()], None, Some(spares))["id"].as_str().unwrap().to_string();
+        let saved = || load_mine().unwrap().into_iter().find(|m| m.id == id).unwrap().spares;
+        let paths = |m: BTreeMap<String, Vec<SetSong>>| m.into_iter().map(|(k, v)| (k, v.into_iter().map(|s| s.path).collect::<Vec<_>>())).collect::<Vec<_>>();
+        assert_eq!(paths(saved()), vec![("/m/a.mp3".into(), vec!["/m/x.mp3".into(), "/m/y.mp3".into(), "/m/z1.mp3".into(), "/m/z2.mp3".into()])]);
+        // moved in the set: they stay with their song; not said: as they were
+        mine_save_with(&id, "Friday", vec![b.clone(), a.clone()], None, None);
+        assert_eq!(saved().get("/m/a.mp3").map(Vec::len), Some(4));
+        // a spare that's in the set now isn't one; a song taken out takes its spares
+        mine_save_with(&id, "Friday", vec![b.clone(), a, s("/m/x.mp3")], None, None);
+        assert_eq!(saved().get("/m/a.mp3").map(Vec::len), Some(3));
+        mine_save_with(&id, "Friday", vec![b], None, None);
+        assert!(saved().is_empty());
+    }
+
+    #[test]
     fn a_playing_tempo_stays_within_what_decks_do() {
         let none = Play { from: 0.0, to: 0.0, lock: true, range: 10 };
         assert_eq!(Play::from_json(&json!({"from": 20, "to": "x", "range": 3})), Some(none.clone()));
@@ -464,8 +521,8 @@ mod tests {
     fn mixxx_gets_built_sets_first_and_a_copied_one_of_the_same_name_once() {
         let song = |p: &str| SetSong { path: p.into(), title: "T".into(), ..Default::default() };
         let mine = vec![
-            MySet { id: "a".into(), name: "Friday".into(), at: 2, songs: vec![song("/m/1.mp3"), song(""), song("/m/2.mp3")], play: None },
-            MySet { id: "b".into(), name: "Nothing found".into(), at: 1, songs: vec![song("")], play: None },
+            MySet { id: "a".into(), name: "Friday".into(), at: 2, songs: vec![song("/m/1.mp3"), song(""), song("/m/2.mp3")], play: None, ..Default::default() },
+            MySet { id: "b".into(), name: "Nothing found".into(), at: 1, songs: vec![song("")], play: None, ..Default::default() },
         ];
         let copied = vec![
             Set { name: "friday ".into(), dest: "/stick/Friday".into(), at: 3, songs: vec![song("/m/1.mp3")] },

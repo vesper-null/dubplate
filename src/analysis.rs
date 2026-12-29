@@ -1549,6 +1549,7 @@ pub fn fits(lib: &crate::library::Library, set: &[String], limit: usize) -> Valu
             found.push((score, parts, json!({
                 "path": t.path, "rel": t.rel, "name": t.name, "ext": t.ext, "artist": t.artist, "album": t.album, "title": t.title, "size": t.size, "score": 1.0,
                 "bpm": f.bpm, "key": f.key, "camelot": f.camelot, "lufs": f.lufs, "secs": f.secs, "hype": hype, "genre": genre,
+                "energy": f.energy, "clip": f.clip,
             })));
         });
     });
