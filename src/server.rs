@@ -355,6 +355,16 @@ fn handle(ctx: &Ctx, mut req: tiny_http::Request) {
             let p = query(&url).remove("path").unwrap_or_default();
             return play(ctx, req, &p);
         }
+        if path == "/api/mix/file" {
+            // a mix made by /api/mix (crate::mixpreview), by its id
+            let id = query(&url).remove("id").unwrap_or_default();
+            return match crate::mixpreview::file(&id) {
+                Some(p) => send_file(req, &p, "audio/wav"),
+                None => {
+                    let _ = req.respond(json_response(404, &json!({"error": "not found"})));
+                }
+            };
+        }
         if path == "/api/tags/art" {
             // a release's small cover from the Cover Art Archive, fetched by dubplate (the page
             // asks only dubplate)
@@ -1017,11 +1027,6 @@ fn play(ctx: &Ctx, req: tiny_http::Request, p: &str) {
         return;
     };
     let p = p.as_str();
-    let Ok(mut f) = std::fs::File::open(p) else {
-        let _ = req.respond(json_response(404, &json!({"error": "not found"})));
-        return;
-    };
-    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
     let ctype = match paths::splitext(p).1.to_lowercase().as_str() {
         ".mp3" => "audio/mpeg",
         ".flac" => "audio/flac",
@@ -1030,6 +1035,16 @@ fn play(ctx: &Ctx, req: tiny_http::Request, p: &str) {
         ".wav" => "audio/wav",
         _ => "application/octet-stream",
     };
+    send_file(req, p, ctype);
+}
+
+/// a file, whole or the part asked for (the page's player asks for parts as it seeks)
+fn send_file(req: tiny_http::Request, p: &str, ctype: &str) {
+    let Ok(mut f) = std::fs::File::open(p) else {
+        let _ = req.respond(json_response(404, &json!({"error": "not found"})));
+        return;
+    };
+    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
     let (start, end, code) = match parse_range(header(&req, "Range"), size) {
         Range::Full => (0, size.saturating_sub(1), 200),
         Range::Part(a, b) => (a, b, 206),
@@ -1790,6 +1805,17 @@ fn post(ctx: &Ctx, path: &str, b: &Value) -> (Value, bool) {
         "/api/stick/history/playlist" => history_playlist(ctx, b),
         "/api/playlist/download" => set_playlist(ctx, b),
         "/api/song" => song_info(ctx, b),
+        // hear the mix from one song of a set into the next (crate::mixpreview)
+        "/api/mix" => match (library_file(ctx, s(b, "a")), library_file(ctx, s(b, "b"))) {
+            (Some(a), Some(nb)) => crate::mixpreview::make(
+                &a,
+                &nb,
+                b.get("tempo").and_then(Value::as_f64).filter(|t| (40.0..=300.0).contains(t)).unwrap_or(0.0),
+                b.get("lock").and_then(Value::as_bool).unwrap_or(true),
+                b.get("bars").and_then(Value::as_u64).map_or(0, |n| n.min(64) as u16),
+            ),
+            _ => json!({"error": "A song of the two isn't on this computer: dubplate can only mix songs it has here."}),
+        },
         // the song panel's waveform, cues and beat grid (a song of the library only)
         "/api/wave" => match library_file(ctx, s(b, "path")) {
             Some(p) => crate::wave::view(&p, std::fs::metadata(paths::longp(&p)).map_or(0, |m| m.len())),

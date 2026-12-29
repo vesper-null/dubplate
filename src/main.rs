@@ -32,6 +32,7 @@ mod lookup;
 mod library;
 mod lists;
 mod log;
+mod mixpreview;
 mod mixxx;
 mod mp3;
 mod mydata;

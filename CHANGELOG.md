@@ -23,6 +23,13 @@ Each version's notes are shown in dubplate's update card before you install it.
   the set sheet: the hype your DJ app or puppi3's Track Analyzer gave it, else dubplate's own
   reading (1 calm to 10 all out, fitted to puppi3's hype). The song's panel shows the reading
   too.
+- **Hear a transition before you play it.** In Set, ▶ mix beside a song's Mix plays the mix
+  into it from the song before, as it would go on the decks: a few bars of the song before,
+  then this one coming in on its first beat so that the song before's beat ends with the mix,
+  the bass swapped halfway, then a few bars of this one. Both are beat-matched at the set's
+  tempo with key lock as you set it, on the beat grids a stick would get, and matched in
+  loudness. The length comes from the two songs' outro and intro (8, 16 or 32 bars to try).
+  A bar above the set shows the two songs as lanes; click it to listen from there.
 - **Clipped songs.** The Library has a Clipped count and filter, and the song's panel says how
   often a song's sound is cut off at full scale (a loud master, or a file made louder than it
   can go). For your information: it doesn't make a song Suspect.

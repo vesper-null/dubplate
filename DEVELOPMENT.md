@@ -24,7 +24,8 @@ cargo build --release  # target/release/dubplate
   - The Library: `analysis.rs` (BPM, key, loudness, fingerprints; songs that fit; duplicates),
     `bpmfix.rs` (your BPM), `notes.rs`, `views.rs` (saved views), `wave.rs` (the panel's waveform),
     `songmap.rs` (the song map: beat and breaks in bars, drops, energy, clipping; read while the
-    analysis decodes), `genres.rs` and `outside.rs` (online, when turned on), `tagedit.rs`,
+    analysis decodes), `mixpreview.rs` (Set's ▶ mix: two songs mixed as on the decks, a WAV kept in
+    the cache's `mixes`), `genres.rs` and `outside.rs` (online, when turned on), `tagedit.rs`,
     `lookup.rs` and `coverart.rs` (Edit tags).
   - Your data: `paths.rs` (the data and cache folders, `DATA_FILES`), `discover.rs` (settings),
     `changes.rs` (Recent changes and undo), `mydata.rs` (Save / Restore), `log.rs` (the problem

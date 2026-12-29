@@ -529,6 +529,19 @@ body.docked main{margin-left:max(0px,min(calc((100vw - 1280px)/2),calc(100vw - v
 .wv.wait::after{content:'Drawing the waveform…';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute)}
 .wv.err{height:auto;min-height:0;padding:8px 10px;cursor:default;font-size:12.5px;color:var(--mute)}
 .wvcap{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--mute)}
+.mixbar{border:1px solid var(--line);background:var(--card);padding:8px 10px 9px;margin:0 0 10px;font-size:13px}
+.mixbar .mxh{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap}.mixbar .mxh b{font-weight:600}
+.mixbar .mxt{color:var(--mute);flex:1 1 200px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mixbar .seg button{padding:3px 9px;font-size:12.5px}.mixbar .mxw{margin-top:6px;line-height:1.45}.mixbar .mxw.err{color:var(--bad)}
+.mixbar .lanes{position:relative;height:44px;margin:8px 0 2px;cursor:pointer;background:var(--bg);border:1px solid var(--line);overflow:hidden}
+.mixbar .ln{position:absolute;height:15px;font:11px/15px var(--mono);white-space:nowrap;overflow:hidden;box-sizing:border-box;padding:0 5px}
+.mixbar .ln.a{top:5px;color:var(--acc-ink);background:linear-gradient(90deg,var(--acc) var(--s),transparent)}
+.mixbar .ln.b{top:23px;color:var(--acc-ink);text-align:right;background:linear-gradient(90deg,transparent,var(--alt) var(--r))}
+.mixbar .tk{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}.mixbar .tk.p{background:var(--mute);opacity:.6}
+.mixbar .sw{position:absolute;top:0;bottom:0;border-left:1px dashed var(--ink);opacity:.7}
+.mixbar .ph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--neon);pointer-events:none}
+.mixbar .ax{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--mute)}
+.mix .hm{padding:0 4px 0 0;font-size:13px}
 .playrow{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap;margin:4px 0 8px;font-size:13px}
 .playrow input[type=number]{width:72px}.playrow .seg{display:inline-flex}.playrow .seg button{flex:none;padding:3px 9px;font-size:12.5px}
 .shape{position:relative;margin:0 0 10px}.shape svg{display:block;width:100%;height:118px;overflow:visible}
@@ -704,8 +717,9 @@ button.stat:hover{border-color:var(--line)}.stat.active{border-color:var(--acc);
        <label for="pa_range">Tempo range</label><select id="pa_range" title="The tempo range set on your decks: a song that needs more than that can't reach the set's tempo"><option value="6">±6%</option><option value="10">±10%</option><option value="16">±16%</option><option value="100">Wide</option></select>
        <button type="button" class="tip" data-tip="How you play the set, for the Mix column and the set sheet. With a tempo, every song plays at it: the column shows how far each one's tempo moves and, with key lock off, the key it sounds in there (a song pushed from 124 to 145 BPM goes up almost 3 semitones: 8A sounds as 3A). Without one, each song plays at its own tempo and the next is brought to it for the mix; with key lock off its key moves with it. Saved with the set.">?</button></div>
       <div class="shape hidden" id="setshape"></div>
+      <div class="mixbar hidden" id="mixbar" aria-live="polite"></div>
       <div id="soulbar" class="hidden"><button class="primary" id="souldl"></button><span class="small" id="soulmsg"></span></div>
-      <div class="tablewrap"><table id="restable"><thead><tr><th><input type="checkbox" id="all" checked title="select all"></th><th>#</th><th>On your list</th><th>File that will be copied <button type="button" class="tip" data-tip="▶ plays the file. +2 at the end of a line lists the other versions you own; pick one to use it instead. Untick a song to leave it out.">?</button></th><th>Mix <button type="button" class="tip" data-tip="How each song mixes in from the one before. Green: an easy blend (tempo within 3%, the same key or next to it on the Camelot wheel). Amber: a stretch. Red: a big tempo jump or keys that may clash. Hover one for the details.">?</button></th><th title="How much is going on in each song, 1 to 10: the hype your DJ app or puppi3's Track Analyzer gave it, else dubplate's reading (a ring)">Energy</th><th title="When each song starts, the lengths before it added up (a + means some songs before it have no length yet)">Starts</th><th aria-label="Take out"></th></tr></thead>
+      <div class="tablewrap"><table id="restable"><thead><tr><th><input type="checkbox" id="all" checked title="select all"></th><th>#</th><th>On your list</th><th>File that will be copied <button type="button" class="tip" data-tip="▶ plays the file. +2 at the end of a line lists the other versions you own; pick one to use it instead. Untick a song to leave it out.">?</button></th><th>Mix <button type="button" class="tip" data-tip="How each song mixes in from the one before. Green: an easy blend (tempo within 3%, the same key or next to it on the Camelot wheel). Amber: a stretch. Red: a big tempo jump or keys that may clash. Hover one for the details. ▶ plays the mix itself: dubplate mixes the two the way it would go on the decks (beat-matched at the set's tempo, the lows swapped halfway), from a few bars before to a few bars after.">?</button></th><th title="How much is going on in each song, 1 to 10: the hype your DJ app or puppi3's Track Analyzer gave it, else dubplate's reading (a ring)">Energy</th><th title="When each song starts, the lengths before it added up (a + means some songs before it have no length yet)">Starts</th><th aria-label="Take out"></th></tr></thead>
       <tbody id="tbody"></tbody></table></div>
     </div>
 
@@ -1221,8 +1235,9 @@ const genreChip=g=>g?` <span class="genre" title="${esc(g)}">${esc(g)}</span>`:'
 // ---- one player for the whole page: every ▶ of the song playing shows … while it loads and ❚❚
 // while it plays; a press on it stops it (also while loading), a press on another song switches
 const PLAY={path:null,state:''};
-function syncPlay(){$$('.play[data-play]').forEach(b=>{const on=!!PLAY.state&&b.dataset.play===PLAY.path,lab=on?(PLAY.state==='loading'?'…':'❚❚'):'▶';
- const t=b.dataset.label?lab+' '+b.dataset.label:lab;if(b.textContent!==t)b.textContent=t;b.classList.toggle('on',on);b.title=on?(PLAY.state==='loading'?'Loading… (press to stop)':'Stop'):'Listen'});waveTick()}
+function syncPlay(){$$('.play[data-play],.play[data-mixplay]').forEach(b=>{const on=!!PLAY.state&&(b.dataset.play||b.dataset.mixplay)===PLAY.path,lab=on?(PLAY.state==='loading'?'…':'❚❚'):'▶';
+ const t=b.dataset.label?lab+' '+b.dataset.label:lab;if(b.textContent!==t)b.textContent=t;b.classList.toggle('on',on);
+ b.title=on?(PLAY.state==='loading'?(b.dataset.mixplay?'Making the mix… (press to stop)':'Loading… (press to stop)'):'Stop'):b.dataset.mixplay?'Hear the mix into this song from the one before':'Listen'});waveTick();mixTick()}
 function playToggle(t){const au=$('#audio'),p=t.dataset.play;
  if(PLAY.path===p&&PLAY.state){PLAY.state='';au.pause();syncPlay();return}
  PLAY.path=p;PLAY.state='loading';syncPlay();au.src='/api/play?path='+encodeURIComponent(p);
@@ -1583,7 +1598,7 @@ function render(){outDraw();
  $('#go').textContent=!sel.length&&keep.length?`Make the playlist (${plural(keep.length,'song')} already there)`:`Copy ${sel.length} song${sel.length===1?'':'s'}`;$('#go').disabled=!sel.length&&!keep.length;
  $('#copybartext').textContent=sel.length?`${plural(sel.length,'song')} · ${kb(bytes)}`:keep.length?`${plural(keep.length,'song')} already there`:'No songs ticked';
  $('#gohint').textContent=sel.length?kb(bytes)+(keep.length?` · the playlist also lists ${plural(keep.length,'song')} already there`:''):'';
- drawSteps();if(WT==='playlist')wtPlaylist();if(WT==='stick'&&ADD.label)ADD.label();renderSoul();shapeDraw();playDraw();syncPlay()}
+ drawSteps();if(WT==='playlist')wtPlaylist();if(WT==='stick'&&ADD.label)ADD.label();renderSoul();shapeDraw();playDraw();mixDraw();syncPlay()}
 // draw a table body again, replacing only the rows that changed, and none while the mouse is down,
 // a menu is open or words are typed in it: the Set table is drawn again every 1.5 s while Soulseek
 // searches, and a press, a menu or typing used to be lost to it. rows: [key, html]
@@ -1645,6 +1660,7 @@ $('#tbody').onclick=async e=>{const t=e.target,d=t.dataset;
    S.failed=D&&D.gone?'slskd no longer lists that download.':'That download didn\'t work.';S.none=false;S.sel=S.sel.filter(k=>!S.cands[k].failed);if(!S.sel.length)S.sel=defaultSel(RESULTS[i],S.cands)}
   else findOnSoulseek([i]);render();return}
  if(d.play){playToggle(t);return}
+ if(d.mixgo){mixHear(+d.mixgo);return}
  if(d.s!=null){const r=RESULTS[d.i];r.alternatives=r.suggestions.filter((_,k)=>k!=d.s);choose(r,r.suggestions[d.s]);return}
  if(d.keep!=null){const r=RESULTS[d.keep];if(r&&r.file)choose(r,r.file);return}
  if(d.forget!=null){const r=RESULTS[d.forget];if(!r)return;t.textContent='Forgetting…';
@@ -1834,7 +1850,76 @@ $('#pa_to').onchange=()=>{const v=parseFloat($('#pa_to').value);playSet({to:v>=4
 $$('#playrow [data-lock]').forEach(b=>b.onclick=()=>playSet({lock:b.dataset.lock==='1'}));
 $('#pa_range').onchange=()=>playSet({range:+$('#pa_range').value});
 function mixCell(i){const m=mixInfo(i);if(!m)return '';if(m.na)return `<span class="small mixna" title="${esc(m.na)}">–</span>`;
- return `<span class="mix" title="${esc(m.tip)}"><i class="dot ${m.cls}"></i>${m.pt}${m.keys?` <span class="mk">${esc(m.keys)}</span>`:''}</span>`}
+ const pr=i&&mixPair(i),hear=pr?`<button type="button" class="play hm" data-mixgo="${i}" data-mixplay="${esc(mixKey(...pr))}" data-label="mix">▶ mix</button>`:'';
+ return `<span class="mix">${hear}<span title="${esc(m.tip)}"><i class="dot ${m.cls}"></i>${m.pt}${m.keys?` <span class="mk">${esc(m.keys)}</span>`:''}</span></span>`}
+// ---- hear the mix: the song before into this one, as it would go on the decks. dubplate makes
+// it (a few seconds, then kept): both at the set's tempo (or this one brought to the song
+// before's), beat-matched on the grids the decks get, key lock as the set says; a few bars of the
+// song before, this one in on its first beat so that the song before's beat ends where the mix
+// does, the lows swapped halfway, a few bars of this one. The bar over the set's table shows it
+// as two lanes; a click on them listens from there
+const MIX={key:'',i:-1,bars:0,plan:null,err:'',asked:null};let MIXRAF=0;
+const mixKey=(A,B)=>'mix:'+A.file.path+'\n'+B.file.path;
+function mixPair(i){const A=RESULTS[i-1],B=RESULTS[i];return A&&B&&A.file&&B.file&&FACTS[A.file.path]&&FACTS[B.file.path]?[A,B]:null}
+async function mixHear(i,bars){const pr=mixPair(i);if(!pr)return;const key=mixKey(...pr),au=$('#audio');
+ // (a press on the one playing, or being made, stops it)
+ if(bars==null&&PLAY.path===key&&PLAY.state){PLAY.state='';au.pause();syncPlay();return}
+ if(MIX.key!==key)MIX.bars=0;if(bars!=null)MIX.bars=bars;
+ const P=playOf(),asked={tempo:playedBpm(i,setTimes())||0,lock:!!P.lock};
+ // (whatever was playing stops now, not when the mix is ready)
+ Object.assign(MIX,{key,i,plan:null,err:'',asked});PLAY.path=key;PLAY.state='loading';au.pause();syncPlay();mixDraw();
+ let r;try{r=await api('/api/mix',{a:pr[0].file.path,b:pr[1].file.path,tempo:asked.tempo,lock:asked.lock,bars:MIX.bars})}catch(e){r=null}
+ if(MIX.key!==key||MIX.asked!==asked)return;
+ if(!r||r.error){MIX.err=r&&r.error||'dubplate didn\'t answer.';if(PLAY.path===key){PLAY.state='';syncPlay()}mixDraw();return}
+ MIX.plan=r;mixDraw();
+ if(PLAY.path!==key||PLAY.state!=='loading')return;
+ au.src='/api/mix/file?id='+r.id;au.play().catch(e=>{if(PLAY.path===key&&PLAY.state==='loading'&&e.name!=='AbortError'){PLAY.state='';syncPlay()}})}
+// listen from `t` seconds into the mix shown
+function mixAt(t){const p=MIX.plan,au=$('#audio');if(!p)return;t=Math.max(0,Math.min(p.secs-.5,t));
+ if(PLAY.path===MIX.key&&PLAY.state&&au.src.includes(p.id)){au.currentTime=t;if(au.paused)au.play().catch(()=>{});return}
+ PLAY.path=MIX.key;PLAY.state='loading';syncPlay();au.src='/api/mix/file?id='+p.id+'#t='+t.toFixed(2);
+ au.play().catch(e=>{if(PLAY.path===MIX.key&&PLAY.state==='loading'&&e.name!=='AbortError'){PLAY.state='';syncPlay()}})}
+function mixTick(){cancelAnimationFrame(MIXRAF);const el=$('#mixbar .ph'),p=MIX.plan;if(!el||!p)return;const au=$('#audio'),on=PLAY.path===MIX.key&&!!PLAY.state&&au.src.includes(p.id)&&isFinite(au.currentTime);
+ el.classList.toggle('hidden',!on);if(!on)return;el.style.left=Math.min(100,au.currentTime/p.secs*100)+'%';if(!au.paused)MIXRAF=requestAnimationFrame(mixTick)}
+{const au=$('#audio');for(const ev of ['playing','pause','seeked','ended','emptied'])au.addEventListener(ev,mixTick)}
+// the mix in words: what plays when, at what tempo, on whose beat grids
+function mixWords(p,n){const a=n,b=n+1,P=p.a,Q=p.b,own=!MIX.asked.tempo;
+ let w=`${p.pre?`${barsOf(p.pre)} of ${a} alone, then `:''}${b} comes in on its first beat (its bar ${Q.in}) over the last ${barsOf(p.len)} of ${a}'s beat (bars ${P.in}–${P.last}). `+
+  `The lows swap ${p.swap?`after ${barsOf(p.swap)}`:'straight away'}, and ${a} fades out by the end of its beat${p.post?`; then ${barsOf(p.post)} of ${b} alone`:''}.`;
+ const half=x=>x.half===2?', in double time':x.half===.5?', in half time':'';
+ w+=own?` At ${a}'s own ${fmtBpm(p.tempo)} BPM, ${b} at ${signPct(Q.pct)}${half(Q)}`:` Both at ${fmtBpm(p.tempo)} BPM: ${a} at ${signPct(P.pct)}${half(P)}, ${b} at ${signPct(Q.pct)}${half(Q)}`;
+ w+=p.lock?', key lock on.':', key lock off (each song\'s pitch moves with its tempo, as on the decks).';
+ const g=[[a,P.grid],[b,Q.grid]],dj=g.filter(x=>x[1]);
+ w+=` Beat-matched on ${!dj.length?'dubplate\'s beat grids':dj.length===2&&P.grid===Q.grid?`${esc(P.grid)}'s beat grids`:g.map(([k,x])=>`${x?esc(x)+'\'s':'dubplate\'s'} grid for ${k}`).join(', ')}, as a stick would have them.`;
+ const db=(x,k,o)=>x.db<=-.5?` ${k} turned down ${Math.abs(x.db).toFixed(1)} dB to match ${o}'s loudness.`:'';
+ return w+db(P,a,b)+db(Q,b,a)}
+function mixDraw(){const el=$('#mixbar');if(!el)return;
+ // (the pair moved in the set: found where it is now)
+ if(MIX.key&&!(mixPair(MIX.i)&&mixKey(...mixPair(MIX.i))===MIX.key)){const k=RESULTS.findIndex((_,j)=>j&&mixPair(j)&&mixKey(...mixPair(j))===MIX.key);if(k>0)MIX.i=k}
+ const pr=MIX.key&&setOpen()&&mixPair(MIX.i);
+ // (closed, or the pair isn't next to each other any more)
+ if(!pr||mixKey(...pr)!==MIX.key){if(MIX.key&&PLAY.path===MIX.key&&PLAY.state){PLAY.state='';$('#audio').pause()}MIX.key='';el.classList.add('hidden');el.innerHTML='';return}
+ const i=MIX.i,p=MIX.plan,[A,B]=pr,ti=r=>esc(r.file.title||r.label||''),P=playOf(),stale=p&&MIX.asked&&(MIX.asked.tempo!==(playedBpm(i,setTimes())||0)||MIX.asked.lock!==!!P.lock);
+ const lens=p?[0,...LENS].map(n=>`<button type="button" data-mixlen="${n}" class="${MIX.bars===n?'on':''}" ${n&&!p.fits.includes(n)?'disabled title="Longer than one of the two songs\' beat"':''}>${n?n:`Auto${p.auto?` (${p.len})`:''}`}</button>`).join(''):'';
+ let h=`<div class="mxh"><button type="button" class="play" data-mixgo="${i}" data-mixplay="${esc(MIX.key)}">▶</button><b>Mix ${i} → ${i+1}</b><span class="mxt">${ti(A)} → ${ti(B)}</span>`+
+  (p?`<span class="small">Bars together</span><span class="seg" role="group" aria-label="Bars the two play together">${lens}</span>`:'')+`<button type="button" class="mini" data-mixclose title="Close">✕</button></div>`;
+ if(MIX.err)h+=`<div class="mxw err">${esc(MIX.err)}</div>`;
+ else if(!p)h+=`<div class="mxw small">Making the mix of ${i} into ${i+1}…</div>`;
+ else{const S=p.secs,pc=t=>(t/S*100).toFixed(2)+'%',bar=p.bar,tB=p.pre*bar,tE=tB+p.len*bar,tS=tB+p.swap*bar;let tk='';
+  for(let k=-Math.floor(p.pre/4);tB+k*4*bar<S;k++){const t=tB+k*4*bar;if(t>0)tk+=`<i class="tk${k%4===0?' p':''}" style="left:${pc(t)}"></i>`}
+  h+=`<div class="lanes" data-mixlanes title="Click to listen from there">${tk}`+
+   `<i class="ln a" style="left:0;width:${pc(tE)};--s:${(tS/tE*100).toFixed(1)}%">${i} · bars ${p.a.from}–${p.a.last}</i>`+
+   `<i class="ln b" style="left:${pc(tB)};width:${pc(S-tB)};--r:${(Math.min(4,Math.max(1,p.swap))*bar/(S-tB)*100).toFixed(1)}%">${i+1} · bars ${p.b.in}–${p.b.to}</i>`+
+   `<i class="sw" style="left:${pc(tS)}" title="The lows swap here"></i><i class="ph hidden"></i></div>`+
+   `<div class="ax"><span>0:00</span><span>${i+1} in ${fmtSecs(tB)||'0:00'} · lows swap ${fmtSecs(tS)} · ${i} out ${fmtSecs(tE)}</span><span>${fmtSecs(S)}</span></div>`+
+   `<div class="mxw small">${stale?'<b>The set\'s tempo or key lock changed since: press ▶ to hear it as it is now.</b> ':''}${mixWords(p,i)}</div>`}
+ el.innerHTML=h;el.classList.remove('hidden');syncPlay()}
+const LENS=[8,16,32];
+$('#mixbar').addEventListener('click',e=>{const t=e.target,d=t.dataset;
+ if(d.mixgo){mixHear(+d.mixgo);return}
+ if(d.mixlen!=null){mixHear(MIX.i,+d.mixlen);return}
+ if(d.mixclose!=null){if(PLAY.path===MIX.key&&PLAY.state){PLAY.state='';$('#audio').pause()}MIX.key='';mixDraw();syncPlay();return}
+ const l=t.closest('[data-mixlanes]');if(l&&MIX.plan){const r=l.getBoundingClientRect();mixAt((e.clientX-r.left)/r.width*MIX.plan.secs)}});
 // when each song starts (the lengths before it added up; a song with no length yet makes it "at least")
 const hms=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 function setTimes(){let t=0,u=0;const at=RESULTS.map(r=>{const o={t,u},f=r.file&&FACTS[r.file.path];if(f&&f.secs)t+=f.secs;else u++;return o});return {at,t,u}}
