@@ -2,7 +2,7 @@
 
 Each version's notes are shown in dubplate's update card before you install it.
 
-## Not released yet
+## 1.0.0-rc.5
 
 - **Song maps.** dubplate now finds where each song's beat plays and where it stops: its intro,
   its breakdowns, where the drops land and how long its outro gives you to mix out, in bars.
